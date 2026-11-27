@@ -89,7 +89,7 @@ textarea{min-height:96px;resize:vertical}
 .app{display:flex;flex-wrap:wrap;gap:32px;padding:clamp(32px,5vw,56px) 0 88px}
 .side{flex:1 1 220px;max-width:260px}.side button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font-family:inherit;font-size:16px;line-height:1.4;padding:12px 14px;border-radius:10px;cursor:pointer}.side button.on{background:var(--sf);font-weight:600}.side button:hover{background:var(--sf)}
 .main{flex:999 1 560px}
-@media(max-width:700px){.side{max-width:none;display:flex;overflow-x:auto;gap:4px}.side button{width:auto;white-space:nowrap}.side p{display:none}}
+@media(max-width:700px){.side{max-width:none;display:flex;overflow-x:auto;gap:4px}.side button{width:auto;flex:none;white-space:nowrap}.side p{display:none}}
 .stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 28px}.stat div{background:var(--sf);border-radius:14px;padding:16px 18px}.stat b{display:block;font-size:28px}.stat span{font-size:14px;color:var(--mut)}
 .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;white-space:nowrap}
 .s-paid{background:color-mix(in srgb,var(--amb) 14%,transparent);color:var(--amb)}.s-prep{background:color-mix(in srgb,var(--blu) 12%,transparent);color:var(--blu)}.s-done{background:color-mix(in srgb,var(--lime) 16%,transparent);color:light-dark(#1a3fb0,#cfe0ff)}
@@ -111,7 +111,9 @@ textarea{min-height:96px;resize:vertical}
 @keyframes sp{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
 .sum{display:flex;justify-content:space-between;padding:8px 0;font-size:15px}.sum.tot{border-top:1px solid var(--ln);margin-top:8px;padding-top:14px;font-weight:700;font-size:18px}
 .mq{display:grid;gap:14px;overflow:hidden;margin-top:44px;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
-.row{display:flex;gap:14px;width:max-content;animation:sl 46s linear infinite}.row.rev{animation-direction:reverse;animation-duration:52s}.row.slow{animation-duration:60s}
+/* 흐르는 문구: JS(mqFill)가 화면 폭보다 길어질 때까지 문구를 반복해 한 묶음을 만들고, 같은 묶음을 한 번 더 붙여 -50% 이동 → 빈틈 없이 끝없이 흐름.
+   끝 여백(padding-right)=간격이라 이음매가 맞음. 속도는 길이에 비례해 JS가 정함 */
+.row{display:flex;gap:14px;padding-right:14px;width:max-content;animation:sl 46s linear infinite}.row.rev{animation-direction:reverse;animation-duration:52s}.row.slow{animation-duration:60s}
 .mq:hover .row{animation-play-state:paused}
 .q{flex:none;background:var(--card);border:1px solid var(--ln);border-radius:999px;padding:16px 26px;font-size:clamp(16px,1.8vw,20px);font-weight:500;white-space:nowrap}.q.hl{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 @keyframes sl{to{transform:translateX(-50%)}}
@@ -146,6 +148,8 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .close p{font-size:18px;line-height:1.7;color:var(--mut)}.close p b{color:var(--ink);font-size:21px}.inv .close p{color:#D6D6D2}
 /* hero */
 .hz{position:relative;padding:clamp(72px,9vw,128px) 0 clamp(72px,8vw,112px);overflow:hidden}
+/* 히어로(제목·보고서 자리·숫자 띠)는 초안 폭 그대로(1200, 좌우 4vw) — 사이트 전체 폭 1320 확대에서 제외 */
+.hz .wrap{max-width:1200px}.hz .wrap:not(.hero){padding:0 max(4vw,16px)}
 .hz::before{content:'';position:absolute;inset:0;background-image:radial-gradient(light-dark(#D9D9D4,#2E2E2E) 1.2px,transparent 1.2px);background-size:22px 22px;mask-image:radial-gradient(ellipse 70% 80% at 75% 30%,#000,transparent 75%);pointer-events:none}
 .hz::after{content:'';position:absolute;width:640px;height:640px;right:-120px;top:-160px;background:radial-gradient(circle,color-mix(in srgb,var(--lime) 45%,transparent),transparent 65%);opacity:.45;pointer-events:none}
 .hero{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:64px;align-items:center;padding-top:0;padding-bottom:0}
@@ -426,6 +430,73 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .brief{display:flex;gap:14px;align-items:flex-start;margin-top:20px;padding:18px 20px;border-radius:16px;background:color-mix(in srgb,var(--lime) 22%,var(--card))}
 .bri{flex:none;width:40px;height:40px;border-radius:12px;background:#111;display:grid;place-items:center}.bri svg{width:20px;height:20px;fill:none;stroke:var(--limet);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .brief b{font-size:16px}.brief p{font-size:15px;color:var(--ink);margin-top:4px;line-height:1.6}.brief p b{font-size:15px}
+/* 진단 신청: 주문 요약은 PC에서만 화면에 따라옴(신청자 정보 박스와 윗변 맞춤). 한 줄로 쌓이는 좁은 화면에선 고정 안 함 */
+.co-sum{position:sticky;top:88px}
+@media(max-width:760px){.co-sum{position:static}}
+/* ===== 모바일 전용 레이아웃 (600px 이하) =====
+   PC를 줄인 게 아니라 모바일에 맞게 다시 배치 (해커톤 one.novalink.co.kr 모바일과 같은 원칙)
+   - 주요 행동(진단 신청)은 화면 아래 고정 버튼 하나
+   - 여러 개를 쭉 쌓지 않고: 진단 영역은 탭, 운영사 약속 3단계는 옆으로 넘기는 카드
+   - 숫자 3개는 한 줄, 문단은 화면 폭에 맞춰 자연스럽게 줄바꿈(PC용 강제 줄바꿈은 풀고 어절 단위로) */
+.mcta{display:none}.m-only{display:none}
+@media(max-width:600px){
+  body{word-break:keep-all}
+  .wrap,.hz .wrap:not(.hero){padding:0 24px}
+  .band{padding:72px 0}
+  /* 글자: 제목 26 / 히어로 32 / 본문 15.5, PC용 <br>은 풀어서 화면 폭대로 */
+  .hero h1{font-size:32px;line-height:1.28}
+  h2.t,.fin h2.t{font-size:26px;line-height:1.32}
+  .lead,.hero .lead,.pre{font-size:15.5px;line-height:1.7}
+  .lead br,.pre br,.close p br,.more br{display:none}
+  .close p b+br{display:inline}
+  .pc-only{display:none}.m-only{display:inline}
+  .lab{font-size:13px;padding:5px 12px;margin-bottom:14px}
+  .head{margin-bottom:32px}
+  /* 히어로: 가운데 정렬, 보고서 자리는 아래 결과물 섹션에 있으니 모바일에선 생략 */
+  .hz{padding:44px 0 48px}
+  .hz .wrap.hero{padding:0 24px;gap:0;text-align:center;justify-content:center}
+  .hero .hl{display:flex;flex-direction:column;align-items:center}
+  .hero .cta{justify-content:center}
+  .hz .rep{display:none}
+  /* 숫자 3개: 한 줄, 숫자+짧은 이름만 */
+  .stats{grid-template-columns:1.35fr 1fr 1fr;gap:0;margin-top:40px;text-align:center}
+  .stats>div,.stats>div:first-child{padding:0 4px;border-top:0;border-left:1px solid var(--ln)}
+  .stats>div:first-child{border-left:0}
+  .sn{font-size:22px}.sl{font-size:13px;margin-top:6px;line-height:1.35}.sd{display:none}
+  /* 진단 영역: 알약 = 탭(이름만), 박스는 고른 것 하나만 */
+  #scope{padding:72px 0}
+  .sc-pills{gap:8px}
+  .sc-pills button{padding:10px 16px 11px;gap:1px}.sc-pills b{font-size:14.5px}.sc-pills small{font-size:11.5px}
+  .sc-it{display:none;opacity:1;transform:none;min-height:400px}
+  .sc-it.on{display:flex}
+  .sc-it.panel{padding:26px 22px;border-radius:22px}
+  .panel h3{font-size:20px}
+  .ex li{font-size:15px;line-height:1.55;padding:14px 16px 14px 46px}
+  .ex li::before{left:14px}
+  #scope .more{font-size:14px;text-align:left;margin-top:20px}
+  .close{flex-direction:column;align-items:stretch;gap:20px}.close .btn{width:100%;justify-content:center}
+  #scope .close{margin-top:20px}
+  .close p{font-size:15.5px}
+  /* 결과물: 샘플 자리 높이 줄임 */
+  .ph.big{min-height:240px}
+  /* 운영사 약속 3단계: 옆으로 넘기는 카드 */
+  .cv{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -24px;padding:36px 24px 8px;scrollbar-width:none}
+  .cv::-webkit-scrollbar{display:none}
+  .cv>li{flex:0 0 84%;scroll-snap-align:center;margin-top:0}
+  .vs-st h3{font-size:20px}.vs-st li b{font-size:16px}.vs-st li span{font-size:14px}
+  /* 진행 과정: 가운데 큰 단계 대신 왼쪽 번호 + 오른쪽 설명 */
+  .tl{grid-template-columns:minmax(0,1fr);gap:28px}
+  .tl::before{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed light-dark(#BDBDB7,#444)}
+  .tl li{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:16px;text-align:left;align-items:start}
+  .tl .dot{grid-row:span 3;width:40px;height:40px;font-size:16px;margin:0;box-shadow:0 0 0 6px var(--sf)}
+  .tl .badge{margin-top:0;justify-self:start}
+  .tl h3{font-size:18px;margin-top:8px}.tl p{font-size:15px;margin:4px 0 0;max-width:none}
+  /* 아래 고정 신청 버튼 */
+  .mcta{display:block;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 40%);transition:transform .3s,opacity .3s}
+  .mcta .btn{width:100%;justify-content:center;min-height:52px;font-size:16px;box-shadow:0 8px 24px -8px color-mix(in srgb,var(--lime) 60%,transparent)}
+  .mcta.hide{transform:translateY(110%);opacity:0}
+  body:has(.mcta) footer{padding-bottom:96px}
+}
 </style>
 </head>
 <body>
@@ -458,8 +529,8 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 </div>
 <div class="wrap"><div class="stats">
 <div><p class="sn">110,000<em>원</em></p><p class="sl">진단 비용</p><p class="sd">VAT 별도, 프로젝트당 고정 가격</p></div>
-<div><p class="sn">0<em>원</em></p><p class="sl">추가 계약 의무</p><p class="sd">진단만 받고 끝내도 됩니다</p></div>
-<div><p class="sn">1<em>:</em>1</p><p class="sl">실무 개발자 직접 검토</p><p class="sd">자동 점검 도구가 놓치는 부분까지 사람이 봅니다</p></div>
+<div><p class="sn">0<em>원</em></p><p class="sl"><span class="pc-only">추가 계약 의무</span><span class="m-only">추가 계약 없음</span></p><p class="sd">진단만 받고 끝내도 됩니다</p></div>
+<div><p class="sn">1<em>:</em>1</p><p class="sl"><span class="pc-only">실무 개발자 직접 검토</span><span class="m-only">1:1 직접 검토</span></p><p class="sd">자동 점검 도구가 놓치는 부분까지 사람이 봅니다</p></div>
 </div></div>
 </section>
 
@@ -473,14 +544,14 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 <div class="row rev"><span class="q hl">“개인정보보호법을 하나도 모르는데, 이대로 회원 받아도 되나요?”</span><span class="q">“결제는 됐는데 주문 내역이 안 남아요.”</span><span class="q">“Supabase 보안 경고가 계속 떠요.”</span><span class="q">“AI가 고쳤다는데 같은 에러가 또 나요.”</span><span class="q">“관리자 페이지 주소만 알면 아무나 들어와요.”</span><span aria-hidden="true" class="q hl">“개인정보보호법을 하나도 모르는데, 이대로 회원 받아도 되나요?”</span><span aria-hidden="true" class="q">“결제는 됐는데 주문 내역이 안 남아요.”</span><span aria-hidden="true" class="q">“Supabase 보안 경고가 계속 떠요.”</span><span aria-hidden="true" class="q">“AI가 고쳤다는데 같은 에러가 또 나요.”</span><span aria-hidden="true" class="q">“관리자 페이지 주소만 알면 아무나 들어와요.”</span></div>
 <div class="row slow"><span class="q">“카카오 로그인 붙이다가 막혔어요.”</span><span class="q">“사용자 몇 명만 들어와도 느려져요.”</span><span class="q hl">“서버 비용이 갑자기 몇 배로 나왔어요.”</span><span class="q">“앱스토어 심사에서 계속 반려돼요.”</span><span class="q">“회원이 탈퇴하면 데이터를 어떻게 지워야 하나요?”</span><span aria-hidden="true" class="q">“카카오 로그인 붙이다가 막혔어요.”</span><span aria-hidden="true" class="q">“사용자 몇 명만 들어와도 느려져요.”</span><span aria-hidden="true" class="q hl">“서버 비용이 갑자기 몇 배로 나왔어요.”</span><span aria-hidden="true" class="q">“앱스토어 심사에서 계속 반려돼요.”</span><span aria-hidden="true" class="q">“회원이 탈퇴하면 데이터를 어떻게 지워야 하나요?”</span></div>
 </div>
-<div class="wrap"><div class="close"><p><b>AI가 만든 서비스, 마지막은 사람의 눈으로.</b><br>출시 전 꼭 필요한 마지막 진단, 노바링크의 실무 개발자가 도와드리겠습니다.</p><button class="btn" data-buy>내 서비스도 확인받기</button></div></div>
+<div class="wrap"><div class="close"><p><b>AI가 만든 서비스, 마지막은 사람의 눈으로.</b> <br>출시 전 꼭 필요한 마지막 진단, 노바링크의 실무 개발자가 도와드리겠습니다.</p><button class="btn" data-buy>내 서비스도 확인받기</button></div></div>
 </section>
 
 <section class="inv" id="scope">
 <div class="sc-hw" id="scHw"><div class="sc-hb" id="scHead"><div class="wrap head">
 <span class="lab">실무 개발자가 보는 것</span>
 <h2 class="t">AI가 말해주지 않는 문제, 출시 전에 찾아<br><span class="t2">안전하게 배포하세요.</span></h2>
-<p class="lead">AI는 만들어 주지만, 판단까지 해 주지는 않습니다.<br>실무 개발자가 직접 보고 고치고 보완해야 하는 부분은 반드시 있습니다.</p>
+<p class="lead">AI는 만들어 주지만, 판단까지 해 주지는 않습니다. <br>실무 개발자가 직접 보고 고치고 보완해야 하는 부분은 반드시 있습니다.</p>
 </div></div></div>
 <div class="wrap sc" id="scGrid">
 <div class="sc-l"><nav class="sc-pills" id="scPills" aria-label="진단 영역"></nav></div>
@@ -488,7 +559,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 </div>
 <div class="sc-fw" id="scFw"><div class="sc-fb" id="scFoot"><div class="wrap">
 <p class="more">위 사례는 실제로 자주 발견되는 문제 중 일부입니다. 서비스마다 다른 문제를, 실무 개발자가 하나하나 꼼꼼히 봅니다.</p>
-<div class="close"><p>문제가 있는 상태로 출시하는 경우에는 해결하기 어려워질 수 있지만,<br>출시 전에 발견한다면 어렵지 않게 고칠 수 있습니다.</p><button class="btn" data-buy>내 서비스도 확인받기</button></div>
+<div class="close"><p>문제가 있는 상태로 출시하는 경우에는 해결하기 어려워질 수 있지만, <br>출시 전에 발견한다면 어렵지 않게 고칠 수 있습니다.</p><button class="btn" data-buy>내 서비스도 확인받기</button></div>
 </div></div></div>
 </section>
 
@@ -506,7 +577,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 <div class="wrap head">
 <span class="lab">운영사</span>
 <h2 class="t">실제 서비스를 만들고 운영하는<br><span class="t2">노바링크의 실무 개발자가 진단합니다.</span></h2>
-<p class="lead">웹·앱 서비스를 직접 개발하고 출시 후 운영까지 맡아 온 개발사입니다.<br>맡겨 주신 코드와 정보는 처음부터 끝까지 이렇게 다룹니다.</p>
+<p class="lead">웹·앱 서비스를 직접 개발하고 출시 후 운영까지 맡아 온 개발사입니다. <br>맡겨 주신 코드와 정보는 처음부터 끝까지 이렇게 다룹니다.</p>
 </div>
 <div class="wrap"><ol class="cv"><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><rect x="4" y="17" width="16" height="4" rx="1.5"/></svg></span><p class="vs-step">STEP 1</p><h3>코드를 받을 때</h3><ul><li><b>필요한 권한만</b><span>저장소는 읽기 권한만 요청합니다.</span></li><li><b>NDA 먼저</b><span>원하시면 진단 전에 비밀유지 동의부터 맺습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span><p class="vs-step">STEP 2</p><h3>진단하는 동안</h3><ul><li><b>진단에만 사용</b><span>코드와 정보는 진단 외에 쓰지 않습니다.</span></li><li><b>운영 중인 서비스는 그대로</b><span>실제 서비스와 고객 데이터는 건드리지 않습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></span><p class="vs-step">STEP 3</p><h3>진단이 끝나면</h3><ul><li><b>받은 자료는 파기</b><span>코드와 접근 정보를 남기지 않습니다.</span></li><li><b>권한 회수 안내</b><span>열어 주신 권한을 닫는 방법까지 알려 드립니다.</span></li></ul></li></ol></div>
 </section>
@@ -514,7 +585,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 <section class="band">
 <div class="wrap head">
 <span class="lab">안심가격서비스</span>
-<p class="pre">어디가 문제인지 모르니, 견적이 얼마나 나올지도 모르죠.<br>개발사에 문의하는 게 가장 두려운 이유입니다.</p>
+<p class="pre">어디가 문제인지 모르니, 견적이 얼마나 나올지도 모르죠. <br>개발사에 문의하는 게 가장 두려운 이유입니다.</p>
 <h2 class="t">노바링크의 바이브코딩 진단은<br><span class="t2">추가 요금 없는 안심 정찰제입니다.</span></h2>
 <p class="lead">처음부터 다시 만들자고 하지 않습니다. 진단만 받아도 되고, 문제 있는 부분만 맡겨도 됩니다.</p>
 </div>
@@ -549,7 +620,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 
 <section class="band" id="faq">
 <div class="wrap faq">
-<div class="fh"><span class="lab">FAQ</span><h2 class="t">자주 묻는<br><span class="t2">질문</span></h2><p class="lead">더 궁금한 점은 로그인 후 마이페이지에서 문의할 수 있습니다.</p></div>
+<div class="fh"><span class="lab">FAQ</span><h2 class="t">자주 묻는 <br><span class="t2">질문</span></h2><p class="lead">더 궁금한 점은 로그인 후 마이페이지에서 문의할 수 있습니다.</p></div>
 <div class="fl" id="faqList"></div>
 </div>
 </section>
@@ -563,6 +634,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 <p class="fine">VAT 별도이며, 진단만 받으셔도 됩니다.</p>
 </div>
 </section>
+<div class="mcta" id="mcta"><button class="btn" data-buy>110,000원에 진단 신청하기</button></div>
 </template>
 
 <script>
@@ -610,6 +682,8 @@ function header(){
    2. 위 제목 띠·아래 문의 띠·왼쪽 알약은 CSS sticky로 고정, 오른쪽 박스는 그냥 스크롤(브라우저가 움직임)
    3. 두 띠 사이 칸의 가운데에 가장 가까운 박스와 그 알약을 켬 */
 const SC_HEAD=72;
+// 모바일(600px 이하)에서는 알약이 탭: 고른 박스 하나만 보임(scSel)
+const scMob=()=>matchMedia("(max-width:600px)").matches;let scSel=0;
 const scH=id=>{const el=document.getElementById(id);return el&&getComputedStyle(el).position==='sticky'?el.offsetHeight:0};
 const scMid=()=>{const t=SC_HEAD+scH('scHead'),b=innerHeight-scH('scFoot');return (t+b)/2};
 // 두 띠의 높이를 CSS 변수로 넘김(알약 고정 위치·박스 위아래 여백 계산용). 홈 진입·화면 크기 바뀔 때만
@@ -635,7 +709,8 @@ function scopeFx(){
   }
   const its=[...document.querySelectorAll('#scItems .sc-it')],mid=scMid();
   let best=0,bd=Infinity;
-  its.forEach((el,i)=>{const b=el.getBoundingClientRect(),d=Math.abs(b.top+b.height/2-mid);if(d<bd){bd=d;best=i}});
+  if(scMob())best=scSel;
+  else its.forEach((el,i)=>{const b=el.getBoundingClientRect(),d=Math.abs(b.top+b.height/2-mid);if(d<bd){bd=d;best=i}});
   its.forEach((el,i)=>el.classList.toggle('on',i===best));
   const pick=scLock??best;
   sec.querySelectorAll('[data-area]').forEach(b=>{const on=+b.dataset.area===pick;b.classList.toggle('on',on);b.toggleAttribute('aria-current',on)});
@@ -647,6 +722,7 @@ const scUnlock=()=>{if(scLock===null)return;scLock=null;clearTimeout(scLockT);fx
 addEventListener('scrollend',scUnlock);['wheel','touchstart','keydown'].forEach(t=>addEventListener(t,scUnlock,{passive:true}));
 function scGo(i){
   const el=document.getElementById('area'+i);if(!el)return;
+  if(scMob()){scSel=i;scopeFx();return}
   scLock=i;clearTimeout(scLockT);scLockT=setTimeout(scUnlock,1500);scopeFx();
   const b=el.getBoundingClientRect(),behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
   scrollTo({top:scrollY+b.top+b.height/2-scMid(),behavior});
@@ -656,6 +732,22 @@ addEventListener('resize',()=>{scFit();fxQueue()});
 let fxRaf=0;const fxQueue=()=>{if(!fxRaf)fxRaf=requestAnimationFrame(()=>{fxRaf=0;scopeFx()})};
 addEventListener('scroll',fxQueue,{passive:true});addEventListener('resize',fxQueue);
 
+// 흐르는 문구 줄 채우기: 원래 문구(aria-hidden 아닌 것)를 화면 폭 이상이 될 때까지 반복 → 그 묶음을 한 번 더 붙임.
+// 반복분은 aria-hidden(화면 읽기 프로그램은 한 번만 읽음). 속도: 기본 40px/초, .rev 35, .slow 30
+function mqFill(){
+  document.querySelectorAll('.mq .row').forEach(row=>{
+    if(!row.dataset.src)row.dataset.src=[...row.children].filter(q=>!q.hasAttribute('aria-hidden')).map(q=>q.outerHTML).join('');
+    row.innerHTML=row.dataset.src;
+    const src=[...row.children],need=row.parentElement.clientWidth+200;
+    let w=row.scrollWidth;
+    for(let k=0;w<need&&k<20;k++){src.forEach(q=>{const c=q.cloneNode(true);c.setAttribute('aria-hidden','true');row.appendChild(c)});w=row.scrollWidth}
+    [...row.children].forEach(q=>{const c=q.cloneNode(true);c.setAttribute('aria-hidden','true');row.appendChild(c)});
+    const speed=row.classList.contains('slow')?30:row.classList.contains('rev')?35:40;
+    row.style.animationDuration=(row.scrollWidth/2/speed).toFixed(1)+'s';
+  });
+}
+let mqT=0;addEventListener('resize',()=>{clearTimeout(mqT);mqT=setTimeout(mqFill,200)});
+
 function home(){
   view.innerHTML=document.getElementById('t-home').innerHTML;
   // 진단 영역: 왼쪽 알약 7개(2·3·2줄) + 오른쪽 내용 박스 7개
@@ -663,7 +755,11 @@ function home(){
   pills.innerHTML=[[0,1],[2,3,4],[5,6]].map(r=>`<div class="sc-row">${r.map(i=>`<button type="button" data-area="${i}"><b>${AREAS[i][0]}</b><small>${AREAS[i][1]}</small></button>`).join('')}</div>`).join('');
   document.getElementById('scItems').innerHTML=AREAS.map((a,i)=>`<article class="panel sc-it" id="area${i}"><p class="wn">${a[0]}</p><h3>${a[2]}</h3><ul class="ex">${a[3].map(x=>`<li>${x}</li>`).join('')}</ul></article>`).join('');
   pills.addEventListener('click',e=>{const b=e.target.closest('[data-area]');if(b)scGo(+b.dataset.area)});
-  scFit();scopeFx();
+  scFit();scopeFx();mqFill();
+  const mc=document.getElementById('mcta'),fin=document.querySelector('.fin');
+  // 아래 고정 신청 버튼: 히어로 신청 버튼이나 마지막 신청 섹션이 화면에 보이는 동안은 숨김(같은 버튼 두 개 안 겹치게)
+  const heroCta=document.querySelector('.hero .cta'),seen=new Set();
+  if(mc&&window.IntersectionObserver){const io=new IntersectionObserver(es=>{es.forEach(e=>e.isIntersecting?seen.add(e.target):seen.delete(e.target));mc.classList.toggle('hide',seen.size>0)});[heroCta,fin].forEach(t=>t&&io.observe(t))}if(document.fonts)document.fonts.ready.then(mqFill);
   document.getElementById('faqList').innerHTML=FAQ.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
 }
 
@@ -726,7 +822,7 @@ function checkout(){
   <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="간편결제">간편결제</label><label><input type="radio" name="pay" value="계좌이체">계좌이체</label></div>
   <label>증빙</label><div class="chips"><label><input type="radio" name="tax" value="없음" checked>필요 없음</label><label><input type="radio" name="tax" value="현금영수증">현금영수증</label><label><input type="radio" name="tax" value="세금계산서">세금계산서</label></div></div>
   </div>
-  <aside style="flex:1 1 300px;position:sticky;top:88px;margin-top:0" class="box"><h2 style="font-size:18px;margin-bottom:12px">주문 요약</h2>
+  <aside style="flex:1 1 300px;margin-top:0" class="box co-sum"><h2 style="font-size:18px;margin-bottom:12px">주문 요약</h2>
   <p style="font-weight:600">바이브코딩 출시 전 전문 진단</p><p style="font-size:14px;color:var(--mut);margin-bottom:12px">실무 개발자 검토 · 7개 영역 진단 보고서</p>
   <div class="sum"><span>상품 금액</span><span>110,000원</span></div><div class="sum"><span>부가세</span><span>11,000원</span></div><div class="sum tot"><span>결제 금액</span><span>121,000원</span></div>
   <label class="cb" style="margin-top:16px"><input type="checkbox" id="ag"> 주문 내용과 환불 규정을 확인했으며 결제에 동의합니다.</label>
