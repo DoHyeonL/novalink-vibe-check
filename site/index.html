@@ -4,18 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>출시 전 진단 | 노바링크</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="PretendardVariable.subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 /* VOICE: 차분한 개발자의 진단서. 겁주지 않고, 짧고 분명하게.
    IDEA: 병원 검진 결과지처럼 상태가 한눈에 보이는 서비스.
    PICTURE: 히어로의 진단 보고서 카드, 마이페이지의 진행 단계 표시.
-   COLOUR and TYPE: 흰 바탕, 검정 #111, 노바링크 파랑 #2d6bff 포인트. IBM Plex Sans KR.
+   COLOUR and TYPE: 흰 바탕, 검정 #111, 노바링크 파랑 #2d6bff 포인트. Pretendard(로컬).
    LAYOUT: 1200px 콘텐츠, 섹션은 화면 끝까지, 600px 이하에서 한 줄로 쌓임. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111);--sf:light-dark(#F4F4F2,#1B1B1B);--card:light-dark(#fff,#202020);--ink:light-dark(#111,#F2F2EF);--mut:light-dark(#5E5E5E,#ABABA6);--ln:light-dark(#E2E2DE,#333);--lime:#2d6bff;--limeh:#1f4fe0;--limet:#8fb4ff;--grn:light-dark(#1f4fe0,#8fb4ff);--dark:#111;--red:light-dark(#B42318,#F97066);--amb:light-dark(#B54708,#FDB022);--blu:light-dark(#175CD3,#84CAFF)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'IBM Plex Sans KR',system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Pretendard',system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
 html{scroll-padding-top:80px}
 a{color:inherit}
 h1,h2,h3,p{margin:0}
@@ -131,8 +130,10 @@ textarea{min-height:96px;resize:vertical}
 .nope{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-top:36px;padding-top:24px;border-top:1px solid var(--ln);max-width:920px}
 .nope span{text-decoration:line-through;color:var(--mut);font-size:16px}.nope p{flex-basis:100%;font-weight:600}
 @media(max-width:600px){.p2{grid-template-columns:minmax(0,1fr)}.fork{display:none}.p0{margin-bottom:16px}}
-@font-face{font-family:'Pretendard';src:url('PretendardVariable.woff2') format('woff2-variations'),url('PretendardVariable.woff2') format('woff2');font-weight:45 920;font-display:swap}
-body{font-family:'Pretendard','IBM Plex Sans KR',system-ui,sans-serif;font-size:17px;letter-spacing:-0.01em}
+/* 글꼴: 원본 2MB → 한글 2,350자(KS X 1001)+영문+사이트에 쓰인 글자만 남긴 452KB. 굵기 조절(가변)은 그대로.
+   사이트 문구에 새 글자가 생기면 다시 만들어야 함(만드는 법은 CLAUDE.md) */
+@font-face{font-family:'Pretendard';src:url('PretendardVariable.subset.woff2') format('woff2-variations'),url('PretendardVariable.subset.woff2') format('woff2');font-weight:45 920;font-display:swap}
+body{font-family:'Pretendard',system-ui,sans-serif;font-size:17px;letter-spacing:-0.01em}
 .hd{min-height:72px}
 .band{padding:clamp(96px,12vw,168px) 0}
 .head{margin-bottom:clamp(48px,6vw,80px)}.head.center{text-align:center}.head.center .lead{margin-left:auto;margin-right:auto}
@@ -492,9 +493,10 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .tl .badge{margin-top:0;justify-self:start}
   .tl h3{font-size:18px;margin-top:8px}.tl p{font-size:15px;margin:4px 0 0;max-width:none}
   /* 아래 고정 신청 버튼 */
-  .mcta{display:block;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 40%);transition:transform .3s,opacity .3s}
+  /* 배경 없이 버튼만 띄움(다크 섹션을 가리지 않게), 바닥에서 20px 위 */
+  .mcta{display:block;position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;transition:transform .3s,opacity .3s}
   .mcta .btn{width:100%;justify-content:center;min-height:52px;font-size:16px;box-shadow:0 8px 24px -8px color-mix(in srgb,var(--lime) 60%,transparent)}
-  .mcta.hide{transform:translateY(110%);opacity:0}
+  .mcta.hide{transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
   body:has(.mcta) footer{padding-bottom:96px}
 }
 </style>
@@ -702,6 +704,8 @@ function scFit(){
 function scopeFx(){
   const sec=document.getElementById('scope');if(!sec)return;
   const vh=innerHeight;
+  // 진단 영역이 화면에서 멀리 있으면 계산하지 않음(스크롤마다 하는 일 줄이기)
+  {const r=sec.getBoundingClientRect();if(r.bottom<-vh||r.top>vh*2)return}
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
     const st=sec.getBoundingClientRect().top,p=Math.min(1,Math.max(0,(vh-st)/(vh*.9))),e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
     if(e>=.999)sec.style.clipPath='';
