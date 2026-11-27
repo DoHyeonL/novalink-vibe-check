@@ -65,3 +65,10 @@ pnpm-debug.log*
 
 ### AOS ###
 local.properties
+### env (비밀 값은 서버 환경 변수에만, 커밋 금지)
+.env
+.env.*
+!.env.example
+
+### Claude Code 개인 설정
+.claude/settings.local.json
