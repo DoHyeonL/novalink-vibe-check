@@ -1,0 +1,12 @@
+name: "Todo"
+description: "신규 기능 개발 혹은 리펙토링 같은 상황에 사용"
+labels:
+  - enhancement
+body:
+  - type: textarea
+    attributes:
+      label: Description
+      description: |
+        작업해야하는 내용을 간략하게 설명
+      placeholder: |
+        주차장 조회 API를 추가합니다.

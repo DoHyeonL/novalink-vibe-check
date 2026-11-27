@@ -1,0 +1,12 @@
+name: "Bug"
+description: "버그가 발생했을때 사용"
+labels:
+  - bug
+body:
+  - type: textarea
+    attributes:
+      label: Description
+      description: |
+        어떤 버그가 발생했는지 작성
+      placeholder: |
+        위경도 범위에 있는 주차장이 조회되지 않음
