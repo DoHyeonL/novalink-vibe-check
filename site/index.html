@@ -72,7 +72,26 @@ mark{background:var(--lime);color:#fff;padding:0 6px}
 details{border-bottom:1px solid var(--ln)}summary{cursor:pointer;list-style:none;padding:22px 36px 22px 4px;font-size:18px;font-weight:600;position:relative}summary::-webkit-details-marker{display:none}
 summary::after{content:'+';position:absolute;right:8px;top:18px;font-size:24px;font-weight:400}details[open] summary::after{content:'−'}
 details p{padding:0 4px 22px;color:var(--mut)}
+/* 하단 띠는 항상 화면 맨 아래: 내용이 짧은 페이지(로그인·약관 등)에서도 본문(#view)이 남는 높이를 채움 */
+body{display:flex;flex-direction:column;min-height:100svh}#view{flex:1 0 auto}
 footer{background:#0E0E0E;color:#9A9A96;font-size:13px;padding:36px 0}
+.cb-v{margin-left:auto;font-size:13px;color:var(--mut)}
+.ft{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;line-height:1.8}
+.ft-l{display:flex;gap:4px 16px;flex-wrap:wrap}.ft-l button{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}.ft-l button:hover{color:#fff}.ft-l b{color:#D6D6D2}
+/* 약관 페이지(#terms #privacy #refund): 읽는 문서라 폭 760, 본문 16px */
+.doc{max-width:760px;padding-top:56px;padding-bottom:96px}
+.doc h1{font-size:clamp(26px,3vw,32px);line-height:1.35}
+.doc .meta{margin-top:10px;font-size:14px;color:var(--mut)}
+.doc .tabs{display:flex;gap:8px;margin:28px 0 36px;flex-wrap:wrap}
+.doc .tabs button{background:none;border:1px solid var(--ln);border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;color:var(--mut);cursor:pointer}
+.doc .tabs button[aria-current]{border-color:var(--ink);color:var(--ink);font-weight:600}
+.doc h2{font-size:19px;margin-top:44px;line-height:1.4}
+.doc p,.doc li{font-size:16px;line-height:1.7;margin-top:10px}
+.doc ol,.doc ul{padding-left:22px;margin:10px 0 0}
+.doc table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+.doc th,.doc td{border-top:1px solid var(--ln);padding:12px 10px;text-align:left;vertical-align:top;line-height:1.6}
+.doc th{background:var(--sf);font-weight:600;white-space:nowrap}
+.doc .todo{background:color-mix(in srgb,var(--lime) 14%,transparent);border-radius:4px;padding:0 4px}
 /* forms & app views */
 .auth{max-width:440px;margin:0 auto;padding:clamp(48px,8vw,88px) 16px}
 .auth h1{font-size:32px;line-height:1.25}
@@ -177,7 +196,7 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .icols{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
 .ic{display:flex;flex-direction:column}
 .up{height:var(--uh);display:flex;align-items:center;gap:10px;background:#2A2A2A;border-radius:16px;padding:0 18px;font-weight:500;color:#D6D6D2;font-size:16px;line-height:1.35}
-.up svg{flex:none;width:22px;height:22px;fill:none;stroke:#9A9A95;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;background:rgba(255,255,255,.06);border-radius:50%;padding:3px}
+.up svg{flex:none;width:22px;height:22px;fill:none;stroke:#5E5E5E;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;background:rgba(255,255,255,.06);border-radius:50%;padding:3px}
 .stem{height:var(--sh);width:0;margin:0 auto;border-left:2px dotted #555}
 .dn{flex:1;border:1px solid #3A3A3A;border-radius:16px;padding:20px 18px;background:#141414}
 .dn .w{color:#ECECE8;font-size:16px;line-height:1.5;padding-left:28px;position:relative}
@@ -253,20 +272,17 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .fin .wrap{position:relative}.fin .fine{color:#9A9A95}
 .fin h2.t{font-size:clamp(32px,4.4vw,52px)}
 /* 진단 영역(#scope): 위 제목·설명 띠와 아래 문의 띠는 화면에 고정, 그 사이에서 왼쪽 알약도 고정.
-   오른쪽 내용 박스는 그냥 스크롤로 지나가며 두 띠 뒤로 들어감 — 띠 사이 칸 가운데 박스만 또렷하게.
+   오른쪽 내용 박스도 두 띠 사이 칸에 고정, 스크롤하면 그 자리에서 다음 박스로 페이드 전환.
    띠 높이(--hh, --fh)는 JS(scFit)가 재서 넣음 */
-#scope{padding:clamp(88px,11vh,160px) 0;--hh:0px;--fh:0px}
+#scope{padding:clamp(88px,11vh,160px) 0;--hh:0px;--fh:0px;--bh:min(570px,calc(100svh - 72px - var(--hh) - var(--fh) - 40px));--step:270px}
 /* 제목 띠의 고정 구간 = 감싸개(.sc-hw) 높이. 마지막 박스가 가운데 오는 순간(문의 띠·알약이 풀리는 순간) 같이 풀리게 JS가 높이를 맞추고,
    늘린 만큼 아래 margin을 빼서 박스 줄은 제자리. 문의 띠 감싸개(.sc-fw)도 같은 방식(위로 늘림)이라 첫 박스가 가운데 오는 순간부터 고정.
    결과: 들어올 때·나갈 때 제목·알약·박스·문의가 한 판으로 함께 움직임 */
 .sc-hw,.sc-fw{position:relative;z-index:2;pointer-events:none}.sc-fw{display:flex;flex-direction:column;justify-content:flex-end}.sc-hb,.sc-fb{pointer-events:auto}
-.sc-hb,.sc-fb{position:sticky;z-index:2;background:var(--dark)}
+.sc-hb,.sc-fb{position:sticky;z-index:2}
 .sc-hb{top:72px;padding-top:clamp(20px,3.5vh,48px)}
 .sc-fb{bottom:0;padding-bottom:clamp(16px,2.2vh,32px)}
-/* 박스가 띠 뒤로 들어가는 경계를 부드럽게 */
-.sc-hb::after,.sc-fb::before{content:'';position:absolute;left:0;right:0;height:40px;pointer-events:none}
-.sc-hb::after{top:100%;background:linear-gradient(var(--dark),transparent)}
-.sc-fb::before{bottom:100%;background:linear-gradient(transparent,var(--dark))}
+/* 띠는 배경 없이 투명. 박스는 띠 사이 칸에 고정돼 위아래로 움직이지 않고, 스크롤 --step마다 다음 박스로 페이드 전환 */
 #scope .sc-hb .head{margin-bottom:0;padding-bottom:clamp(16px,2.6vh,36px)}
 .sc-fb .more{margin-top:0;padding-top:clamp(8px,1.4vh,18px)}
 .sc-fb .close{margin-top:clamp(10px,1.6vh,20px);padding-top:clamp(12px,2vh,24px)}
@@ -275,7 +291,10 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 /* 왼쪽 알약: 두 띠 사이 칸의 세로 가운데에 고정 */
 .sc-l{position:sticky;top:calc(72px + var(--hh));height:calc(100svh - 72px - var(--hh) - var(--fh));display:flex;flex-direction:column;justify-content:center;align-items:center}
 /* 오른쪽: 위아래 여백 = 첫·마지막 박스가 두 띠 사이 칸 가운데까지 오도록 */
-.sc-r{display:flex;flex-direction:column;gap:32px;padding:max(0px,calc((100svh - 72px - var(--hh) - var(--fh) - 570px)/2)) 0}
+/* 오른쪽: 박스는 움직이지 않음. .sc-r은 스크롤 길이만 만들고(칸 높이 + 박스 수−1 × --step),
+   그 안의 .sc-stage가 두 띠 사이 칸에 고정돼 박스 7개를 한 자리에 겹쳐 둠. 차례인 박스만 페이드 인(.on) */
+.sc-r{position:relative;height:calc(100svh - 72px - var(--hh) - var(--fh) + var(--k,6)*var(--step))}
+.sc-stage{position:sticky;top:calc(72px + var(--hh));height:calc(100svh - 72px - var(--hh) - var(--fh));display:grid;align-items:center}
 /* 알약 7개: 폭은 글자 길이대로, 줄은 가운데 정렬. 다만 줄마다 살짝 좌우로 비껴 놓아
    반듯한 마름모가 아니라 손으로 놓은 듯 조금 언밸런스하게. 묶음 자체는 왼쪽 칸 가운데(.sc-l align-items) */
 .sc-pills{display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -288,25 +307,28 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .sc-pills small{font-size:13px;font-weight:600;line-height:1.4;color:#8A8A85;transition:color .35s}
 .sc-pills button:hover{border-color:#555}
 .sc-pills button.on{background:var(--lime);border-color:var(--lime)}.sc-pills button.on small{color:rgba(255,255,255,.78)}
-.sc-it{height:570px;opacity:.35;transform:scale(.97);transition:opacity .5s,transform .5s}
-.sc-it.on{opacity:1;transform:none}
-.panel{background:#161616;border:1px solid #2E2E2E;border-radius:28px;padding:clamp(28px,4vw,48px);display:flex;flex-direction:column}
-.panel .ai{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#9A9A95;font-size:15px;padding-bottom:22px;border-bottom:1px dashed #3A3A3A}
-.panel .ai span{font-size:12px;font-weight:700;border:1px solid #3A3A3A;border-radius:999px;padding:2px 10px}
-.panel .ai svg{width:18px;height:18px;fill:none;stroke:#9A9A95;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.panel .cap{font-size:13px;font-weight:700;color:var(--limet);margin-top:26px}
-.panel h3{font-size:clamp(22px,2.6vw,30px);line-height:1.35;letter-spacing:-0.03em;margin-top:8px;color:#fff}
+/* 박스 높이: 기본 570, 두 띠 사이 칸이 낮으면 칸에 딱 들어가게(위아래 20px 여유) 줄임 */
+/* 전환: 들어오는 박스는 위에서 28px 내려오며 나타나고(0.9초, 끝에서 부드럽게 멈춤), 나가는 박스는 아래로 24px 내려가며 사라짐(0.5초) */
+.sc-it{grid-area:1/1;height:var(--bh);min-height:420px;opacity:0;visibility:hidden;transform:translateY(24px);transition:opacity .5s ease,transform .5s ease,visibility .5s}
+.sc-it.on{opacity:1;visibility:visible;transform:none;animation:scIn .9s cubic-bezier(.22,1,.36,1) .12s both}
+@keyframes scIn{from{opacity:0;transform:translateY(-28px)}to{opacity:1;transform:none}}
+.panel{background:#E4E8EF;color:#111;border:1px solid #D3D9E3;border-radius:28px;padding:clamp(28px,4vw,48px);display:flex;flex-direction:column}
+.panel .ai{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#5E5E5E;font-size:15px;padding-bottom:22px;border-bottom:1px dashed #C9CFDA}
+.panel .ai span{font-size:12px;font-weight:700;border:1px solid #C9CFDA;border-radius:999px;padding:2px 10px}
+.panel .ai svg{width:18px;height:18px;fill:none;stroke:#5E5E5E;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.panel .cap{font-size:13px;font-weight:700;color:var(--lime);margin-top:26px}
+.panel h3{font-size:clamp(22px,2.6vw,30px);line-height:1.35;letter-spacing:-0.03em;margin-top:8px;color:#111}
 .ex{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
-.ex li{background:#1F1F1F;border-radius:14px;padding:16px 18px 16px 50px;position:relative;color:#ECECE8;font-size:16px}
+.ex li{background:#F0F2F6;border-radius:14px;padding:16px 18px 16px 50px;position:relative;color:#222;font-size:16px}
 .ex li::before{content:'!';position:absolute;left:16px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:#FDB022;color:#111;font-size:13px;font-weight:800;display:grid;place-items:center}
 .etc{margin-top:auto;padding-top:20px;font-size:14px;color:#8A8A85}
 .more{margin-top:28px;font-size:15px;color:#9A9A95;text-align:center}
 /* 모바일: 한 줄로 쌓음, 고정 없음, 박스는 모두 또렷하게 */
-@media(max-width:860px){.sc-hb,.sc-fb{position:static}.sc-hb::after,.sc-fb::before{display:none}.sc{grid-template-columns:minmax(0,1fr);gap:24px;margin-top:24px}.sc-l{position:static;height:auto}.sc-row{flex-wrap:wrap}.sc-r{gap:16px;padding:0}.sc-it{height:auto;opacity:1;transform:none}}
+@media(max-width:860px){.sc-hb,.sc-fb{position:static}.sc{grid-template-columns:minmax(0,1fr);gap:24px;margin-top:24px}.sc-l{position:static;height:auto}.sc-row{flex-wrap:wrap}.sc-r{height:auto}.sc-stage{position:static;height:auto;display:flex;flex-direction:column;align-items:stretch;gap:16px}.sc-it{height:auto;min-height:0;opacity:1;visibility:visible;transform:none}.sc-it.on{animation:none}}
 @media(max-width:1360px){.sc-pills button{padding:15px 22px 16px}}
 /* 모바일: 벌집 대신 글자 길이대로 줄바꿈하며 가운데 정렬 */
 @media(max-width:860px){.sc-pills{flex-direction:row;flex-wrap:wrap;justify-content:center;width:100%}.sc-row{display:contents}.sc-pills button{padding:10px 18px 11px}.sc-pills b{font-size:15px}.sc-pills small{font-size:12px}}
-@media(prefers-reduced-motion:reduce){.sc-it{transition:none}}
+@media(prefers-reduced-motion:reduce){.sc-it{transition:none;transform:none}.sc-it.on{animation:none}}
 .pband{max-width:960px;margin:56px auto 0;background:#111;color:#F2F2EF;border-radius:28px;padding:clamp(28px,4vw,44px);display:flex;flex-wrap:wrap;gap:28px 48px;align-items:center;justify-content:space-between}
 .pb-l{flex:1 1 360px}.pb-k{font-size:14px;font-weight:700;color:var(--limet)}
 .pb-v{font-size:clamp(40px,5vw,56px);font-weight:800;letter-spacing:-0.04em;line-height:1.15;margin-top:6px}.pb-v span{font-size:.45em;margin-left:2px}.pb-v small{font-size:14px;font-weight:500;color:#9A9A95;letter-spacing:0;margin-left:10px}
@@ -316,7 +338,14 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .pb-r li{padding-left:28px;position:relative}.pb-r li::before{content:'';position:absolute;left:0;top:3px;width:18px;height:18px;border-radius:50%;background:var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/12px no-repeat}
 .pb-r .btn{width:100%}
 .duo{max-width:1080px;margin:0 auto;display:flex;align-items:center;position:relative}
-.d-main{flex:0 0 58%;position:relative;z-index:2;background:#111;color:#F2F2EF;border-radius:32px;padding:clamp(34px,4.4vw,56px);box-shadow:0 40px 70px -36px rgba(0,0,0,.5)}
+.d-main{flex:0 0 58%;position:relative;z-index:2;background:var(--lime);color:#fff;border-radius:32px;padding:clamp(34px,4.4vw,56px);box-shadow:0 40px 70px -36px rgba(31,79,224,.55)}
+/* 파랑 가격 박스 안: 배지·체크·버튼은 흰색으로 뒤집음 */
+.d-main .d-k{background:#fff;color:var(--limeh)}
+.d-main .pb-v small{color:rgba(255,255,255,.75)}
+.d-main .pb-s{color:rgba(255,255,255,.88)}
+.d-main .d-inc{border-top-color:rgba(255,255,255,.28)}
+.d-main .d-inc li::before{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232d6bff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E")}
+.d-main .btn{background:#fff;color:var(--limeh)}.d-main .btn:hover{background:var(--brand-tint,#f2f6ff)}
 .d-k{display:inline-block;font-size:14px;font-weight:700;color:#fff;background:var(--lime);border-radius:999px;padding:5px 12px}
 .d-main .pb-v{margin-top:16px}
 .d-inc{list-style:none;margin:24px 0 28px;padding:22px 0 0;border-top:1px solid #2E2E2E;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;font-size:15px}
@@ -376,7 +405,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .vs-st li::before{content:'';position:absolute;left:0;top:18px;width:22px;height:22px;border-radius:50%;background:var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/14px no-repeat}
 .vs-st li b{display:block;font-size:17px}.vs-st li span{font-size:15px;color:var(--mut)}
 @media(max-width:860px){.cv{grid-template-columns:minmax(0,1fr);gap:56px}.cv::before{display:none}}
-.panel h3{margin-top:10px}.panel .wn{font-size:14px;font-weight:700;color:var(--limet)}.ex{margin-top:26px}.ex li{line-height:1.5}
+.panel h3{margin-top:10px}.panel .wn{font-size:14px;font-weight:700;color:var(--lime)}.ex{margin-top:26px}.ex li{line-height:1.5}
 .um{position:relative}
 .acct .um-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 6px 0 14px;border-radius:999px;font-size:15px;font-weight:600;color:var(--ink)}
 .acct .um-btn:hover{background:var(--sf)}.um-btn svg{width:22px;height:22px}
@@ -510,9 +539,9 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 
 <main id="view"></main>
 
-<footer><div class="wrap" style="display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between">
-<p>노바링크 · 대표자, 사업자등록번호, 통신판매업 신고번호, 주소, 문의 메일은 사업자 정보 확정 후 기재</p>
-<p>이용약관 · 개인정보처리방침 · 환불 규정</p>
+<footer><div class="wrap ft">
+<p id="bizInfo"></p>
+<nav class="ft-l" aria-label="약관"><button data-route="terms">이용약관</button><button data-route="privacy"><b>개인정보처리방침</b></button><button data-route="refund">환불 규정</button></nav>
 </div></footer>
 
 <div id="modal"></div>
@@ -687,6 +716,8 @@ const SC_HEAD=72;
 // 모바일(600px 이하)에서는 알약이 탭: 고른 박스 하나만 보임(scSel)
 const scMob=()=>matchMedia("(max-width:600px)").matches;let scSel=0;
 const scH=id=>{const el=document.getElementById(id);return el&&getComputedStyle(el).position==='sticky'?el.offsetHeight:0};
+// 박스 하나가 바뀌는 스크롤 거리(px). 박스가 제자리에 고정된 화면에서만 값이 있고, 쌓이는 화면은 0
+const scStep=()=>{const s=document.querySelector('#scItems .sc-stage');return s&&getComputedStyle(s).position==='sticky'?parseFloat(getComputedStyle(document.getElementById('scope')).getPropertyValue('--step'))||0:0};
 const scMid=()=>{const t=SC_HEAD+scH('scHead'),b=innerHeight-scH('scFoot');return (t+b)/2};
 // 두 띠의 높이를 CSS 변수로 넘김(알약 고정 위치·박스 위아래 여백 계산용). 홈 진입·화면 크기 바뀔 때만
 function scFit(){
@@ -715,6 +746,9 @@ function scopeFx(){
   let best=0,bd=Infinity;
   if(scMob())best=scSel;
   else its.forEach((el,i)=>{const b=el.getBoundingClientRect(),d=Math.abs(b.top+b.height/2-mid);if(d<bd){bd=d;best=i}});
+  // 띠가 고정된 화면: 박스는 제자리(.sc-stage). 스크롤한 거리 ÷ 한 칸(--step)으로 몇 번째 박스인지 정함
+  const st=scStep();
+  if(st&&!scMob())best=Math.min(its.length-1,Math.max(0,Math.round((SC_HEAD+scH('scHead')-document.getElementById('scItems').getBoundingClientRect().top)/st)));
   its.forEach((el,i)=>el.classList.toggle('on',i===best));
   const pick=scLock??best;
   sec.querySelectorAll('[data-area]').forEach(b=>{const on=+b.dataset.area===pick;b.classList.toggle('on',on);b.toggleAttribute('aria-current',on)});
@@ -727,6 +761,9 @@ addEventListener('scrollend',scUnlock);['wheel','touchstart','keydown'].forEach(
 function scGo(i){
   const el=document.getElementById('area'+i);if(!el)return;
   if(scMob()){scSel=i;scopeFx();return}
+  const st=scStep();
+  // 고정 화면: 그 박스 차례 위치로 바로 이동(박스가 스르륵 바뀜). 쌓이는 화면: 박스를 칸 가운데로 부드럽게 스크롤
+  if(st){const top=document.getElementById('scItems').getBoundingClientRect().top;scrollTo({top:scrollY+top-SC_HEAD-scH('scHead')+i*st,behavior:'instant'});return}
   scLock=i;clearTimeout(scLockT);scLockT=setTimeout(scUnlock,1500);scopeFx();
   const b=el.getBoundingClientRect(),behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
   scrollTo({top:scrollY+b.top+b.height/2-scMid(),behavior});
@@ -757,7 +794,8 @@ function home(){
   // 진단 영역: 왼쪽 알약 7개(2·3·2줄) + 오른쪽 내용 박스 7개
   const pills=document.getElementById('scPills');
   pills.innerHTML=[[0,1],[2,3,4],[5,6]].map(r=>`<div class="sc-row">${r.map(i=>`<button type="button" data-area="${i}"><b>${AREAS[i][0]}</b><small>${AREAS[i][1]}</small></button>`).join('')}</div>`).join('');
-  document.getElementById('scItems').innerHTML=AREAS.map((a,i)=>`<article class="panel sc-it" id="area${i}"><p class="wn">${a[0]}</p><h3>${a[2]}</h3><ul class="ex">${a[3].map(x=>`<li>${x}</li>`).join('')}</ul></article>`).join('');
+  document.getElementById('scItems').innerHTML='<div class="sc-stage">'+AREAS.map((a,i)=>`<article class="panel sc-it" id="area${i}"><p class="wn">${a[0]}</p><h3>${a[2]}</h3><ul class="ex">${a[3].map(x=>`<li>${x}</li>`).join('')}</ul></article>`).join('')+'</div>';
+  document.getElementById('scope').style.setProperty('--k',AREAS.length-1);
   pills.addEventListener('click',e=>{const b=e.target.closest('[data-area]');if(b)scGo(+b.dataset.area)});
   scFit();scopeFx();mqFill();
   const mc=document.getElementById('mcta'),fin=document.querySelector('.fin');
@@ -788,8 +826,8 @@ function signup(){
   <label for="pw2">비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password">
   <div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
   <label class="cb"><input type="checkbox" id="all"> <b>전체 동의</b></label>
-  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 이용약관 동의</label>
-  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 개인정보 수집·이용 동의</label>
+  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 이용약관 동의 <a class="cb-v" href="#terms" target="_blank">보기</a></label>
+  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 개인정보 수집·이용 동의 <a class="cb-v" href="#privacy" target="_blank">보기</a></label>
   <label class="cb"><input type="checkbox" class="ag"> [선택] 진단 소식 및 혜택 알림 수신</label></div>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">가입하기</button></form>
   <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
@@ -829,7 +867,7 @@ function checkout(){
   <aside style="flex:1 1 300px;margin-top:0" class="box co-sum"><h2 style="font-size:18px;margin-bottom:12px">주문 요약</h2>
   <p style="font-weight:600">바이브코딩 출시 전 전문 진단</p><p style="font-size:14px;color:var(--mut);margin-bottom:12px">실무 개발자 검토 · 7개 영역 진단 보고서</p>
   <div class="sum"><span>상품 금액</span><span>110,000원</span></div><div class="sum"><span>부가세</span><span>11,000원</span></div><div class="sum tot"><span>결제 금액</span><span>121,000원</span></div>
-  <label class="cb" style="margin-top:16px"><input type="checkbox" id="ag"> 주문 내용과 환불 규정을 확인했으며 결제에 동의합니다.</label>
+  <label class="cb" style="margin-top:16px"><input type="checkbox" id="ag"> 주문 내용과 <a href="#refund" target="_blank">환불 규정</a>을 확인했으며 결제에 동의합니다.</label>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:12px">121,000원 결제하기</button>
   <p style="font-size:13px;color:var(--mut);margin-top:12px">프로토타입이라 실제 결제는 일어나지 않습니다.</p></aside></form></div>`;
   f.onsubmit=e=>{e.preventDefault();let m='';
@@ -945,10 +983,145 @@ function reportModal(){
   <div class="ph" style="min-height:260px;margin-top:16px"><p>보고서 보기 화면 자리<br>보고서 형식 확정 후 넣습니다</p></div></div></div>`;
 }
 
+/* ───── 사업자 정보 · 약관 ─────
+   BIZ의 빈 값(null)은 화면에 파란 표시 [항목명]으로 보임 → 채우면 하단·약관에 함께 들어감.
+   약관 문구 안의 [ ]도 확정되면 채워요. 시행일(EFF)은 실제 공개일로. */
+// 대표자·사업자등록번호·주소·보호책임자는 자사 사이트(novalink.co.kr) 하단·개인정보처리방침과 같은 값(2026.11.30 확인)
+const BIZ={name:'노바링크',ceo:'김형우',regNo:'510-22-64560',mailOrder:null,addr:'전남광주통합특별시 동구 동계천로 150, IPLEX 510호',tel:'070-7537-0823',mail:'connect@novalink.co.kr',privacyOfficer:'김형우 (대표)',host:null,pg:null,notify:null};
+const EFF='2026.12.3';
+const T=s=>`<span class="todo">[${s}]</span>`;
+const B=(k,label)=>BIZ[k]?esc(BIZ[k]):T(label);
+function bizLine(){
+  const el=document.getElementById('bizInfo');if(!el)return;
+  el.innerHTML=`${esc(BIZ.name)} · 대표자 ${B('ceo','대표자명')} · 사업자등록번호 ${B('regNo','000-00-00000')} · 통신판매업 신고 ${B('mailOrder','제0000-지역-0000호')}<br>${B('addr','사업장 주소')} · ${B('tel','전화')} · ${B('mail','이메일')}`;
+}
+const POLICY={
+terms:{t:'이용약관',b:()=>`
+<h2>제1조 (목적)</h2>
+<p>이 약관은 ${esc(BIZ.name)}(이하 “회사”)가 제공하는 바이브코딩 출시 전 진단 서비스(이하 “서비스”)의 이용 조건과 절차, 회사와 회원의 권리·의무 및 책임을 정합니다.</p>
+<h2>제2조 (용어)</h2>
+<ol><li>“회원”은 이 약관에 동의하고 가입한 사람입니다.</li>
+<li>“진단”은 회원이 제출한 프로젝트를 회사 소속 개발자가 검토하고 보고서로 결과를 알려 주는 용역입니다.</li>
+<li>“진단 자료”는 배포 주소, 저장소 주소나 접근 권한, 공유 파일, 외부 서비스 정보 등 회원이 진단을 위해 제출한 모든 자료입니다.</li>
+<li>“보고서”는 진단 결과와 AI 수정 요청문을 담아 회원에게 전달하는 문서입니다.</li></ol>
+<h2>제3조 (약관의 게시와 변경)</h2>
+<ol><li>회사는 이 약관을 서비스 화면에 게시합니다.</li>
+<li>회사는 관련 법령을 어기지 않는 범위에서 약관을 바꿀 수 있습니다. 바꿀 때는 시행일 7일 전부터 공지하고, 회원에게 불리한 변경은 30일 전부터 공지하며 이메일로도 알립니다.</li>
+<li>회원은 바뀐 약관에 동의하지 않으면 탈퇴할 수 있습니다.</li></ol>
+<h2>제4조 (회원 가입과 탈퇴)</h2>
+<ol><li>가입은 이용약관과 개인정보 수집·이용에 동의하고 회사가 정한 정보를 입력하면 완료됩니다.</li>
+<li>다른 사람의 정보를 쓰거나 허위 정보를 입력한 경우 회사는 가입을 거절하거나 이용을 제한할 수 있습니다.</li>
+<li>회원은 언제든 마이페이지 또는 고객 문의로 탈퇴할 수 있습니다. 진행 중인 진단이 있으면 끝나거나 환불된 뒤에 탈퇴가 처리됩니다.</li></ol>
+<h2>제5조 (서비스 내용)</h2>
+<ol><li>진단 1건은 프로젝트 1개를 대상으로 하며, 다음을 포함합니다: 실무 개발자의 1:1 검토, 진단 보고서, AI 수정 요청문, 결과 브리핑 전화 1회.</li>
+<li>진단 영역은 보안, 로그인·회원, 결제, 데이터베이스, 서버·배포, 코드 구조, 오류 처리입니다. 프로젝트에 해당하지 않는 영역은 제외될 수 있습니다.</li>
+<li>오류 수정, 기능 개발, 배포 대행은 서비스에 포함되지 않으며, 회원이 원하는 경우에만 별도 견적과 계약으로 진행합니다.</li></ol>
+<h2>제6조 (요금과 결제)</h2>
+<ol><li>진단 요금은 프로젝트당 110,000원(부가가치세 별도, 결제 금액 121,000원)이며 추가 요금은 없습니다.</li>
+<li>결제는 회사가 정한 결제 수단으로 하며, 결제 정보는 결제대행사가 처리합니다.</li></ol>
+<h2>제7조 (진단 진행)</h2>
+<ol><li>결제 후 회원이 마이페이지에서 진단 자료를 제출하면 진단이 시작됩니다.</li>
+<li>회사는 자료 제출일로부터 5영업일 안에 보고서를 전달합니다. 자료가 부족하거나 접근이 안 되면 회원에게 알리고, 보완될 때까지 기간이 멈춥니다.</li>
+<li>보고서가 업로드되면 이메일 등으로 알리며, 회원은 마이페이지에서 보고서를 볼 수 있습니다.</li></ol>
+<h2>제8조 (진단 자료의 취급)</h2>
+<ol><li>회사는 저장소에 읽기 권한만 요청하며, 진단 자료를 진단 외의 목적으로 쓰지 않습니다.</li>
+<li>회사는 회원이 운영 중인 서비스와 그 고객 데이터를 변경하거나 내려받지 않습니다.</li>
+<li>회원이 원하면 진단 전에 비밀유지계약(NDA)을 맺습니다.</li>
+<li>회사는 보고서 전달 후 14일 안에 진단 자료와 접근 정보를 파기하고, 회원에게 부여한 권한을 회수하는 방법을 안내합니다.</li>
+<li>회원은 진단 자료를 제출할 정당한 권한이 있어야 하며, 다른 사람의 코드나 정보를 권한 없이 제출해 생긴 문제는 회원이 책임집니다.</li></ol>
+<h2>제9조 (보고서의 이용)</h2>
+<ol><li>보고서는 회원이 자기 프로젝트를 개선하는 데 자유롭게 쓸 수 있습니다.</li>
+<li>보고서를 회사 허락 없이 판매하거나, 회사의 공식 인증처럼 표시해서는 안 됩니다.</li></ol>
+<h2>제10조 (진단의 범위와 책임의 한계)</h2>
+<ol><li>진단은 자료를 제출한 시점의 프로젝트를 회사 개발자가 검토한 의견입니다. 모든 결함과 취약점을 빠짐없이 찾아낸다고 보증하지 않으며, 보안 인증이나 법률 자문이 아닙니다.</li>
+<li>보고서를 반영할지, 언제 출시할지는 회원이 판단합니다. 진단 이후 회원이 바꾼 코드, 회원이 고르거나 AI가 만든 수정 사항, 외부 서비스의 장애로 생긴 손해는 회사가 책임지지 않습니다.</li>
+<li>회사의 고의 또는 중대한 과실로 회원에게 손해가 생긴 경우 회사가 배상합니다. 그 밖의 경우 회사의 배상 책임은 해당 진단의 결제 금액을 한도로 합니다.</li>
+<li>회사가 진단 자료를 약속과 다르게 쓰거나 유출한 경우에는 위 한도를 적용하지 않습니다.</li></ol>
+<h2>제11조 (청약 철회와 환불)</h2>
+<p>청약 철회와 환불은 <button class="lnk" data-route="refund" style="padding:0">환불 규정</button>을 따릅니다.</p>
+<h2>제12조 (이용 제한)</h2>
+<p>회원이 서비스를 불법 목적에 쓰거나, 다른 사람의 시스템을 공격하기 위한 자료를 요청하는 경우 회사는 진단을 거절하고 이용을 제한할 수 있습니다. 이때 결제 금액은 환불 규정에 따라 처리합니다.</p>
+<h2>제13조 (분쟁 해결)</h2>
+<ol><li>분쟁이 생기면 회사와 회원은 먼저 성실히 협의합니다.</li>
+<li>협의가 안 되면 민사소송법에 따른 관할 법원에서 해결합니다.</li></ol>
+<h2>부칙</h2><p>이 약관은 ${EFF}부터 시행합니다.</p>`},
+refund:{t:'환불 규정',b:()=>`
+<p>결제 후 진단 진행 단계에 따라 아래와 같이 환불합니다. 환불은 마이페이지 문의하기 또는 ${B('mail','이메일')}으로 요청하세요.</p>
+<table><thead><tr><th>요청 시점</th><th>환불 금액</th></tr></thead><tbody>
+<tr><td>결제 후 진단 자료를 제출하기 전</td><td>전액</td></tr>
+<tr><td>진단 자료를 제출한 뒤, 보고서를 받기 전</td><td>결제 금액의 ${T('50')}%</td></tr>
+<tr><td>보고서를 받은 뒤</td><td>환불 불가</td></tr>
+</tbody></table>
+<h2>회사 사정으로 진단하지 못한 경우</h2>
+<ul><li>약속한 기간 안에 보고서를 전달하지 못했거나, 회사 사정으로 진단을 진행할 수 없으면 단계와 관계없이 전액 환불합니다.</li>
+<li>진단 자료로 프로젝트에 접근할 수 없어 보완을 요청했는데 7일 동안 보완되지 않으면, 진단 자료 제출 전과 같이 보고 전액 환불합니다.</li></ul>
+<h2>환불 방법과 기간</h2>
+<ul><li>결제한 수단으로 환불합니다. 요청을 확인한 날부터 3영업일 안에 결제 취소를 진행합니다.</li>
+<li>카드사·결제사 사정에 따라 실제 환불이 반영되기까지 며칠 더 걸릴 수 있습니다.</li></ul>
+<h2>법에 따른 안내</h2>
+<p>진단은 자료 제출과 함께 용역 제공이 시작되는 서비스입니다. 「전자상거래 등에서의 소비자보호에 관한 법률」 제17조 제2항에 따라, 진단이 시작된 뒤에는 진행된 만큼 청약 철회가 제한되며 위 표의 기준을 따릅니다. 결제 화면에서 이 내용을 미리 안내하고 동의를 받습니다.</p>
+<p class="meta">시행일 ${EFF}</p>`},
+privacy:{t:'개인정보처리방침',b:()=>`
+<p>${esc(BIZ.name)}(이하 “회사”)는 「개인정보 보호법」에 따라 회원의 개인정보를 보호하고, 관련 고충을 신속하게 처리하기 위해 이 방침을 둡니다.</p>
+<h2>1. 수집하는 개인정보와 이용 목적</h2>
+<table><thead><tr><th>구분</th><th>항목</th><th>목적</th></tr></thead><tbody>
+<tr><td>회원 가입 (필수)</td><td>이름, 이메일, 휴대폰 번호, 비밀번호</td><td>본인 확인, 로그인, 진단 진행·결과 안내</td></tr>
+<tr><td>진단 신청 (필수)</td><td>프로젝트 이름, 사용한 AI 도구, 배포 여부, 증빙 발급 정보(현금영수증 번호 또는 사업자 정보)</td><td>진단 계약 이행, 세금 증빙 발급</td></tr>
+<tr><td>진단 자료 (필수)</td><td>배포 주소, 저장소 주소 또는 공유 링크, 사용 중인 외부 서비스, 문의 내용</td><td>진단 수행과 보고서 작성</td></tr>
+<tr><td>상담·문의</td><td>문의 내용, 상담 희망 일시</td><td>문의 답변, 결과 브리핑</td></tr>
+<tr><td>마케팅 (선택)</td><td>이메일, 휴대폰 번호</td><td>진단 소식과 혜택 안내</td></tr>
+<tr><td>자동 수집</td><td>접속 IP, 접속 일시, 브라우저 정보</td><td>부정 이용 방지, 보안 점검</td></tr>
+</tbody></table>
+<p>카드 번호 등 결제 정보는 회사가 직접 받지 않고 결제대행사가 처리합니다.</p>
+<p>진단 자료 안에 회원 서비스의 고객 개인정보가 들어 있을 수 있습니다. 회사는 이를 진단에 필요한 범위에서만 열람하고, 내려받거나 따로 보관하지 않습니다.</p>
+<h2>2. 보유 기간과 파기</h2>
+<table><thead><tr><th>항목</th><th>보유 기간</th></tr></thead><tbody>
+<tr><td>회원 정보</td><td>탈퇴할 때까지</td></tr>
+<tr><td>진단 자료와 접근 정보</td><td>보고서 전달 후 14일</td></tr>
+<tr><td>계약·결제·환불 기록</td><td>5년 (전자상거래법)</td></tr>
+<tr><td>소비자 불만·분쟁 처리 기록</td><td>3년 (전자상거래법)</td></tr>
+<tr><td>표시·광고 기록</td><td>6개월 (전자상거래법)</td></tr>
+<tr><td>접속 기록</td><td>3개월 (통신비밀보호법)</td></tr>
+<tr><td>마케팅 수신 동의 정보</td><td>동의를 철회할 때까지</td></tr>
+</tbody></table>
+<p>보유 기간이 끝나면 전자 파일은 복구할 수 없는 방법으로 지우고, 종이 문서는 분쇄합니다. 진단 자료를 파기하면 파기 일시를 기록하고 회원에게 알립니다.</p>
+<h2>3. 제3자 제공</h2>
+<p>회사는 회원의 개인정보를 제3자에게 제공하지 않습니다. 법령에 근거가 있거나 수사기관이 법에 따른 절차로 요청한 경우는 예외입니다.</p>
+<h2>4. 처리 위탁</h2>
+<table><thead><tr><th>받는 곳</th><th>맡기는 일</th></tr></thead><tbody>
+<tr><td>${B('pg','결제대행사')}</td><td>결제 처리, 결제 취소·환불</td></tr>
+<tr><td>${B('host','서버·DB 호스팅 업체')}</td><td>서비스 운영을 위한 데이터 보관</td></tr>
+<tr><td>${B('notify','이메일·알림톡 발송 업체')}</td><td>진단 진행과 보고서 전달 안내 발송</td></tr>
+</tbody></table>
+<p>위탁 업체가 바뀌면 이 방침에 반영해 알립니다.</p>
+<h2>5. 회원의 권리</h2>
+<ul><li>회원은 언제든 자기 개인정보의 열람, 정정, 삭제, 처리 정지를 요청할 수 있고, 마케팅 수신 동의를 철회할 수 있습니다.</li>
+<li>마이페이지에서 직접 하거나 아래 개인정보 보호책임자에게 요청하면 지체 없이 처리합니다.</li></ul>
+<h2>6. 안전성 확보 조치</h2>
+<ul><li>비밀번호는 복원할 수 없는 방식으로 암호화해 저장합니다.</li>
+<li>모든 통신은 암호화(HTTPS)하며, 진단 자료는 본인과 담당 개발자만 볼 수 있도록 접근 권한을 관리합니다.</li>
+<li>개인정보를 다루는 사람을 최소한으로 두고, 접속 기록을 보관·점검합니다.</li></ul>
+<h2>7. 쿠키</h2>
+<p>회사는 로그인 유지를 위해 쿠키를 씁니다. 브라우저 설정에서 쿠키 저장을 거부할 수 있으며, 이 경우 로그인이 필요한 기능을 쓸 수 없습니다.</p>
+<h2>8. 개인정보 보호책임자</h2>
+<p>성명 ${B('privacyOfficer','책임자 이름')} · 전화 ${B('tel','전화')} · 이메일 ${B('mail','이메일')}</p>
+<p>개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(국번 없이 118), 개인정보분쟁조정위원회(1833-6972), 대검찰청(국번 없이 1301), 경찰청(국번 없이 182)에도 할 수 있습니다.</p>
+<h2>9. 방침의 변경</h2>
+<p>이 방침을 바꾸면 시행 7일 전부터 서비스 화면에 공지합니다.</p>
+<p class="meta">시행일 ${EFF}</p>`}
+};
+function policy(k){
+  const p=POLICY[k];
+  view.innerHTML=`<div class="wrap doc"><h1>${p.t}</h1><p class="meta">${esc(BIZ.name)} · 시행일 ${EFF}</p>
+<nav class="tabs" aria-label="약관">${Object.entries(POLICY).map(([key,v])=>`<button data-route="${key}" ${key===k?'aria-current="page"':''}>${v.t}</button>`).join('')}</nav>${p.b()}</div>`;
+}
+
 function render(){
   const r=location.hash.slice(1)||'home';modal.innerHTML='';header();
+  if(POLICY[r]){policy(r);return}
   ({home,login,signup,checkout,mypage}[r]||home)();
 }
+bizLine();
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-route],[data-scroll],[data-buy],[data-act],[data-open],[data-tab]');if(!t)return;
