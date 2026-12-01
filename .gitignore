@@ -75,3 +75,7 @@ local.properties
 
 ### Vite 빌드 결과
 site/dist
+
+### 진단 서버
+server/dist
+server/.data

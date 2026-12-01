@@ -6,17 +6,15 @@
 // - 상태 변경·환불·파기는 서버 API에서 권한을 다시 확인하고, 처리 기록(log)도 서버가 남겨요
 // - 환불은 나이스페이 취소 API를 서버에서 호출한 뒤 성공했을 때만 기록
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 열 수 있는 짧은 만료 주소로 보여 줘요
-import { S, me, save, logTo } from '../store';
+import { S, me, save, logTo, purgeDue } from '../store';
 import { view, ui, need, render } from '../router';
 import type { Project, User } from '../types';
-import { esc, $, today, dueDay, fsize, parseDay, fmtDay } from '../util';
+import { esc, $, today, dueDay, fsize, parseDay } from '../util';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;
-/** 진단 자료 파기 기한: 보고서 전달 후 14일 (약관 제8조) */
-const PURGE_DAYS = 14;
 const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
-const REFUND_REASONS = ['고객 요청 (자료 제출 전)', '보고서 전달 기한(7영업일) 초과', '회사 사정으로 진단 불가', '자료 보완 요청에 7일 동안 응답 없음', '약속한 내용과 다르게 진단함'];
+const REFUND_REASONS = ['고객 요청 (자료 제출 전)', '보고서 전달 기한(7영업일) 초과', '회사 사정으로 진단 불가', '보완 요청 후 7일 동안 보완 없음', '약속한 내용과 다르게 진단함'];
 
 type Row = { email: string; p: Project; user?: User };
 
@@ -27,8 +25,8 @@ const rows = (): Row[] =>
 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
-  ['prep', '진단 중', p => !p.refund && p.status === 'prep'],
   ['paid', '자료 대기', p => !p.refund && p.status === 'paid'],
+  ['prep', '진단 중', p => !p.refund && p.status === 'prep'],
   ['done', '전달완료', p => !p.refund && p.status === 'done'],
   ['refund', '환불', p => !!p.refund],
   ['all', '전체', () => true],
@@ -38,11 +36,6 @@ const TABS: [string, string, (p: Project) => boolean][] = [
 const daysLeft = (day: string) => {
   const t = parseDay(today()).getTime();
   return Math.round((parseDay(day).getTime() - t) / 86400000);
-};
-const purgeDue = (p: Project) => {
-  const d = parseDay(p.done!);
-  d.setDate(d.getDate() + PURGE_DAYS);
-  return fmtDay(d);
 };
 /** 기한 표시: D-3 / 오늘까지 / 2일 지남(빨강) */
 const dday = (day: string, label: string) => {
@@ -57,7 +50,7 @@ function next(p: Project): string {
   if (p.status === 'paid') return '<span class="mut">고객 자료를 기다리는 중</span>';
   if (p.status === 'prep') return dday(dueDay(p.prep!), '전달 기한');
   if (p.purged) return `<span class="mut">${esc(p.purged)} 자료 파기함</span>`;
-  return dday(purgeDue(p), '자료 파기');
+  return dday(purgeDue(p), '자동 파기');
 }
 
 const stateName = (p: Project) => (p.refund ? '환불' : { paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
@@ -101,14 +94,14 @@ function detail(r: Row): string {
     <div class="drop-f" id="dropf" hidden><span class="drop-i" aria-hidden="true">${DOC_ICON}</span><div><b id="dropn"></b><small id="drops"></small></div><button type="button" class="drop-x" id="dropx">지우기</button></div>
     <p class="err" id="e-rpfile"></p>
     <button class="btn full" style="margin-top:16px">올리고 고객에게 전달</button>
-    <p class="mut sm">전달하면 고객 마이페이지에 보고서가 열리고 이메일·알림톡으로 안내됩니다.</p></form>${refundForm()}`;
+    <p class="mut sm">전달하면 고객 마이페이지에 보고서가 열립니다. 고객에게 전화로 알려 주세요.</p></form>${refundForm()}`;
   } else if (p.purged) {
     act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>`;
   } else {
-    act = `<h2>진단 자료 파기</h2><p>${dday(purgeDue(p), '파기 기한')}</p>
-    <form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 받은 파일과 접근 정보를 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
-    <button class="btn full" style="margin-top:16px">파기 처리</button>
-    <p class="mut sm">파기하면 제출 자료가 지워지고, 고객에게 파기 일시와 권한 회수 방법을 안내합니다.</p></form>`;
+    act = `<h2>진단 자료 자동 파기</h2><p>${dday(purgeDue(p), '파기 예정')}</p>
+    <p class="mut sm">기한이 되면 받은 파일과 접근 정보가 자동으로 지워집니다.</p>
+    <details class="ad-rf"><summary>기한 전에 지금 파기</summary><form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 내려받은 사본을 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
+    <button class="btn full" style="margin-top:16px">지금 파기</button></form></details>`;
   }
 
   return `<button class="lnk back" data-adback>← 신청 목록</button>
@@ -219,11 +212,11 @@ export function admin(): void {
   if (pgf) pgf.onsubmit = e => {
     e.preventDefault();
     const c = $<HTMLInputElement>('pgc');
-    $('e-pgc').textContent = c.checked ? '' : '권한 반납과 파일 삭제를 마친 뒤 체크해 주세요.';
+    $('e-pgc').textContent = c.checked ? '' : '권한 반납과 사본 삭제를 마친 뒤 체크해 주세요.';
     if (!c.checked) return;
     p.info = undefined;
     p.purged = today();
-    logTo(p, '진단 자료 파기 (저장소 권한 반납, 받은 파일·접근 정보 삭제)');
+    logTo(p, '진단 자료 파기 (기한 전 직접 처리: 저장소 권한 반납, 받은 파일·접근 정보 삭제)');
     save();
     render();
   };

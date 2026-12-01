@@ -1,6 +1,7 @@
 // 데모 데이터 저장소 (브라우저 localStorage)
 // 실서비스에서는 이 파일이 서버 API 호출로 바뀌어요. 회원 정보·세션을 localStorage에 두면 안 돼요.
 import type { DemoState, Project, User } from './types';
+import { parseDay, fmtDay, today } from './util';
 
 const KEY = 'novalink-demo-v4'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
@@ -58,3 +59,30 @@ export const me = (): User | undefined => S.users.find(u => u.email === S.sessio
 
 /** 로그인한 회원의 프로젝트 목록 */
 export const myProjects = (): Project[] => S.projects[S.session!] || (S.projects[S.session!] = []);
+
+/** 진단 자료 파기 기한: 보고서 전달 후 14일 (약관 제8조, 개인정보처리방침 2조) */
+export const PURGE_DAYS = 14;
+export const purgeDue = (p: Project): string => {
+  const d = parseDay(p.done!);
+  d.setDate(d.getDate() + PURGE_DAYS);
+  return fmtDay(d);
+};
+
+/*
+ * 자동 파기: 기한이 된 진단 자료(제출 정보·받은 파일)를 사람 손 없이 지우고 기록을 남겨요.
+ * 데모는 사이트를 열 때 한 번 돌고, 실서비스는 서버가 매일 한 번(예: 새벽 4시) 돌려요:
+ *   S3 의 zip 삭제(S3 수명 주기 규칙으로 한 번 더 막기) → DB 의 제출 정보 삭제 → 처리 기록 (고객에게 따로 알리지 않음. 권한 회수 방법은 보고서 전달 메일에 넣음)
+ */
+export const autoPurge = (): void => {
+  const t = today();
+  let changed = false;
+  for (const ps of Object.values(S.projects))
+    for (const p of ps)
+      if (p.status === 'done' && !p.purged && !p.refund && purgeDue(p) <= t) {
+        p.info = undefined;
+        p.purged = t;
+        logTo(p, `진단 자료 자동 파기 (기한 ${purgeDue(p)}, 받은 파일·접근 정보 삭제)`, '시스템');
+        changed = true;
+      }
+  if (changed) save();
+};
