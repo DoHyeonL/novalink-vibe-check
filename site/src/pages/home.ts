@@ -2,7 +2,7 @@
 import { AREAS, FAQ } from '../data';
 import { view } from '../router';
 import { scFit, scGo, scopeFx, mqFill } from '../scope';
-import { $ } from '../util';
+import { $, reducedMotion } from '../util';
 
 export function home(): void {
   view.innerHTML = $<HTMLTemplateElement>('t-home').innerHTML;
@@ -33,5 +33,26 @@ export function home(): void {
   }
   if (document.fonts) document.fonts.ready.then(mqFill);
 
-  $('faqList').innerHTML = FAQ.map(f => `<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
+  const faq = $('faqList');
+  faq.innerHTML = FAQ.map(f => `<details><summary>${f[0]}</summary><div class="fa"><p>${f[1]}</p></div></details>`).join('');
+  faq.querySelectorAll('summary').forEach(s => s.addEventListener('click', e => { e.preventDefault(); faqToggle(s.parentElement as HTMLDetailsElement); }));
+}
+
+/** FAQ 답변이 스르륵 열리고 닫힘 (높이 + 투명도). 움직임 줄이기 설정이면 바로 열고 닫음 */
+function faqToggle(d: HTMLDetailsElement): void {
+  const a = d.querySelector<HTMLElement>('.fa')!;
+  const from = a.getAnimations()[0] ? a.offsetHeight : null; // 움직이는 중에 다시 누르면 지금 높이에서 이어서
+  a.getAnimations().forEach(x => x.cancel());
+  const opening = !d.classList.contains('on');
+  d.classList.toggle('on', opening);
+  if (opening) d.open = true;
+  if (reducedMotion()) { d.open = opening; return; }
+  const h = a.scrollHeight;
+  const anim = a.animate(
+    opening
+      ? [{ height: `${from ?? 0}px`, opacity: from === null ? 0 : 1 }, { height: `${h}px`, opacity: 1 }]
+      : [{ height: `${from ?? h}px`, opacity: 1 }, { height: '0px', opacity: 0 }],
+    { duration: opening ? 320 : 240, easing: 'cubic-bezier(.2,.7,.2,1)' },
+  );
+  if (!opening) anim.onfinish = () => { d.open = false; };
 }

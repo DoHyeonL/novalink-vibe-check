@@ -1,11 +1,13 @@
-// 로그인(#login) · 회원가입(#signup)
-import { S, save } from '../store';
+// 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
+import { S, save, me } from '../store';
 import { view, ui, go } from '../router';
-import { $ } from '../util';
+import { $, esc } from '../util';
+import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../form';
+import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../validate';
 
 /** 로그인·가입 후 원래 가려던 화면(없으면 마이페이지)으로 */
 const back = () => {
-  const r = ui.after || 'mypage';
+  const r = ui.after || (me()?.admin ? 'admin' : 'mypage');
   ui.after = null;
   go(r);
 };
@@ -15,9 +17,12 @@ export function login(): void {
   <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="email" required>
   <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
-  <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
-  <p class="demo">데모 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건이 들어 있습니다)</p></div>`;
+  <p style="text-align:center;margin-top:12px"><button class="lnk" data-route="find" style="font-size:15px;color:var(--mut)">비밀번호를 잊으셨나요?</button></p>
+  <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
+  <p class="demo">데모 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)<br>관리자 데모: admin@novalink.kr / admin1234</p></div>`;
   const em = $<HTMLInputElement>('em'), pw = $<HTMLInputElement>('pw');
+  limitTyping(em, LIMITS.email);
+  limitTyping(pw, LIMITS.password);
   $<HTMLFormElement>('f').onsubmit = e => {
     e.preventDefault();
     const u = S.users.find(x => x.email === em.value.trim().toLowerCase() && x.pw === pw.value);
@@ -31,44 +36,172 @@ export function login(): void {
   };
 }
 
+/* 회원가입: 필수 칸은 빨간 *, 오류는 칸 바로 아래. 가입하기를 누르면 첫 번째 오류 칸으로 스크롤·커서 이동
+   이름·이메일·휴대폰은 검사를 통과한 "정리된 값"만 저장해요 (규칙은 validate.ts) */
 export function signup(): void {
+  const req = '<span class="req" aria-hidden="true">*</span>';
   view.innerHTML = `<div class="auth"><h1>회원가입</h1><p style="color:var(--mut);margin-top:8px">가입하면 진단 신청 내역과 진행 상황을 마이페이지에서 볼 수 있습니다.</p>
-  <form id="f" novalidate><label for="nm">이름</label><input id="nm" type="text" autocomplete="name">
-  <label for="em">이메일</label><input id="em" type="email" autocomplete="email">
-  <label for="ph">휴대폰 번호</label><input id="ph" type="tel" autocomplete="tel" placeholder="010-0000-0000">
-  <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="new-password" placeholder="8자 이상">
-  <label for="pw2">비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password">
+  <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" type="text" autocomplete="name" aria-required="true"><p class="err" id="e-nm"></p>
+  <label for="em">이메일${req}</label><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-required="true" placeholder="name@example.com"><p class="err" id="e-em"></p>
+  <label for="ph">휴대폰 번호${req}</label><input id="ph" type="tel" autocomplete="tel-national" inputmode="numeric" aria-required="true" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
+  <label for="pw">비밀번호${req}</label><input id="pw" type="password" autocomplete="new-password" aria-required="true" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
+  <label for="pw2">비밀번호 확인${req}</label><input id="pw2" type="password" autocomplete="new-password" aria-required="true"><p class="err" id="e-pw2"></p>
   <div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
   <label class="cb"><input type="checkbox" id="all"> <b>전체 동의</b></label>
-  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 이용약관 동의 <a class="cb-v" href="#terms" target="_blank">보기</a></label>
-  <label class="cb"><input type="checkbox" class="ag" data-req> [필수] 개인정보 수집·이용 동의 <a class="cb-v" href="#privacy" target="_blank">보기</a></label>
-  <label class="cb"><input type="checkbox" class="ag"> [선택] 진단 소식 및 혜택 알림 수신</label></div>
-  <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">가입하기</button></form>
+  <label class="cb"><input type="checkbox" class="ag" id="ag0" data-req> [필수] 만 14세 이상입니다</label>
+  <label class="cb"><input type="checkbox" class="ag" id="ag1" data-req> [필수] 이용약관 동의 <a class="cb-v" href="#terms" target="_blank">보기</a></label>
+  <label class="cb"><input type="checkbox" class="ag" id="ag2" data-req> [필수] 개인정보 수집·이용 동의 <a class="cb-v" href="#privacy" target="_blank">보기</a></label>
+  <label class="cb"><input type="checkbox" class="ag"> [선택] 진단 소식 및 혜택 알림 수신</label></div><p class="err" id="e-ag0"></p>
+  <button class="btn full" style="margin-top:20px">가입하기</button></form>
   <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
   const nm = $<HTMLInputElement>('nm'), em = $<HTMLInputElement>('em'), ph = $<HTMLInputElement>('ph'),
     pw = $<HTMLInputElement>('pw'), pw2 = $<HTMLInputElement>('pw2'), all = $<HTMLInputElement>('all');
   // 전체 동의 ↔ 개별 동의 연동
   const ags = [...document.querySelectorAll<HTMLInputElement>('.ag')];
-  all.onchange = () => ags.forEach(a => (a.checked = all.checked));
-  ags.forEach(a => (a.onchange = () => (all.checked = ags.every(x => x.checked))));
+  const reqAgs = ags.filter(a => a.dataset.req !== undefined);
+  let submitted = false; // 가입하기를 한 번 누른 뒤에는 빈 칸도 오류 표시
+  // 칸별 최대 글자 수 (직접 칠 때는 더 안 써짐, 붙여넣기로 넘치면 검사에서 안내)
+  limitTyping(nm, LIMITS.name);
+  limitTyping(em, LIMITS.email);
+  phoneOnly(ph); // 휴대폰: 숫자만, 11자리까지
+  limitTyping(pw, LIMITS.password);
+  limitTyping(pw2, LIMITS.password);
+  const agErr = () => fieldErr(reqAgs[0], submitted && reqAgs.some(a => !a.checked) ? '필수 항목에 모두 동의해 주세요.' : '');
+  all.onchange = () => { ags.forEach(a => (a.checked = all.checked)); agErr(); };
+  ags.forEach(a => (a.onchange = () => { all.checked = ags.every(x => x.checked); agErr(); }));
+
+  // 칸별 검사: 오류 문구(통과면 '')를 돌려주고, 통과한 값은 정리된 모양으로 칸에 다시 넣음
+  const tidy = (el: HTMLInputElement, r: Check) => {
+    if (r.ok && el.value !== r.value) el.value = r.value;
+    return r.ok ? '' : r.msg;
+  };
+  const rules: [HTMLInputElement, () => string][] = [
+    [nm, () => tidy(nm, checkName(nm.value))],
+    [em, () => {
+      const m = tidy(em, checkEmail(em.value));
+      return m || (S.users.some(u => u.email === em.value) ? '이미 가입된 이메일입니다.' : '');
+    }],
+    [ph, () => tidy(ph, checkPhone(ph.value))],
+    [pw, () => { const r = checkPassword(pw.value); return r.ok ? '' : r.msg; }],
+    [pw2, () => (!pw2.value ? '비밀번호를 한 번 더 입력해 주세요.' : pw.value !== pw2.value ? '비밀번호가 서로 다릅니다.' : '')],
+  ];
+  const run = (el: HTMLInputElement, rule: () => string) => {
+    const m = rule();
+    fieldErr(el, m);
+    return m;
+  };
+  for (const [el, rule] of rules) {
+    // 칸을 벗어날 때 검사 (아직 아무것도 안 쓴 칸은 가입하기 전까지 조용히)
+    el.addEventListener('blur', () => { if (el.value || submitted) run(el, rule); });
+    el.addEventListener('input', e => {
+      // 휴대폰: 붙여넣기·자동완성(+82 10-… 등)은 바로 010-…으로 정리
+      if (el === ph && isBulkInput(e)) { const r = checkPhone(ph.value); if (r.ok) ph.value = r.value; }
+      // 이미 오류가 떠 있는 칸은 고치는 대로 다시 검사 (맞게 고치면 문구가 바로 사라짐)
+      if (el.hasAttribute('aria-invalid')) run(el, rule);
+      if (el === pw && pw2.hasAttribute('aria-invalid')) run(pw2, rules[4][1]);
+    });
+  }
+
   $<HTMLFormElement>('f').onsubmit = e => {
     e.preventDefault();
-    const email = em.value.trim().toLowerCase();
-    let m = '';
-    if (!nm.value.trim()) m = '이름을 입력해 주세요.';
-    else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) m = '이메일 형식을 확인해 주세요.';
-    else if (S.users.some(u => u.email === email)) m = '이미 가입된 이메일입니다.';
-    else if (!/^01[0-9]-?\d{3,4}-?\d{4}$/.test(ph.value.trim())) m = '휴대폰 번호를 확인해 주세요.';
-    else if (pw.value.length < 8) m = '비밀번호는 8자 이상이어야 합니다.';
-    else if (pw.value !== pw2.value) m = '비밀번호가 서로 다릅니다.';
-    else if (ags.filter(a => a.dataset.req !== undefined).some(a => !a.checked)) m = '필수 약관에 동의해 주세요.';
-    if (m) {
-      $('er').textContent = m;
+    submitted = true;
+    const bad = rules.filter(([el, rule]) => run(el, rule)).map(([el]) => el);
+    agErr();
+    const agBad = reqAgs.find(a => !a.checked);
+    if (agBad) bad.push(agBad);
+    if (bad.length) {
+      goToError(bad[0]);
       return;
     }
-    S.users.push({ email, pw: pw.value, name: nm.value.trim(), phone: ph.value.trim() });
-    S.session = email;
+    S.users.push({ email: em.value, pw: pw.value, name: nm.value, phone: ph.value });
+    S.session = em.value;
     save();
     back();
+  };
+}
+
+
+/* ───── 비밀번호 찾기: 한 화면에서 이메일 → 인증번호 → 새 비밀번호 ─────
+   이메일만 넣고 바로 바꾸게 하면 남의 계정을 가로챌 수 있어서, 메일로 받은 인증번호를 확인한 뒤에 바꿔요.
+   실서비스(서버)에서 지킬 것
+   - 가입 여부와 관계없이 같은 안내 (이메일로 회원 여부를 알아낼 수 없게)
+   - 인증번호는 서버가 만든 6자리 난수, 5분 유효, 한 번만 사용, 5번 틀리면 새로 받기, 같은 이메일·IP 요청 횟수 제한
+   - 바꾸면 다른 기기의 로그인을 모두 끊고, 바꿨다는 알림 메일 보내기 */
+const CODE_MIN = 5;
+const CODE_TRIES = 5;
+
+export function find(): void {
+  let email = '', code = '', tries = 0, sentAt = 0;
+  view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
+  <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
+  <form id="f2" novalidate hidden><p class="ok" role="status" id="sent"></p>
+  <label for="cd">인증번호</label><div class="fx"><input id="cd" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"><button class="btn sm">확인</button></div><p class="err" id="e-cd"></p><div id="demo"></div></form>
+  <form id="f3" novalidate hidden><p class="ok" role="status">인증되었습니다. 새 비밀번호를 만들어 주세요.</p><input type="email" autocomplete="username" id="un" hidden>
+  <label for="pw">새 비밀번호</label><input id="pw" type="password" autocomplete="new-password" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
+  <label for="pw2">새 비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password"><p class="err" id="e-pw2"></p>
+  <button class="btn full" style="margin-top:20px">비밀번호 바꾸기</button></form>
+  <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">비밀번호가 생각나셨나요? <button class="lnk" data-route="login">로그인</button></p></div>`;
+  const em = $<HTMLInputElement>('em'), cd = $<HTMLInputElement>('cd'), pw = $<HTMLInputElement>('pw'), pw2 = $<HTMLInputElement>('pw2');
+  const f1 = $<HTMLFormElement>('f1'), f2 = $<HTMLFormElement>('f2'), f3 = $<HTMLFormElement>('f3');
+  limitTyping(em, LIMITS.email);
+  limitTyping(pw, LIMITS.password);
+  limitTyping(pw2, LIMITS.password);
+  cd.addEventListener('input', () => { cd.value = cd.value.replace(/\D/g, '').slice(0, 6); });
+
+  // 1단계: 인증번호 보내기 (다시 누르면 새 번호)
+  f1.onsubmit = e => {
+    e.preventDefault();
+    const r = checkEmail(em.value);
+    fieldErr(em, r.ok ? '' : r.msg);
+    if (!r.ok) { goToError(em); return; }
+    email = em.value = r.value;
+    // 데모: 가입된 이메일일 때만 번호를 만들어 화면에 보여 줌 (실서비스는 메일로만)
+    const has = S.users.some(u => u.email === email);
+    code = has ? String(Math.floor(100000 + Math.random() * 900000)) : '';
+    tries = 0;
+    sentAt = Date.now();
+    $('send').textContent = '다시 받기';
+    $('sent').innerHTML = `${esc(email)} 주소로 가입되어 있다면 인증번호를 보냈습니다. ${CODE_MIN}분 안에 입력해 주세요. 메일이 보이지 않으면 스팸함도 확인해 주세요.`;
+    $('demo').innerHTML = has ? `<p class="demo">데모: 실제 메일은 보내지 않습니다. 인증번호 <b>${code}</b></p>` : '';
+    fieldErr(cd, '');
+    cd.value = '';
+    f2.hidden = false;
+    cd.focus();
+  };
+
+  // 2단계: 인증번호 확인
+  f2.onsubmit = e => {
+    e.preventDefault();
+    let m = '';
+    if (!/^\d{6}$/.test(cd.value)) m = '인증번호 6자리를 입력해 주세요.';
+    else if (Date.now() - sentAt > CODE_MIN * 60000) m = '인증번호 유효 시간이 지났습니다. 다시 받아 주세요.';
+    else if (tries >= CODE_TRIES) m = `${CODE_TRIES}번 틀려서 이 번호는 더 쓸 수 없습니다. 다시 받아 주세요.`;
+    else if (!code || cd.value !== code) { tries++; m = '인증번호가 맞지 않습니다.'; }
+    fieldErr(cd, m);
+    if (m) { cd.focus(); return; }
+    code = ''; // 한 번만
+    em.readOnly = true;
+    $('send').style.display = 'none'; // 인증 끝나면 다시 받기 숨김
+    f2.hidden = true;
+    $<HTMLInputElement>('un').value = email;
+    f3.hidden = false;
+    pw.focus();
+  };
+
+  // 3단계: 새 비밀번호
+  f3.onsubmit = e => {
+    e.preventDefault();
+    const u = S.users.find(x => x.email === email);
+    const r = checkPassword(pw.value);
+    const m1 = r.ok ? '' : r.msg;
+    const m2 = !pw2.value ? '비밀번호를 한 번 더 입력해 주세요.' : pw.value !== pw2.value ? '비밀번호가 서로 다릅니다.' : '';
+    fieldErr(pw, m1);
+    fieldErr(pw2, m2);
+    if (m1 || m2) { goToError(m1 ? pw : pw2); return; }
+    if (!u) return;
+    u.pw = pw.value;
+    if (S.session === u.email) S.session = null; // 다른 곳의 로그인도 끊음
+    save();
+    view.innerHTML = '<div class="auth" style="text-align:center"><h1>비밀번호를 바꿨습니다</h1><p style="color:var(--mut);margin-top:8px">새 비밀번호로 로그인해 주세요.</p><button class="btn full" style="margin-top:24px" data-route="login">로그인</button></div>';
   };
 }

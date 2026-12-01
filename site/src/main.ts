@@ -3,7 +3,7 @@
 import { S, save } from './store';
 import { modal, ui, go, render } from './router';
 import { bizLine } from './pages/policy';
-import { calAct, demoDone, reportModal } from './pages/mypage';
+import { reportModal } from './pages/mypage';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
 
@@ -12,17 +12,6 @@ bizLine();
 
 /** data-act 이름별 동작 */
 const ACTS: Record<string, (t: HTMLElement) => void> = {
-  umenu(t) {
-    const l = t.nextElementSibling as HTMLElement, o = l.hidden;
-    l.hidden = !o;
-    t.setAttribute('aria-expanded', String(o));
-    if (o) l.querySelector('button')!.focus();
-  },
-  cday: t => calAct.pick(t.dataset.d!),
-  cprev: () => calAct.prev(),
-  cnext: () => calAct.next(),
-  rsv() { ui.rsv = true; calAct.reset(); render(); },
-  rcancel() { ui.rsv = false; render(); },
   qtel: t => inquiryMsg(t.dataset.act!),
   qkakao: t => inquiryMsg(t.dataset.act!),
   qmail: t => inquiryMsg(t.dataset.act!),
@@ -31,13 +20,12 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   toProject() { ui.tab = 'projects'; go('mypage'); },
   close() { modal.innerHTML = ''; },
   report: () => reportModal(),
-  demoDone: () => demoDone(),
   ask: t => askBox(t.dataset.act!),
   ask2: t => askBox(t.dataset.act!),
   send() {
     const q = document.getElementById('q') as HTMLTextAreaElement;
     if (!q.value.trim()) { q.focus(); return; }
-    document.getElementById('askBox')!.innerHTML = '<p class="ok">문의가 접수되었습니다. 담당 실무 개발자가 이메일로 답변드립니다. (프로토타입 화면)</p>';
+    document.getElementById('askBox')!.innerHTML = '<p class="ok">문의가 접수되었습니다. 담당 실무 개발자가 이메일로 답변드립니다.</p>';
   },
 };
 
@@ -62,6 +50,7 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if (d.route) {
     if (d.route === 'mypage') { ui.sel = null; ui.tab = 'projects'; }
+    if (d.route === 'admin') ui.adSel = null; // 상단 "관리자님"을 누르면 목록으로
     go(d.route);
   } else if (d.scroll) {
     const id = d.scroll;
@@ -70,22 +59,11 @@ document.addEventListener('click', e => {
     else s();
   } else if (t.hasAttribute('data-buy')) go('checkout');
   else if (d.open) { ui.sel = d.open; render(); window.scrollTo(0, 0); }
-  else if (d.tab) { ui.tab = d.tab; ui.sel = null; ui.rsv = false; render(); }
+  else if (d.tab) { ui.tab = d.tab; ui.sel = null; render(); }
   else ACTS[d.act!]?.(t);
 });
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.innerHTML) modal.innerHTML = ''; });
-
-// 계정 메뉴: 바깥을 누르거나 Esc면 닫힘
-const closeUm = () => {
-  const l = document.querySelector<HTMLElement>('.um-list');
-  if (l && !l.hidden) {
-    l.hidden = true;
-    document.querySelector('.um-btn')!.setAttribute('aria-expanded', 'false');
-  }
-};
-document.addEventListener('click', e => { if (!(e.target as Element).closest('.um-btn')) closeUm(); }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeUm(); });
 
 addEventListener('hashchange', render);
 render();

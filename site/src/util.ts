@@ -7,12 +7,29 @@ export const esc = (v: unknown): string =>
 export const won = (n: number): string => n.toLocaleString('ko-KR') + '원';
 
 /** 오늘 날짜 "2026.12.01" */
-export const today = (): string => {
-  const d = new Date();
-  return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
-};
+export const today = (): string => fmtDay(new Date());
 
 /** id로 요소 찾기 (화면에 반드시 있는 요소용) */
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** "2026.12.01" → Date */
+export const parseDay = (s: string): Date => new Date(s.replace(/\./g, '-') + 'T00:00');
+
+/** Date → "2026.12.01" */
+export const fmtDay = (d: Date): string =>
+  d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+
+/** 영업일 더하기 (주말 제외. 공휴일은 실서비스에서 서버의 공휴일 표로 빼요) */
+export const addBizDays = (from: string, n: number): string => {
+  const d = parseDay(from);
+  while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; }
+  return fmtDay(d);
+};
+
+/** 보고서 전달 기한: 자료 제출일로부터 7영업일 (약관 제7조) */
+export const dueDay = (prep: string): string => addBizDays(prep, 7);
+
+/** 파일 크기 "2.4MB" */
+export const fsize = (b: number): string => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + 'KB' : (b / 1048576).toFixed(1) + 'MB');
 
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
