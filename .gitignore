@@ -72,3 +72,6 @@ local.properties
 
 ### Claude Code 개인 설정
 .claude/settings.local.json
+
+### Vite 빌드 결과
+site/dist
