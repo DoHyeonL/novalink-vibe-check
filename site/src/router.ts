@@ -2,8 +2,8 @@
 import { me } from './store';
 import { esc, $ } from './util';
 import { home } from './pages/home';
-import { login, signup } from './pages/auth';
-import { checkout } from './pages/checkout';
+import { login, signup, find } from './pages/auth';
+import { checkout, payDone, payFail } from './pages/checkout';
 import { mypage } from './pages/mypage';
 import { POLICY, policy } from './pages/policy';
 
@@ -18,8 +18,9 @@ export const ui = {
   sel: null as string | null,
   /** 마이페이지 탭 */
   tab: 'projects',
-  /** 상담 예약 폼 열림 */
-  rsv: false,
+  /** 관리자: 연 신청 id, 목록 필터 */
+  adSel: null as string | null,
+  adTab: 'todo',
 };
 
 export const go = (r: string): void => {
@@ -41,12 +42,16 @@ export const need = (r: string): boolean => {
 export function header(): void {
   const u = me();
   const icon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+  // 로그인: [이름님 + 아이콘 → 마이페이지] [로그아웃]  /  로그아웃 상태: [로그인 + 아이콘 → 로그인]
   $('acct').innerHTML = u
-    ? `<div class="um"><button class="um-btn" data-act="umenu" aria-haspopup="menu" aria-expanded="false">${esc(u.name)}님${icon}</button><div class="um-list" role="menu" hidden><button role="menuitem" data-route="mypage">마이페이지</button><button role="menuitem" data-act="logout">로그아웃</button></div></div>`
-    : `<button data-route="login">로그인</button><button class="ico" data-route="mypage" aria-label="마이페이지">${icon}</button>`;
+    ? `<button class="um-btn" data-route="${u.admin ? 'admin' : 'mypage'}" aria-label="${u.admin ? '신청 관리' : '마이페이지'}"><span class="um-name">${esc(u.name)}님</span>${icon}</button><button data-act="logout">로그아웃</button>`
+    : `<button class="um-btn" data-route="login" aria-label="로그인"><span class="um-name">로그인</span>${icon}</button>`;
 }
 
-const PAGES: Record<string, () => void> = { home, login, signup, checkout, mypage };
+// 관리자 화면 코드는 관리자가 들어갈 때만 따로 받아요 (일반 방문자는 안 받음)
+const admin = () => { import('./pages/admin').then(m => m.admin()); };
+
+const PAGES: Record<string, () => void> = { home, login, signup, find, checkout, 'pay-done': payDone, 'pay-fail': payFail, mypage, admin };
 
 export function render(): void {
   const r = location.hash.slice(1) || 'home';
