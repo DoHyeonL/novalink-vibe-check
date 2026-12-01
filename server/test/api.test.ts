@@ -1,0 +1,254 @@
+// API 테스트: 임시 폴더의 파일 DB 로 서버를 띄우지 않고 요청을 바로 넣어 확인해요. (npm test)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'vibe-check-test-'));
+process.env.NODE_ENV = 'test';
+process.env.DATA_DIR = dir;
+process.env.ADMIN_EMAILS = 'boss@novalink.kr';
+const { app } = await import('../src/app.ts');
+const { outbox } = await import('../src/mail.ts');
+const { db } = await import('../src/db.ts');
+const { runPurge } = await import('../src/orders.ts');
+const { addDays, today } = await import('../src/days.ts');
+
+const ORIGIN = 'http://localhost:5173';
+
+/** 브라우저 하나처럼 쿠키를 기억하는 요청 도우미 */
+function browser() {
+  let cookie = '';
+  return async (method: string, url: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const h: Record<string, string> = { Origin: ORIGIN, ...headers };
+    if (cookie) h.Cookie = cookie;
+    let b: FormData | string | undefined;
+    if (body instanceof FormData) b = body;
+    else if (body !== undefined) {
+      h['Content-Type'] = 'application/json';
+      b = JSON.stringify(body);
+    }
+    const res = await app.request(url, { method, headers: h, body: b });
+    const sc = res.headers.get('set-cookie');
+    const m = sc?.match(/nv_sid=([^;]*)/);
+    if (m) cookie = m[1] ? 'nv_sid=' + m[1] : '';
+    const json = (res.headers.get('content-type') || '').includes('json') ? await res.json() : null;
+    return { status: res.status, json: json as any, res, setCookie: sc };
+  };
+}
+
+const agree = { age: true, terms: true, privacy: true };
+const signup = (b: ReturnType<typeof browser>, email: string, extra = {}) =>
+  b('POST', '/api/auth/signup', { name: '이도현', email, phone: '+82 10-1234-5678', password: 'abc12345!', agree, ...extra });
+const pdf = (name = 'report.pdf', head = '%PDF-1.7') => {
+  const fd = new FormData();
+  fd.append('file', new File([head + '\n' + 'x'.repeat(2000)], name, { type: 'application/pdf' }));
+  return fd;
+};
+
+const alice = browser(), bob = browser(), boss = browser(), anon = browser();
+let orderId = '';
+
+test('가입: 서버에서 다시 검사하고 정리된 값만 저장', async () => {
+  let r = await signup(alice, 'Alice@Example.com', { phone: '010-12' });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.field, 'phone');
+  r = await signup(alice, 'alice@example.com', { agree: { age: false, terms: true, privacy: true } });
+  assert.equal(r.json.field, 'agree');
+  r = await signup(alice, 'alice@gmial.com');
+  assert.match(r.json.error, /gmail\.com/);
+  r = await signup(alice, 'Alice@Example.com');
+  assert.equal(r.status, 201);
+  assert.match(r.setCookie!, /HttpOnly/i);
+  assert.match(r.setCookie!, /SameSite=Lax/i);
+  const u = await db.get('users', 'alice@example.com');
+  assert.equal(u!.phone, '010-1234-5678'); // +82 정리
+  assert.match(u!.pw, /^scrypt\$/); // 평문 저장 안 함
+  assert.equal((await signup(bob, 'alice@example.com')).status, 409);
+  assert.equal((await signup(bob, 'bob@example.com')).status, 201);
+  assert.equal((await signup(boss, 'boss@novalink.kr')).status, 201);
+});
+
+test('내 정보: 로그인 안 하면 null, 관리자는 서버 목록으로만', async () => {
+  assert.equal((await anon('GET', '/api/auth/me')).json.user, null);
+  assert.equal((await alice('GET', '/api/auth/me')).json.user.admin, false);
+  assert.equal((await boss('GET', '/api/auth/me')).json.user.admin, true);
+  assert.equal((await alice('PUT', '/api/auth/me', { name: '앨리스d', phone: '010-1234-5678' })).json.field, 'name');
+  assert.equal((await alice('PUT', '/api/auth/me', { name: '앨리스', phone: '01099998888' })).status, 200);
+  assert.equal((await alice('GET', '/api/auth/me')).json.user.phone, '010-9999-8888');
+});
+
+test('다른 사이트에서 온 요청은 막음 (CSRF)', async () => {
+  assert.equal((await alice('PUT', '/api/auth/me', { name: '앨리스', phone: '01099998888' }, { Origin: 'https://evil.example' })).status, 403);
+  const r = await app.request('/api/auth/logout', { method: 'POST' }); // Origin 없음
+  assert.equal(r.status, 403);
+});
+
+test('로그인: 틀린 비밀번호·없는 이메일은 같은 문구, 5번 틀리면 15분 쉼', async () => {
+  const c = browser();
+  const a = await c('POST', '/api/auth/login', { email: 'bob@example.com', password: 'wrong1!' });
+  const b = await c('POST', '/api/auth/login', { email: 'nobody@example.com', password: 'wrong1!' });
+  assert.equal(a.status, 401);
+  assert.equal(a.json.error, b.json.error);
+  for (let i = 0; i < 4; i++) await c('POST', '/api/auth/login', { email: 'bob@example.com', password: 'wrong1!' });
+  assert.equal((await c('POST', '/api/auth/login', { email: 'bob@example.com', password: 'abc12345!' })).status, 429);
+  const d = browser();
+  assert.equal((await d('POST', '/api/auth/login', { email: 'ALICE@example.com', password: 'abc12345!' })).status, 200);
+  assert.equal((await d('GET', '/api/auth/me')).json.user.email, 'alice@example.com');
+  await d('POST', '/api/auth/logout');
+  assert.equal((await d('GET', '/api/auth/me')).json.user, null);
+});
+
+test('진단 신청: 금액은 서버가 정함, 결제 전에는 목록에 안 보임', async () => {
+  assert.equal((await anon('POST', '/api/orders', { name: 'x', agree: true })).status, 401);
+  assert.equal((await alice('POST', '/api/orders', { name: '', agree: true })).json.field, 'name');
+  const r = await alice('POST', '/api/orders', { name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>'], method: '계좌이체' });
+  assert.equal(r.status, 201);
+  assert.equal(r.json.amount, 121000);
+  orderId = r.json.id;
+  assert.match(orderId, /^NL-\d{6}-[A-Z2-9]{6}$/);
+  const o = await db.get('orders', orderId);
+  assert.deepEqual(o!.tools, ['Cursor']);
+  assert.equal(o!.method, '카드');
+  assert.equal((await alice('GET', '/api/orders')).json.orders.length, 0);
+  assert.equal((await alice('POST', `/api/orders/${orderId}/submit`, { url: 'https://a.app', agree: true })).status, 404);
+});
+
+test('결제 결과: 금액이 다르거나 실패면 결제완료로 안 바뀜', async () => {
+  const form = (f: Record<string, string>) => new URLSearchParams(f).toString();
+  const post = (f: Record<string, string>) =>
+    app.request('/api/orders/pay/return', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(f) });
+  let r = await post({ authResultCode: '0000', orderId, amount: '100', tid: 'T1' });
+  assert.match(r.headers.get('location')!, /#pay-fail$/);
+  r = await post({ authResultCode: '9999', orderId, amount: '121000', tid: 'T1' });
+  assert.match(r.headers.get('location')!, /#pay-fail$/);
+  assert.equal((await db.get('orders', orderId))!.status, 'pending');
+  r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' });
+  assert.match(r.headers.get('location')!, /\?order=NL-.*#pay-done$/);
+  const o = await db.get('orders', orderId);
+  assert.equal(o!.status, 'paid');
+  assert.equal(o!.paid, today());
+  assert.equal(o!.log[0].by, 'alice@example.com');
+  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /접수되었습니다/.test(m.subject) && /환불 규정/.test(m.text)));
+  assert.ok(outbox.some(m => /새 결제/.test(m.subject)));
+  r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' }); // 새로고침으로 또 와도 그대로
+  assert.match(r.headers.get('location')!, /#pay-done$/);
+});
+
+test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', async () => {
+  assert.equal((await alice('GET', `/api/orders/${orderId}`)).status, 200);
+  assert.equal((await alice('GET', `/api/orders/${orderId}`)).json.order.tid, undefined); // 내부 값 안 보냄
+  assert.equal((await bob('GET', `/api/orders/${orderId}`)).status, 404);
+  assert.equal((await bob('POST', `/api/orders/${orderId}/submit`, { url: 'https://x', agree: true })).status, 404);
+  assert.equal((await anon('GET', `/api/orders/${orderId}`)).status, 401);
+  assert.equal((await boss('GET', `/api/orders/${orderId}`)).status, 200);
+  assert.equal((await alice('GET', '/api/admin/orders')).status, 403);
+  assert.equal((await anon('GET', '/api/admin/orders')).status, 401);
+  const r = await boss('GET', '/api/admin/orders');
+  assert.equal(r.json.orders.length, 1);
+  assert.equal(r.json.orders[0].member, true);
+});
+
+test('자료 제출: 환불 불가 확인 체크 필수, 제출하면 진단 중', async () => {
+  assert.equal((await alice('POST', `/api/orders/${orderId}/submit`, { url: '', repo: '', agree: true })).status, 400);
+  assert.equal((await alice('POST', `/api/orders/${orderId}/submit`, { url: 'https://a.app', agree: false })).json.field, 'agree');
+  const r = await alice('POST', `/api/orders/${orderId}/submit`, { url: 'https://a.app', repo: 'github.com/a/b', agree: true });
+  assert.equal(r.json.order.status, 'prep');
+  assert.ok(r.json.order.due);
+  assert.ok(outbox.some(m => /자료 제출/.test(m.subject) && /github\.com\/a\/b/.test(m.text)));
+  assert.equal((await alice('POST', `/api/orders/${orderId}/submit`, { url: 'https://a.app', agree: true })).status, 409);
+});
+
+test('탈퇴: 진행 중인 진단이 있으면 막음', async () => {
+  const r = await alice('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.open[0].id, orderId);
+});
+
+test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', async () => {
+  assert.equal((await alice('POST', `/api/admin/orders/${orderId}/report`, pdf())).status, 403);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.pdf', 'MZ fake'))).status, 400);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.exe'))).status, 400);
+  const r = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서.pdf'));
+  assert.equal(r.status, 200);
+  assert.equal(r.json.order.status, 'done');
+  assert.equal(r.json.order.purgeDue, addDays(today(), 14));
+  const dl = await alice('GET', `/api/orders/${orderId}/report`);
+  assert.equal(dl.status, 200);
+  assert.equal(dl.res.headers.get('content-type'), 'application/pdf');
+  assert.match(dl.res.headers.get('content-disposition')!, /filename\*=UTF-8''/);
+  assert.equal((await bob('GET', `/api/orders/${orderId}/report`)).status, 404);
+  const o = await db.get('orders', orderId);
+  assert.equal(o!.log.at(-1)!.by, 'boss@novalink.kr');
+});
+
+test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, 두 번 안 됨', async () => {
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '아무거나' })).status, 400);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '고객 요청 (자료 제출 전)' })).status, 400);
+  const r = await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '보고서 전달 기한(7영업일) 초과' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.order.refund.reason, '보고서 전달 기한(7영업일) 초과');
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '회사 사정으로 진단 불가' })).status, 409);
+});
+
+test('자동 파기: 기한(14일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
+  assert.equal(await runPurge(), 0); // 아직 기한 전
+  assert.ok((await db.get('orders', orderId))!.info);
+  assert.equal(await runPurge(Date.now() + 15 * 86400_000), 1);
+  const o = await db.get('orders', orderId);
+  assert.equal(o!.info, undefined);
+  assert.ok(o!.purged);
+  assert.equal(o!.log.at(-1)!.by, '시스템');
+  assert.equal(await runPurge(Date.now() + 15 * 86400_000), 0); // 두 번 안 함
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/purge`, { confirm: true })).status, 409);
+});
+
+test('비밀번호 찾기: 없는 이메일도 같은 응답, 5번 틀리면 다시 받기, 바꾸면 다른 로그인 끊김', async () => {
+  const c = browser();
+  const none = await c('POST', '/api/auth/reset/send', { email: 'nobody@example.com' });
+  const yes = await c('POST', '/api/auth/reset/send', { email: 'bob@example.com' });
+  assert.deepEqual(none.json, yes.json);
+  assert.ok(!outbox.some(m => m.to === 'nobody@example.com'));
+  const code = outbox.filter(m => m.to === 'bob@example.com').at(-1)!.text.match(/\d{6}/)![0];
+  const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) await c('POST', '/api/auth/reset/verify', { email: 'bob@example.com', code: wrong });
+  assert.match((await c('POST', '/api/auth/reset/verify', { email: 'bob@example.com', code })).json.error, /다시 받아/);
+  await c('POST', '/api/auth/reset/send', { email: 'bob@example.com' });
+  const code2 = outbox.filter(m => m.to === 'bob@example.com').at(-1)!.text.match(/\d{6}/)![0];
+  const v = await c('POST', '/api/auth/reset/verify', { email: 'bob@example.com', code: code2 });
+  assert.ok(v.json.resetToken);
+  assert.equal((await c('POST', '/api/auth/reset/verify', { email: 'bob@example.com', code: code2 })).status, 400); // 한 번만
+  assert.equal((await c('POST', '/api/auth/reset/confirm', { email: 'bob@example.com', resetToken: v.json.resetToken, password: 'short' })).json.field, 'password');
+  assert.equal((await c('POST', '/api/auth/reset/confirm', { email: 'bob@example.com', resetToken: v.json.resetToken, password: 'newpass12!' })).status, 200);
+  assert.equal((await bob('GET', '/api/auth/me')).json.user, null); // 기존 로그인 끊김
+  assert.equal((await c('POST', '/api/auth/reset/confirm', { email: 'bob@example.com', resetToken: v.json.resetToken, password: 'newpass12!' })).status, 400);
+  const e = browser();
+  assert.equal((await e('POST', '/api/auth/login', { email: 'bob@example.com', password: 'newpass12!' })).status, 200);
+});
+
+test('탈퇴: 회원 정보는 지우고 결제 기록은 남김', async () => {
+  assert.equal((await alice('POST', '/api/auth/withdraw', { password: 'wrong', agree: true })).json.field, 'password');
+  assert.equal((await alice('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true })).status, 200);
+  assert.equal(await db.get('users', 'alice@example.com'), null);
+  assert.equal((await alice('GET', '/api/auth/me')).json.user, null);
+  assert.ok(await db.get('orders', orderId));
+  const list = await boss('GET', '/api/admin/orders');
+  assert.equal(list.json.orders[0].member, false);
+});
+
+test('오류: 고객에게는 내부 내용 없이, 운영자에게 메일', async () => {
+  const r = await anon('GET', '/api/_test/boom');
+  assert.equal(r.status, 500);
+  assert.doesNotMatch(JSON.stringify(r.json), /테스트 오류|at /);
+  assert.ok(outbox.some(m => /진단 사이트 오류/.test(m.subject) && /테스트 오류/.test(m.text)));
+  assert.equal((await anon('GET', '/api/nothing')).status, 404);
+});
+
+test('보안 헤더·캐시 금지', async () => {
+  const r = await anon('GET', '/api/auth/me');
+  assert.equal(r.res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.res.headers.get('cache-control'), 'no-store');
+});
+
+test.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -1,0 +1,39 @@
+// 날짜는 서버가 어느 나라에 있든 한국 시간(KST) 기준으로 계산해요.
+// 화면과 같은 모양: 날짜 "2026.12.01", 시각 "2026.12.01 14:02"
+
+const KST = 9 * 3600_000;
+const p2 = (n: number) => String(n).padStart(2, '0');
+const fmt = (d: Date) => `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}.${p2(d.getUTCDate())}`;
+const parse = (day: string) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)));
+
+/** 오늘 (KST) */
+export const today = (now = Date.now()): string => fmt(new Date(now + KST));
+
+/** 지금 시각 (KST) */
+export const stamp = (now = Date.now()): string => {
+  const d = new Date(now + KST);
+  return `${fmt(d)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+};
+
+export const addDays = (day: string, n: number): string => {
+  const d = parse(day);
+  d.setUTCDate(d.getUTCDate() + n);
+  return fmt(d);
+};
+
+/** 영업일 더하기 (주말 제외. 공휴일은 아직 안 뺌 — 필요하면 공휴일 표를 여기에) */
+export const addBizDays = (day: string, n: number): string => {
+  const d = parse(day);
+  while (n > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() % 6) n--;
+  }
+  return fmt(d);
+};
+
+/** 보고서 전달 기한: 자료 제출일로부터 7영업일 (약관 제7조) */
+export const dueDay = (prep: string) => addBizDays(prep, 7);
+
+/** 진단 자료 파기일: 보고서 전달(또는 환불) 후 14일 (약관 제8조, 개인정보처리방침 2조) */
+export const PURGE_DAYS = 14;
+export const purgeDay = (from: string) => addDays(from, PURGE_DAYS);

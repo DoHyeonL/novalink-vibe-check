@@ -20,7 +20,7 @@ export const ui = {
   tab: 'projects',
   /** 관리자: 연 신청 id, 목록 필터 */
   adSel: null as string | null,
-  adTab: 'todo',
+  adTab: 'paid',
 };
 
 export const go = (r: string): void => {

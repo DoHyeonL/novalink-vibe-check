@@ -49,7 +49,7 @@ function detail(p: Project): string {
     <label for="u4">가장 걱정되는 점</label><textarea id="u4" placeholder="예: 결제가 안전한지 궁금합니다."></textarea>
     <label class="cb" style="margin-top:20px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label>
     <p class="err" id="fe" role="alert"></p><button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
-  else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 이메일과 알림톡으로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid))}</b>까지 전달해 드립니다.</p></div>`;
+  else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
     <div class="cta" style="margin-top:18px"><button class="btn" data-act="report">보고서 보기</button></div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>진단 결과 브리핑 전화가 갑니다</b><p>고객님의 프로젝트를 직접 진단한 실무 개발자가 <b>1:1로 진단 결과를 브리핑</b>해 드립니다. 보고서를 보며 궁금하셨던 기술적인 질문은 이때 편하게 물어봐 주세요.</p><p>브리핑은 보고서 전달 후 30일 안에 <b>1회 무료</b>로 진행되며, <b>070</b>으로 시작하는 번호로 연락드립니다. 꼭 받아 주세요.</p></div></div></div>`;
