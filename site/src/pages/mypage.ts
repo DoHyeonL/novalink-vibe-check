@@ -1,11 +1,11 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
-import { BCOL, ST } from '../data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, ZIP_MAX_MB, guideKey } from '../data';
 import { S, me, myProjects, save, logTo, SUBMIT } from '../store';
 import { view, modal, ui, need, header, render } from '../router';
-import type { Project, User } from '../types';
+import type { Project, ProjectInfo, User } from '../types';
 import { esc, $, dueDay, fsize, today } from '../util';
 import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
-import { LIMITS, checkName, checkPhone } from '../validate';
+import { LIMITS, checkName, checkPhone, looksSecret, SECRET_MSG } from '../validate';
 
 /* ───── 프로젝트 내역 (상태별 3열 보드) ───── */
 
@@ -24,7 +24,7 @@ function board(ps: Project[]): string {
           : `<button class="pill pk3" data-open="${esc(p.id)}">보고서 보기</button>`;
       return `<div class="bcard"><b>${esc(p.name)}</b><small>${d}</small>${b}</div>`;
     }).join('');
-    return `<div class="bcol c${i + 1}"><div class="bh"><img class="bi" src="${ic}" alt="" width="28" height="28"><b>${l}</b><em>${its.length}</em></div>${cards}${i < 2 ? arrow : ''}</div>`;
+    return `<div class="bcol c${i + 1}"><div class="bh"><span class="bi"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${l}</b><em>${its.length}</em></div>${cards}${i < 2 ? arrow : ''}</div>`;
   }).join('');
   if (ps.length) return `<div class="bd">${cols}</div>`;
   return `<div class="bwrap"><div class="bd ghost" aria-hidden="true">${cols}</div><div class="bover"><b>아직 신청한 진단이 없습니다</b><p>AI로 만든 서비스, 출시 전에 실무 개발자에게 확인받아 보세요.</p><button class="btn" data-buy>110,000원에 진단 신청하기</button></div></div>`;
@@ -42,28 +42,151 @@ function detail(p: Project): string {
   const info = p.info;
   let act = '';
   if (p.refund) act = `<div class="box"><h3 style="font-size:18px">환불했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${esc(p.refund.at)}에 결제를 취소했습니다. 카드사 사정에 따라 실제 반영까지 며칠 걸릴 수 있습니다.</p></div>`;
-  else if (p.status === 'paid') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">프로젝트 자료를 보내 주세요</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">자료를 받으면 실무 개발자가 진단을 시작합니다.</p>
-    <form id="ff" novalidate><label for="u1">배포 주소 (있다면)</label><input id="u1" type="url" placeholder="https://">
-    <label for="u2">저장소 주소 또는 공유 링크</label><input id="u2" type="text" placeholder="github.com/… 또는 압축 파일 공유 링크">
-    <label for="u3">사용 중인 외부 서비스</label><input id="u3" type="text" placeholder="예: Supabase, Firebase, Stripe, 토스페이먼츠">
-    <label for="u4">가장 걱정되는 점</label><textarea id="u4" placeholder="예: 결제가 안전한지 궁금합니다."></textarea>
-    <label class="cb" style="margin-top:20px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label>
-    <p class="err" id="fe" role="alert"></p><button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
-  else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid))}</b>까지 전달해 드립니다.</p></div>`;
+  else if (p.status === 'paid') act = materialsForm(p);
+  else if (p.hold) act = `<div class="box"><h3 style="font-size:18px">자료 보완을 기다리고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">담당 개발자가 전화로 요청드린 내용이에요: <b>${esc(p.hold.what)}</b></p><p style="color:var(--mut);font-size:15px;margin-top:4px">보완해 주시면 진단을 이어 가요. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있어요.</p></div>`;
+  else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
-    <div class="cta" style="margin-top:18px"><button class="btn" data-act="report">보고서 보기</button></div>
+    <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>진단 결과 브리핑 전화가 갑니다</b><p>고객님의 프로젝트를 직접 진단한 실무 개발자가 <b>1:1로 진단 결과를 브리핑</b>해 드립니다. 보고서를 보며 궁금하셨던 기술적인 질문은 이때 편하게 물어봐 주세요.</p><p>브리핑은 보고서 전달 후 30일 안에 <b>1회 무료</b>로 진행되며, <b>070</b>으로 시작하는 번호로 연락드립니다. 꼭 받아 주세요.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span></div>
   ${stepper(p)}${act}
-  <div class="box"><h3 style="font-size:17px;margin-bottom:14px">주문 정보</h3><dl class="kv"><dt>주문번호</dt><dd>${esc(p.id)}</dd><dt>결제일</dt><dd>${esc(p.paid)}</dd><dt>결제 금액</dt><dd>121,000원 (VAT 포함)</dd><dt>결제 수단</dt><dd>${esc(p.method)}</dd><dt>사용 도구</dt><dd>${esc((p.tools || []).join(', ') || '-')}</dd></dl></div>
-  ${info ? `<div class="box"><h3 style="font-size:17px;margin-bottom:14px">제출한 자료</h3><dl class="kv"><dt>배포 주소</dt><dd>${esc(info.url || '-')}</dd><dt>저장소</dt><dd>${esc(info.repo || '-')}</dd>${info.svc ? `<dt>외부 서비스</dt><dd>${esc(info.svc)}</dd>` : ''}<dt>걱정되는 점</dt><dd>${esc(info.worry || '-')}</dd></dl></div>` : ''}`;
+  <div class="box"><h3 style="font-size:17px;margin-bottom:14px">주문 정보</h3><dl class="kv">${rows([
+    ['주문번호', p.id], ['결제일', p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method],
+    ['서비스 주소', p.svcUrl], ['서비스 상태', p.stage], ['사용 도구', (p.tools || []).join(', ') || '-'],
+    ['걱정되는 점', [(p.worries || []).join(', '), p.note].filter(Boolean).join(' / ')],
+  ])}</dl></div>
+  ${info ? `<div class="box"><h3 style="font-size:17px;margin-bottom:14px">제출한 자료</h3><dl class="kv">${rows(infoRows(info))}</dl></div>` : ''}`;
 }
 
-export function reportModal(): void {
-  const r = myProjects().find(x => x.id === ui.sel)?.report;
-  modal.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="진단 보고서"><div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:22px">진단 보고서</h2><button class="ico" data-act="close" aria-label="닫기" style="background:none;border:0;font-size:24px;cursor:pointer">×</button></div>
-  ${r ? `<p style="margin-top:16px">${esc(r.name)} · ${fsize(r.size)} · ${esc(r.at)} 등록</p><p class="fine">실서비스에서는 여기서 보고서를 열고 내려받습니다.</p>` : '<p style="margin-top:16px;color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div></div>`;
+/** [이름, 값] 줄 → <dt><dd> (빈 값은 줄째 뺌) */
+const rows = (r: [string, string | undefined][]): string => r.filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('');
+
+/** 제출한 자료 요약 (마이페이지 상세 · 관리자 상세 공통). 점검용 계정 비밀번호는 여기 보이지 않음 */
+export function infoRows(i: ProjectInfo): [string, string | undefined][] {
+  return [
+    ['코드', i.code === 'zip' ? `${i.zip?.name} (${fsize(i.zip?.size || 0)})` : i.code === 'git' ? i.repo : '코드 없이 서비스 주소만'],
+    ['진단할 주소', i.url],
+    ['DB 구조', i.db === 'supabase' ? (i.dbText ? 'Supabase 구조 제출' : 'Supabase (결과 미제출)') : i.db === 'firebase' ? (i.dbText ? 'Firebase 규칙 제출' : 'Firebase (규칙 미제출)') : '없음·모름'],
+    ['점검용 계정', i.accounts ? '제출함 (진단이 끝나면 삭제해 주세요)' : undefined],
+  ];
+}
+
+/* ───── 자료 보내기 (결제완료 상태) ─────
+   박스 하나 안에: 경고 → 1 코드(도구별 내보내기 안내 + 보내는 방법 3가지) → 2 DB 구조 → 3 점검용 계정 → 환불 불가 확인
+   보내는 방법·DB 종류에 따라 보이는 칸은 CSS(:has)로 바뀜 */
+const radios = (name: string, arr: [string, string][], on: string) =>
+  `<div class="chips">${arr.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === on ? ' checked' : ''}>${l}</label>`).join('')}</div>`;
+
+function materialsForm(p: Project): string {
+  const keys = [...new Set((p.tools?.length ? p.tools : ['기타']).map(guideKey))];
+  const guides = keys.map((k, i) => {
+    const [t, steps, note] = GUIDES[k];
+    return `<details class="gd"${i ? '' : ' open'}><summary>${t}에서 코드 내보내기</summary><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol><p class="hint">${note}</p></details>`;
+  }).join('');
+  const db = (p.tools || []).includes('Lovable') ? 'supabase' : 'no';
+  return `<div class="box mt-box" style="border:2px solid var(--ink)"><h3 class="mt-h">프로젝트 자료를 보내 주세요</h3><p class="mt-lead">결제 때 적어 주신 서비스 정보는 받았습니다. 이제 코드와 DB 구조만 보내 주시면 됩니다. 없으면 건너뛰어도 진단은 가능합니다.</p>
+  <p class="mt-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><span><b>비밀번호, API 키(sk-로 시작하는 긴 문자 등), .env 파일은 어디에도 적거나 올리지 마세요.</b> 진단에 필요하지 않습니다.</span></p>
+  <form id="ff" class="mf" novalidate>
+  <div class="qg"><h3 class="qn"><i>1</i>코드 보내기</h3><p class="hint">주문할 때 고른 도구(${esc((p.tools || []).join(', ') || '기타')})에 맞춘 방법입니다.</p>
+   ${guides}
+   <label>보내는 방법</label>${radios('cm', [['zip', 'ZIP 파일 올리기'], ['git', 'GitHub 주소 알려 주기'], ['none', '코드 없이 주소만으로 진단']], 'zip')}
+   <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)</span><input id="m4" type="file" accept=".zip,application/zip"></label><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요.</p></div>
+   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" placeholder="github.com/아이디/저장소이름"><p class="hint">비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, 진단이 끝나면 꼭 초대를 해제해 주세요.</p></div>
+   <div class="sub s-none"><p class="hint">서비스 주소만으로 밖에서 보이는 문제를 진단합니다. 코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</p><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" value="${esc(p.svcUrl || '')}" placeholder="https://"></div></div>
+  <div class="qg"><h3 class="qn"><i>2</i>DB 구조 보내기 <span class="opt">선택</span></h3><p class="hint">실제 회원 데이터가 아니라, 어떤 표가 있고 누가 볼 수 있게 설정됐는지만 받습니다.</p>
+   <label>어떤 DB를 쓰나요?</label>${radios('db', [['supabase', 'Supabase'], ['firebase', 'Firebase'], ['no', '없음·모르겠어요']], db)}
+   <div class="sub s-sb"><ol class="steps"><li>supabase.com에서 프로젝트를 열고 왼쪽 메뉴의 <b>SQL Editor</b>를 누릅니다.</li><li>아래 내용을 복사해 붙여 넣고 <b>Run</b>을 누릅니다. 데이터는 바뀌지 않습니다.</li><li>나온 결과를 복사해 아래 칸에 붙여 넣습니다.</li></ol>
+    <div class="sql"><p><span>SQL Editor에 붙여 넣을 내용</span><button type="button" class="cpy" data-act="copySql">복사</button></p><pre>${esc(SUPABASE_SQL)}</pre></div>
+    <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea>
+    <p class="hint">Settings → API 화면의 service_role 키는 절대 붙여 넣지 마세요.</p></div>
+   <div class="sub s-fb"><ol class="steps"><li>Firebase 콘솔에서 Firestore Database, Storage, Realtime Database를 차례로 엽니다.</li><li>쓰는 것마다 <b>규칙(Rules)</b> 탭의 내용을 복사해, 이름과 함께 아래 칸에 붙여 넣습니다.</li></ol>
+    <label for="m7">규칙 붙여 넣기</label><textarea id="m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea></div>
+   <div class="sub s-no"><p class="hint">괜찮습니다. 코드 안에 DB 구조가 들어 있는 경우가 많아, 코드로 확인합니다.</p></div></div>
+  <div class="qg"><h3 class="qn"><i>3</i>점검용 계정 <span class="opt">선택</span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
+   <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea></div>
+  <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label>
+  <p class="err" id="fe" role="alert"></p><button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
+}
+
+/** 자료 보내기 폼 연결: ZIP 고르기(브라우저에서 먼저 검사) · 제출 */
+function bindMaterials(p: Project): void {
+  const ff = document.getElementById('ff') as HTMLFormElement | null;
+  if (!ff) return;
+  const m4 = $<HTMLInputElement>('m4');
+  const fe = $('fe');
+  const err = (m: string) => { fe.textContent = m; fe.scrollIntoView({ block: 'center' }); };
+  /** 고른 ZIP 검사: 형식·용량·.env (올리기 전에 이유 안내) */
+  const zipProblem = (f: File | undefined): string =>
+    !f ? '코드 .zip 파일을 골라 주세요.'
+      : /(^|\/)\.env/i.test(f.name) ? '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.'
+      : !/\.zip$/i.test(f.name) ? '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.'
+      : f.size > ZIP_MAX_MB * 1048576 ? `파일이 ${fsize(f.size)}입니다. ${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`
+      : '';
+  m4.onchange = () => {
+    const f = m4.files?.[0], bad = zipProblem(f);
+    $('m4t').textContent = f && !bad ? `${f.name} · ${fsize(f.size)}` : `.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)`;
+    m4.closest('.drop')!.classList.toggle('on', !!f && !bad);
+    fe.textContent = f ? bad : '';
+    if (bad) m4.value = '';
+  };
+  ff.onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(ff), v = (id: string) => $<HTMLInputElement>(id).value.trim();
+    const cm = fd.get('cm') as ProjectInfo['code'], db = fd.get('db') as ProjectInfo['db'];
+    const dbText = db === 'supabase' ? v('m6') : db === 'firebase' ? v('m7') : '';
+    const file = m4.files?.[0];
+    let m = '';
+    if (cm === 'zip') m = zipProblem(file);
+    else if (cm === 'git' && !v('m5')) m = 'GitHub 저장소 주소를 적어 주세요.';
+    else if (cm === 'none' && !v('m1')) m = '코드 없이 진단하려면 서비스 주소가 필요합니다.';
+    if (!m && (v('m5').length > 500 || v('m1').length > 500)) m = '주소는 500자까지 쓸 수 있습니다.';
+    if (!m && (dbText.length > 200000 || v('m8').length > 1000)) m = 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
+    if (!m && [v('m1'), v('m5'), dbText].some(looksSecret)) m = SECRET_MSG;
+    if (!m && !$<HTMLInputElement>('fa').checked) m = '환불 안내를 확인하고 체크해 주세요.';
+    if (m) return err(m);
+    p.info = {
+      code: cm,
+      zip: cm === 'zip' && file ? { name: file.name, size: file.size } : undefined,
+      repo: cm === 'git' ? v('m5') : undefined,
+      url: v('m1') || p.svcUrl || undefined,
+      db, dbText: dbText || undefined, accounts: v('m8') || undefined,
+    };
+    p.status = 'prep';
+    p.prep = today();
+    logTo(p, SUBMIT);
+    save();
+    render();
+  };
+}
+
+/** 보고서 파일 주소 (서버 server/src/routes/orders.ts). 기본은 브라우저에서 열기, ?download=1 은 내려받기 */
+const reportUrl = (id: string): string => `/api/orders/${encodeURIComponent(id)}/report`;
+
+/* 데모(브라우저 안 저장)에는 실제 파일이 없어, 보고서 대신 한 쪽짜리 예시 PDF를 만들어 새 탭에서 열거나 내려받음.
+   화면을 서버에 연결하면 DEMO를 false로 → 링크가 그대로 서버의 보고서를 엶(새 탭의 브라우저 PDF 화면 오른쪽 위에 저장 버튼) */
+const DEMO = true;
+function demoPdf(): string {
+  const body = 'BT /F1 20 Tf 72 740 Td (Novalink demo report) Tj 0 -32 Td /F1 12 Tf (The real report PDF opens here.) Tj ET';
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>',
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', '<</Length ' + body.length + '>>stream\n' + body + '\nendstream'];
+  let pdf = '%PDF-1.4\n';
+  const at: number[] = [];
+  objs.forEach((o, i) => { at.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+  const x = pdf.length;
+  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')
+    + 'trailer\n<</Size ' + (objs.length + 1) + '/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF';
+  return URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+}
+function bindReport(p: Project): void {
+  if (!DEMO || !p.report) return;
+  view.querySelectorAll<HTMLAnchorElement>('[data-rpt]').forEach(a => (a.onclick = e => {
+    e.preventDefault();
+    const u = demoPdf();
+    if (a.dataset.rpt === 'dl') { const d = document.createElement('a'); d.href = u; d.download = p.report!.name; d.click(); }
+    else window.open(u, '_blank', 'noopener');
+  }));
 }
 
 /* ───── 문의하기 ───── */
@@ -146,27 +269,10 @@ export function mypage(): void {
   <button class="${tab === 'projects' ? 'on' : ''}" data-tab="projects">진단 프로젝트 내역</button><button class="${tab === 'account' || tab === 'withdraw' ? 'on' : ''}" data-tab="account">회원 정보</button><button class="${tab === 'inquiry' ? 'on' : ''}" data-tab="inquiry">문의하기</button><button data-buy>새 진단 신청</button><button data-act="logout">로그아웃</button></nav>
   <section class="main">${body}</section></div>`;
 
-  // 자료 제출 폼 (결제완료 상태의 상세 화면)
-  const ff = document.getElementById('ff') as HTMLFormElement | null;
-  if (ff) ff.onsubmit = e => {
-    e.preventDefault();
-    const u1 = $<HTMLInputElement>('u1'), u2 = $<HTMLInputElement>('u2');
-    if (!u2.value.trim() && !u1.value.trim()) {
-      $('fe').textContent = '배포 주소나 저장소 주소 중 하나는 입력해 주세요.';
-      return;
-    }
-    if (!$<HTMLInputElement>('fa').checked) {
-      $('fe').textContent = '환불 안내를 확인하고 체크해 주세요.';
-      return;
-    }
-    const p = ps.find(x => x.id === ui.sel)!;
-    p.info = { url: u1.value.trim(), repo: u2.value.trim(), svc: $<HTMLInputElement>('u3').value.trim(), worry: $<HTMLTextAreaElement>('u4').value.trim() };
-    p.status = 'prep';
-    p.prep = today();
-    logTo(p, SUBMIT);
-    save();
-    render();
-  };
+  // 자료 보내기 폼 (결제완료 상태의 상세 화면)
+  const sel = ps.find(x => x.id === ui.sel);
+  if (sel && document.getElementById('ff')) bindMaterials(sel);
+  if (sel) bindReport(sel);
   if (ui.tab === 'withdraw') bindWithdraw(u);
 
   // 회원 정보 저장: 회원가입과 같은 규칙(validate.ts)을 통과한 정리된 값만 저장

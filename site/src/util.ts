@@ -26,8 +26,20 @@ export const addBizDays = (from: string, n: number): string => {
   return fmtDay(d);
 };
 
-/** 보고서 전달 기한: 자료 제출일로부터 7영업일 (약관 제7조) */
-export const dueDay = (prep: string): string => addBizDays(prep, 7);
+/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to, 주말 제외) */
+export const bizDaysBetween = (from: string, to: string): number => {
+  const d = parseDay(from), end = parseDay(to).getTime();
+  let n = 0;
+  while (d.getTime() < end) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n++; }
+  return n;
+};
+
+/** 보고서 전달 기한: 자료 제출일로부터 7영업일 + 보완을 기다린 영업일 (약관 제7조. 서버 days.ts 와 같은 계산) */
+export const dueDay = (prep: string, paused = 0): string => addBizDays(prep, 7 + paused);
+
+/** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있어요 (약관 제7조, 7일) */
+export const HOLD_DAYS = 7;
+export const holdEnd = (at: string): string => { const d = parseDay(at); d.setDate(d.getDate() + HOLD_DAYS); return fmtDay(d); };
 
 /** 파일 크기 "2.4MB" */
 export const fsize = (b: number): string => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + 'KB' : (b / 1048576).toFixed(1) + 'MB');

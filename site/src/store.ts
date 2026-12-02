@@ -3,7 +3,7 @@
 import type { DemoState, Project, User } from './types';
 import { parseDay, fmtDay, today } from './util';
 
-const KEY = 'novalink-demo-v4'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
+const KEY = 'novalink-demo-v5'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
 /** 처리 기록 문구 (결제·자료 제출은 고객 쪽 화면에서도 같은 문구로 남김) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
@@ -19,11 +19,13 @@ const seed = (): DemoState => ({
   session: null,
   projects: {
     'demo@novalink.kr': [
-      { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'],
+      { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'], stage: '지인끼리 사용', worries: ['해킹·개인정보 유출'], svcUrl: 'https://cafe-order.lovable.app',
         log: [L('2026.11.24 14:02', D, PAID)] },
-      { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], info: { url: 'https://diary-demo.app', repo: 'github.com/demo/ai-diary', worry: '로그인과 결제 연동이 안전한지 궁금합니다.' },
+      { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
+        info: { code: 'git', repo: 'github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
         log: [L('2026.11.18 21:40', D, PAID), L('2026.11.19 10:15', D, SUBMIT)] },
-      { id: 'NL-1103-01', name: '예약 관리 SaaS', status: 'done', paid: '2026.11.03', prep: '2026.11.04', done: '2026.11.10', method: '카드', tools: ['Claude Code'], info: { url: 'https://booking-demo.app', repo: 'github.com/demo/booking', worry: '사용자가 늘어도 괜찮을지 알고 싶습니다.' },
+      { id: 'NL-1103-01', name: '예약 관리 SaaS', status: 'done', paid: '2026.11.03', prep: '2026.11.04', done: '2026.11.10', method: '카드', tools: ['Claude·Claude Code'], stage: '유료 판매 중', worries: ['사용자가 늘면 멈춤'], svcUrl: 'https://booking-demo.app',
+        info: { code: 'zip', zip: { name: 'booking.zip', size: 8388608 }, url: 'https://booking-demo.app', db: 'no' },
         report: { name: '예약관리SaaS_진단보고서.pdf', size: 2411724, at: '2026.11.10' },
         log: [L('2026.11.03 09:20', D, PAID), L('2026.11.04 11:05', D, SUBMIT), L('2026.11.10 17:30', 'admin@novalink.kr', '보고서 전달 (예약관리SaaS_진단보고서.pdf, 2.3MB)')] },
     ],
@@ -73,13 +75,19 @@ export const purgeDue = (p: Project): string => {
  * 데모는 사이트를 열 때 한 번 돌고, 실서비스는 서버가 매일 한 번(예: 새벽 4시) 돌려요:
  *   S3 의 zip 삭제(S3 수명 주기 규칙으로 한 번 더 막기) → DB 의 제출 정보 삭제 → 처리 기록 (고객에게 따로 알리지 않음. 권한 회수 방법은 보고서 전달 메일에 넣음)
  */
+/** 진단 자료 파기: 제출 자료 + 신청 때 받은 서비스 주소·설명·따로 알려 준 점 (주문·결제 기록은 남김) */
+export const purgeInfo = (p: Project): void => {
+  p.info = undefined;
+  p.svcUrl = p.desc = p.note = undefined;
+};
+
 export const autoPurge = (): void => {
   const t = today();
   let changed = false;
   for (const ps of Object.values(S.projects))
     for (const p of ps)
       if (p.status === 'done' && !p.purged && !p.refund && purgeDue(p) <= t) {
-        p.info = undefined;
+        purgeInfo(p);
         p.purged = t;
         logTo(p, `진단 자료 자동 파기 (기한 ${purgeDue(p)}, 받은 파일·접근 정보 삭제)`, '시스템');
         changed = true;

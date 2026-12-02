@@ -10,10 +10,10 @@
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="바이브코딩 출시 전 진단 | 노바링크">
 <meta property="og:description" content="AI로 만든 웹·앱, 출시 전에 실무 개발자가 진단해 드립니다.">
-<!-- 도메인이 정해지면 아래 두 줄을 켜요 (카톡·페이스북은 이미지 주소가 https://로 시작해야 보여요)
-<meta property="og:url" content="https://도메인/">
-<meta property="og:image" content="https://도메인/og.jpg"> -->
+<!-- og:url · og:image · canonical · 구조화 데이터는 빌드 때 들어가요 (vite.config.ts, 도메인은 SITE_URL) -->
 <meta name="twitter:card" content="summary_large_image">
+<!-- #주소(로그인 등)로 바로 들어오면, 화면을 그릴 때까지 미리 넣은 홈을 가려 둬요 (깜빡임 방지, router.ts render에서 풂) -->
+<script>if(location.hash.length>1&&location.hash!=='#home')document.documentElement.classList.add('sub')</script>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preload" href="/PretendardVariable.subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/src/styles.css">
@@ -44,7 +44,7 @@
 <div class="cta"><button class="btn" data-buy>110,000원에 진단 신청하기 <span aria-hidden="true">→</span></button></div>
 <p class="fine">VAT 별도, 운영사 노바링크</p>
 </div>
-<div class="rep ph" aria-label="진단 보고서 미리보기 자리"><p>진단 보고서 미리보기<br><small>보고서 형식 확정 후 넣습니다</small></p></div>
+<div class="rep"><img src="/hero-report.webp" alt="진단 보고서 예시 1쪽: 동네 원데이클래스 예약 서비스, 종합 판정 공개 가능" width="470" height="534" style="position:absolute;left:0;top:0;width:82.75%;height:auto;filter:drop-shadow(0 18px 40px rgba(20,40,90,.12))"><img src="/hero-report-2.webp" alt="진단 보고서 예시 2쪽: 항목별 결과" width="410" height="466" style="position:absolute;left:27.82%;top:19.79%;width:72.18%;height:auto;filter:drop-shadow(0 2px 6px rgba(16,24,40,.08)) drop-shadow(0 24px 48px rgba(20,40,90,.18))"></div>
 </div>
 <div class="wrap"><div class="stats">
 <div><p class="sn">110,000<em>원</em></p><p class="sl">진단 비용</p><p class="sd">VAT 별도, 프로젝트당 고정 가격</p></div>
@@ -98,7 +98,7 @@
 <h2 class="t">실제 서비스를 만들고 운영하는<br><span class="t2">노바링크의 실무 개발자가 진단합니다.</span></h2>
 <p class="lead">웹·앱 서비스를 직접 개발하고 출시 후 운영까지 맡아 온 개발사입니다. <br>맡겨 주신 코드와 정보는 처음부터 끝까지 이렇게 다룹니다.</p>
 </div>
-<div class="wrap"><ol class="cv"><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><rect x="4" y="17" width="16" height="4" rx="1.5"/></svg></span><p class="vs-step">STEP 1</p><h3>코드를 받을 때</h3><ul><li><b>필요한 권한만</b><span>저장소는 읽기 권한만 요청합니다.</span></li><li><b>NDA 먼저</b><span>원하시면 진단 전에 비밀유지 동의부터 맺습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span><p class="vs-step">STEP 2</p><h3>진단하는 동안</h3><ul><li><b>진단에만 사용</b><span>코드와 정보는 진단 외에 쓰지 않습니다.</span></li><li><b>운영 중인 서비스는 그대로</b><span>실제 서비스와 고객 데이터는 건드리지 않습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></span><p class="vs-step">STEP 3</p><h3>진단이 끝나면</h3><ul><li><b>받은 자료는 파기</b><span>코드와 접근 정보를 남기지 않습니다.</span></li><li><b>권한 회수 안내</b><span>열어 주신 권한을 닫는 방법까지 알려 드립니다.</span></li></ul></li></ol></div>
+<div class="wrap"><ol class="cv"><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><rect x="4" y="17" width="16" height="4" rx="1.5"/></svg></span><p class="vs-step">STEP 1</p><h3>코드를 받을 때</h3><ul><li><b>필요한 권한만</b><span>코드는 읽기만 하고, 끝나면 권한 해제 방법을 안내합니다.</span></li><li><b>NDA 먼저</b><span>원하시면 진단 전에 비밀유지 동의부터 맺습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span><p class="vs-step">STEP 2</p><h3>진단하는 동안</h3><ul><li><b>진단에만 사용</b><span>코드와 정보는 진단 외에 쓰지 않습니다.</span></li><li><b>운영 중인 서비스는 그대로</b><span>실제 서비스와 고객 데이터는 건드리지 않습니다.</span></li></ul></li><li class="vs-st"><span class="vs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></span><p class="vs-step">STEP 3</p><h3>진단이 끝나면</h3><ul><li><b>받은 자료는 파기</b><span>코드와 접근 정보를 남기지 않습니다.</span></li><li><b>권한 회수 안내</b><span>열어 주신 권한을 닫는 방법까지 알려 드립니다.</span></li></ul></li></ol></div>
 </section>
 
 <section class="band">

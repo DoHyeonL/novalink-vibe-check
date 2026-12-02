@@ -31,7 +31,8 @@ export const logTo = (o: OrderDoc, what: string, by: string) => o.log.push({ at:
 /** 고객에게 보낼 모양 (거래 번호·파일 위치 같은 내부 값은 빼요) */
 export function toCustomer(o: OrderDoc) {
   const { tid: _t, email: _e, createdAt: _c, report, ...rest } = o;
-  return { ...rest, report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep ? dueDay(o.prep) : undefined };
+  // 보완을 기다리는 동안은 전달 기한이 멈춰 있어 날짜를 보내지 않음 (화면은 hold 로 안내)
+  return { ...rest, report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
 }
 
 /** 관리자에게 보낼 모양 */
@@ -79,6 +80,7 @@ const purgeFrom = (o: OrderDoc) => o.done || (o.refund && o.info ? o.refund.at :
 
 export async function purge(o: OrderDoc, by: string, what: string) {
   o.info = undefined;
+  o.svcUrl = o.desc = o.note = undefined; // 신청 때 받은 서비스 주소·설명·따로 알려 준 점도 진단 자료
   o.purged = today();
   await files.delPrefix(`uploads/${o.id}`); // 고객이 올린 파일 (S3 로 바꾸면 같은 접두어 삭제)
   logTo(o, what, by);

@@ -12,12 +12,19 @@ export interface User {
   admin?: boolean;
 }
 
-/** 고객이 마이페이지에서 제출한 진단 자료 */
+/** 고객이 마이페이지에서 제출한 진단 자료 (보고서 전달 후 14일에 통째로 파기) */
 export interface ProjectInfo {
-  url: string;
-  repo: string;
-  svc?: string;
-  worry: string;
+  /** 코드 보내는 방법: ZIP 올리기 / GitHub 주소 / 코드 없이 서비스 주소만 */
+  code: 'zip' | 'git' | 'none';
+  zip?: { name: string; size: number };
+  repo?: string;
+  /** 진단할 서비스 주소 (코드 없이 진단할 때 필수) */
+  url?: string;
+  db: 'supabase' | 'firebase' | 'no';
+  /** Supabase 쿼리 결과 또는 Firebase 규칙 */
+  dbText?: string;
+  /** 점검용으로 새로 만든 계정 (비밀번호 포함. 실서비스는 암호화 저장) */
+  accounts?: string;
 }
 
 export interface Project {
@@ -29,9 +36,19 @@ export interface Project {
   done?: string;
   method: string;
   tax?: string;
-  deploy?: string;
   tools?: string[];
+  /** 진단 신청 때 받은 서비스 정보 (서비스 주소·설명·따로 알려 줄 점은 진단 자료와 함께 파기) */
+  svcUrl?: string;
+  desc?: string;
+  /** 서비스 상태 (아직 공개 전 등) */
+  stage?: string;
+  worries?: string[];
+  note?: string;
   info?: ProjectInfo;
+  /** 지금 기다리는 보완 요청 (요청일·요청한 내용). 있는 동안 전달 기한이 멈춤 */
+  hold?: { at: string; what: string };
+  /** 지난 보완 요청들로 멈췄던 영업일 합 (전달 기한에 더함) */
+  paused?: number;
   /** 신청 당시 연락처 (회원 정보에서 복사) */
   applicant?: { name: string; email: string; phone: string };
   /** 올린 보고서 (데모는 파일 이름·크기만. 실서비스는 저장소 주소) */
