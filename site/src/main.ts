@@ -2,7 +2,7 @@
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
 import { S, save, autoPurge } from './store';
 import { modal, ui, go, render } from './router';
-import { reportModal } from './pages/mypage';
+import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
 
@@ -20,8 +20,8 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   logout() { S.session = null; save(); ui.sel = null; go('home'); },
   back() { ui.sel = null; render(); },
   toProject() { ui.tab = 'projects'; go('mypage'); },
-  close() { modal.innerHTML = ''; },
-  report: () => reportModal(),
+  close() { modal.innerHTML = ''; },
+  copySql(t) { navigator.clipboard?.writeText(SUPABASE_SQL).then(() => { t.textContent = '복사했어요'; setTimeout(() => (t.textContent = '복사'), 1600); }); },
 };
 
 function inquiryMsg(a: string): void {

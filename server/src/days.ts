@@ -31,8 +31,23 @@ export const addBizDays = (day: string, n: number): string => {
   return fmt(d);
 };
 
-/** 보고서 전달 기한: 자료 제출일로부터 7영업일 (약관 제7조) */
-export const dueDay = (prep: string) => addBizDays(prep, 7);
+/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to, 주말 제외) */
+export const bizDaysBetween = (from: string, to: string): number => {
+  const d = parse(from), end = parse(to).getTime();
+  let n = 0;
+  while (d.getTime() < end) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() % 6) n++;
+  }
+  return n;
+};
+
+/** 보고서 전달 기한: 자료 제출일로부터 7영업일 + 보완을 기다린 영업일 (약관 제7조) */
+export const dueDay = (prep: string, paused = 0) => addBizDays(prep, 7 + paused);
+
+/** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있음 (약관 제7조, 7일) */
+export const HOLD_DAYS = 7;
+export const holdEnd = (at: string) => addDays(at, HOLD_DAYS);
 
 /** 진단 자료 파기일: 보고서 전달(또는 환불) 후 14일 (약관 제8조, 개인정보처리방침 2조) */
 export const PURGE_DAYS = 14;

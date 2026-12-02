@@ -1,4 +1,5 @@
-// DB에 저장하는 모양. 화면에 내보낼 때는 api.ts 의 toPublic* 로 필요한 칸만 골라요.
+// DB에 저장하는 모양. 화면에 내보낼 때는 orders.ts 의 toCustomer·toAdmin 으로 필요한 칸만 골라요.
+import type { ProjectInfo } from '../../site/src/types.ts';
 
 export interface UserDoc {
   email: string;
@@ -46,8 +47,14 @@ export interface OrderDoc {
   amount: number;
   method: string;
   tax: string;
-  deploy: string;
   tools: string[];
+  /** 진단 신청 때 받은 서비스 정보 (서비스 주소·설명·따로 알려 준 점은 진단 자료와 함께 파기) */
+  svcUrl?: string;
+  desc?: string;
+  /** 서비스 상태 (STAGES 중 하나) */
+  stage: string;
+  worries: string[];
+  note?: string;
   createdAt: string;
   paid?: string;
   prep?: string;
@@ -56,7 +63,12 @@ export interface OrderDoc {
   tid?: string;
   /** 신청 당시 연락처 (탈퇴해도 결제 기록과 함께 5년 보관) */
   applicant: { name: string; email: string; phone: string };
-  info?: { url: string; repo: string; svc: string; worry: string };
+  /** 마이페이지에서 낸 진단 자료 (화면과 같은 모양) */
+  info?: ProjectInfo;
+  /** 지금 기다리는 보완 요청 (요청일·요청한 내용). 있는 동안 전달 기한이 멈춤 */
+  hold?: { at: string; what: string };
+  /** 지난 보완 요청들로 멈췄던 영업일 합 (전달 기한에 더함) */
+  paused?: number;
   report?: { name: string; size: number; at: string; key: string };
   purged?: string;
   refund?: { at: string; reason: string };

@@ -160,3 +160,11 @@ export function checkPassword(input: string): Check {
   if (input.length < 8) return fail('8자 이상으로 만들어 주세요.');
   return { ok: true, value: input };
 }
+
+/* ───── 비밀값처럼 보이는 글 ─────
+   진단 신청·자료 보내기 칸에 API 키·비밀번호를 실수로 적으면 막아요. 서버도 저장 직전에 같은 함수로 다시 검사.
+   점검용 계정 칸은 비밀번호를 받는 칸이라 검사하지 않아요.
+   service_role 이라는 낱말만으로는 막지 않아요: Supabase 구조 결과(policies의 roles)에 정상적으로 나옴. 키 값(eyJ…·sb_secret_…)을 막음 */
+const SECRET = /(sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|-----BEGIN|AKIA[0-9A-Z]{16}|(api[_-]?key|secret|password)\s*[:=]\s*\S{6,})/i;
+export const looksSecret = (s: string): boolean => SECRET.test(s);
+export const SECRET_MSG = '비밀번호나 API 키로 보이는 내용이 있어요. 지우고 다시 적어 주세요.';

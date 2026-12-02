@@ -18,7 +18,7 @@ h2.t{font-size:clamp(28px,3.6vw,40px);line-height:1.3;font-weight:700;text-wrap:
 .g2{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:24px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 28px;border-radius:999px;background:var(--lime);color:#fff;font-family:inherit;font-size:17px;line-height:1;font-weight:600;border:0;cursor:pointer;text-decoration:none;white-space:nowrap}
-.btn:hover{background:var(--limeh)}.btn.sm{min-height:44px;padding:0 20px;font-size:15px}.btn.full{width:100%}
+.btn:hover{background:var(--limeh)}.btn.lm{background:#C6F432;color:#111}.btn.lm:hover{background:#B4E21E}.btn.sm{min-height:44px;padding:0 20px;font-size:15px}.btn.full{width:100%}
 .btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}.btn.ghost:hover{background:var(--sf)}.inv .btn.ghost:hover{background:#222}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .lnk{background:none;border:0;padding:10px 4px;font-family:inherit;font-size:16px;line-height:1.4;font-weight:500;color:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
@@ -431,10 +431,13 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .bd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;position:relative;margin:24px 0 12px}
 .bcol{position:relative;border-radius:16px;padding:18px 14px 14px;display:flex;flex-direction:column;gap:8px;min-height:200px}
 .c1{background:light-dark(#F4F6F9,#1A1B1E)}.c2{background:light-dark(#EEF3FF,#18202F)}.c3{background:light-dark(#E2EBFF,#1A2642)}
-.bh{display:flex;align-items:center;gap:8px;padding:0 6px 6px}
-.bi{width:28px;height:28px;flex:none;display:block}
+/* 칸 머리: 마케팅팀 초안 그대로(흰 아이콘 타일 40px, 오른쪽 굵은 개수, 아래 점선). 아이콘 색만 우리 톤(회색·파랑·검정) */
+.bh{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px dashed color-mix(in srgb,var(--ink) 18%,transparent)}
+.bi{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--card);color:var(--mut)}
+.bi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.c2 .bi{color:var(--grn)}.c3 .bi{color:var(--ink)}
 .bh b{font-size:16px;font-weight:700;letter-spacing:-0.01em}
-.bh em{font-style:normal;font-weight:600;font-size:15px;color:var(--mut)}
+.bh em{margin-left:auto;font-style:normal;font-weight:800;font-size:22px}
 .bcard{background:var(--card);border-radius:12px;padding:16px 16px 14px}
 .bcard b{display:block;font-size:16px;font-weight:700;letter-spacing:-0.01em}
 .bcard small{display:block;font-size:13px;color:var(--mut);margin-top:4px}
@@ -456,6 +459,42 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 /* 진단 신청: 주문 요약은 PC에서만 화면에 따라옴(신청자 정보 박스와 윗변 맞춤). 한 줄로 쌓이는 좁은 화면에선 고정 안 함 */
 .co-sum{position:sticky;top:88px}
 @media(max-width:760px){.co-sum{position:static}}
+/* ===== 진단 신청 · 자료 보내기 =====
+   박스는 늘리지 않고, 박스 안을 번호 붙은 묶음(.qg)으로 나눔 */
+.qg+.qg{margin-top:28px;padding-top:24px;border-top:1px solid var(--ln)}
+.qn{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:18px 0 4px}
+.qn i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-style:normal;font-size:13px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.opt{font-size:13px;font-weight:500;color:var(--mut);margin-left:4px}
+.qg>.chips{margin-top:10px}
+.co-ag{margin-top:16px;padding-top:6px;border-top:1px solid var(--ln)}
+.co-ag .cb{font-size:14px;line-height:1.55}.co-ag .cb input{flex:none}
+.co-ag .cb:first-child{font-weight:700;font-size:15px;padding-bottom:10px;border-bottom:1px solid var(--ln)}
+/* 자료 보내기 박스: 제목이 이 박스의 주인공 */
+.mt-box{padding:32px 28px 28px}
+.mt-h{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.35}
+.mt-lead{margin-top:10px;color:var(--mut);font-size:15.5px;line-height:1.65;word-break:keep-all}
+.mt-box .mt-warn{margin-top:20px}
+.mt-box .mf>.qg:first-child .qn{margin-top:28px}
+.mt-warn{display:flex;gap:8px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--red) 7%,var(--card));color:var(--red);font-size:14px;line-height:1.6;word-break:keep-all}
+.mt-warn svg{flex:none;width:18px;height:18px;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mt-warn span{color:var(--ink)}.mt-warn b{font-weight:600}
+.gd{margin-top:12px;border-radius:12px;background:var(--sf)}
+.gd summary{padding:13px 16px;font-size:15px;font-weight:600;cursor:pointer}
+.gd ol,.steps{margin:0 0 0 20px;font-size:14.5px;line-height:1.65}.gd ol{padding:0 16px 4px 18px}
+.gd li+li,.steps li+li{margin-top:4px}.gd b,.steps b{font-weight:600}
+.gd>.hint{padding:0 16px 14px;margin-top:8px}
+.sub{display:none;margin-top:14px}
+.mf:has([name=cm][value=zip]:checked) .s-zip,.mf:has([name=cm][value=git]:checked) .s-git,.mf:has([name=cm][value=none]:checked) .s-none,
+.mf:has([name=db][value=supabase]:checked) .s-sb,.mf:has([name=db][value=firebase]:checked) .s-fb,.mf:has([name=db][value=no]:checked) .s-no{display:block}
+.mf .drop{margin-top:0;padding:22px 16px;font-size:15px;font-weight:600}
+.mf .drop.on{border-style:solid;border-color:var(--lime);background:color-mix(in srgb,var(--lime) 6%,var(--card))}
+.sql{margin-top:12px;border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.sql p{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:var(--sf);font-size:13px;color:var(--mut)}
+.cpy{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sql pre{max-height:160px;overflow:auto;margin:0;padding:12px 14px;font-size:12px;line-height:1.55;font-family:ui-monospace,Consolas,monospace}
+.ad-raw{margin-top:12px;font-size:14px}.ad-raw summary{cursor:pointer;font-weight:600}
+.ad-raw pre{max-height:320px;overflow:auto;margin-top:8px;padding:12px 14px;border-radius:10px;background:var(--sf);font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace}
+
 /* ===== 모바일 전용 레이아웃 (600px 이하) =====
    PC를 줄인 게 아니라 모바일에 맞게 다시 배치 (해커톤 one.novalink.co.kr 모바일과 같은 원칙)
    - 주요 행동(진단 신청)은 화면 아래 고정 버튼 하나
@@ -520,6 +559,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .mcta .btn{width:100%;justify-content:center;min-height:52px;font-size:16px;box-shadow:0 8px 24px -8px color-mix(in srgb,var(--lime) 60%,transparent)}
   .mcta.hide{transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
   body:has(.mcta) footer{padding-bottom:96px}
+  .mt-box{padding:26px 20px 22px}.mt-h{font-size:21px}.mt-lead{font-size:15px}
 }
 
 /* 아주 좁은 화면(360px 이하): 헤더에 이름·로그아웃이 겹치지 않게 사람 아이콘 숨김 */
@@ -562,6 +602,8 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .ad-rf{margin-top:20px;border-top:1px solid var(--ln);padding-top:6px}
 .ad-rf summary{font-size:14px;font-weight:600;padding:10px 0;color:var(--mut)}
 .ad-rf summary::after{top:6px;font-size:20px}
+.ad-hold{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--sf);font-size:15px;overflow-wrap:anywhere}
+.ad-note{display:flex;gap:8px;margin-bottom:4px}.ad-note input{flex:1}.ad-note .btn{flex:none;min-height:50px}
 .ad-log{list-style:none;margin:0;padding:0;font-size:14px}
 .ad-log li{display:grid;grid-template-columns:136px 1fr;gap:2px 12px;padding:8px 0}
 .ad-log li+li{border-top:1px solid var(--ln)}

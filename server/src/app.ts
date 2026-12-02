@@ -18,6 +18,12 @@ export const app = new Hono<{ Variables: Vars }>();
 
 /* 보안 헤더 (HSTS·클릭재킹 막기·MIME 추측 금지 등은 Hono 기본값) + 콘텐츠 보안 정책(CSP):
    화면이 우리 주소의 파일만 불러오게 해서, 혹시 글 속에 스크립트가 끼어들어도 실행되지 않게 */
+// 보고서 PDF를 브라우저에서 열 때: 화면용 CSP(object-src 'none')가 붙으면 브라우저 PDF 보기가 막힐 수 있어
+// 이 응답만 "다른 사이트 안에 못 넣음"만 남김 (secureHeaders 뒤에 덮어쓰도록 먼저 등록)
+app.use('/api/orders/:id/report', async (c, next) => {
+  await next();
+  if (c.res.headers.get('Content-Type') === 'application/pdf') c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+});
 app.use('*', secureHeaders({ contentSecurityPolicy: csp() }));
 
 function csp() {
@@ -53,10 +59,12 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-/* 요청 크기: 보통 64KB까지 (보고서 올리기만 관리자 라우트에서 20MB) */
-app.use('/api/*', async (c, next) =>
-  /\/api\/admin\/orders\/[^/]+\/report$/.test(c.req.path) ? next() : bodyLimit({ maxSize: 64 * 1024, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next),
-);
+/* 요청 크기: 보통 64KB까지. 자료 제출은 DB 구조 붙여넣기(20만 자)가 있어 1MB, 보고서 올리기는 관리자 라우트에서 20MB */
+app.use('/api/*', async (c, next) => {
+  if (/\/api\/admin\/orders\/[^/]+\/report$/.test(c.req.path)) return next();
+  const maxSize = /^\/api\/orders\/[^/]+\/submit$/.test(c.req.path) ? 1024 * 1024 : 64 * 1024;
+  return bodyLimit({ maxSize, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next);
+});
 
 app.use('/api/*', loadUser);
 app.use('/api/*', async (c, next) => {

@@ -2,7 +2,9 @@
 // 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS } from '../../../site/src/data.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB } from '../../../site/src/data.ts';
+import { looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
+import type { ProjectInfo } from '../../../site/src/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
 import { files } from '../files.ts';
@@ -17,6 +19,8 @@ export const orders = new Hono<{ Variables: Vars }>();
 
 const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max + 1);
 const pick = (v: unknown, ok: string[], dflt: string) => (ok.includes(String(v)) ? String(v) : dflt);
+/** 목록에 있는 값만 (중복 없이) */
+const only = (v: unknown, ok: string[]) => [...new Set((Array.isArray(v) ? v : []).map(String).filter(x => ok.includes(x)))];
 
 /** 내 주문이거나 관리자일 때만 (아니면 null) */
 async function mine(c: Context<{ Variables: Vars }>, id: string) {
@@ -32,7 +36,14 @@ orders.post('/', needUser, async c => {
   const name = str(b.name, 60);
   if (!name) return c.json({ field: 'name', error: '프로젝트 이름을 입력해 주세요.' }, 400);
   if (name.length > 60) return c.json({ field: 'name', error: '프로젝트 이름은 60자까지 입력할 수 있습니다.' }, 400);
-  if (b.agree !== true) return c.json({ field: 'agree', error: '결제 동의에 체크해 주세요.' }, 400);
+  const svcUrl = str(b.svcUrl, 500), desc = str(b.desc, 1000), note = str(b.note, 1000);
+  if (svcUrl.length > 500) return c.json({ field: 'svcUrl', error: '서비스 주소는 500자까지 쓸 수 있습니다.' }, 400);
+  if (desc.length > 1000 || note.length > 1000) return c.json({ error: '설명과 알려 주고 싶은 점은 각각 1,000자까지 쓸 수 있습니다.' }, 400);
+  const tools = only(b.tools, TOOLS);
+  if (!tools.length) return c.json({ field: 'tools', error: '사용한 도구를 하나 이상 골라 주세요.' }, 400);
+  if ([name, svcUrl, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
+  // 화면의 필수 동의 5개를 모두 체크했을 때만 true 로 보냄
+  if (b.agree !== true) return c.json({ field: 'agree', error: '필수 항목에 모두 동의해 주세요.' }, 400);
   const u = c.var.user!;
   const o: OrderDoc = {
     id: newOrderId(),
@@ -42,8 +53,12 @@ orders.post('/', needUser, async c => {
     amount: config.price.total,
     method: pick(b.method, ['카드', '간편결제'], '카드'),
     tax: pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음'),
-    deploy: pick(b.deploy, ['배포 전', '배포함'], '배포 전'),
-    tools: (Array.isArray(b.tools) ? b.tools : []).map(String).filter((t: string) => TOOLS.includes(t)),
+    tools,
+    svcUrl: svcUrl || undefined,
+    desc: desc || undefined,
+    stage: pick(b.stage, STAGES, STAGES[0]),
+    worries: only(b.worries, WORRIES),
+    note: note || undefined,
     createdAt: stamp(),
     applicant: { name: u.name, email: u.email, phone: u.phone },
     log: [],
@@ -105,11 +120,10 @@ orders.post('/:id/submit', needUser, async c => {
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
   const b = await c.req.json().catch(() => ({}));
-  const info = { url: str(b.url, 500), repo: str(b.repo, 500), svc: str(b.svc, 300), worry: str(b.worry, 2000) };
-  if (!info.url && !info.repo) return c.json({ error: '배포 주소나 저장소 주소 중 하나는 입력해 주세요.' }, 400);
-  if (info.url.length > 500 || info.repo.length > 500 || info.svc.length > 300 || info.worry.length > 2000)
-    return c.json({ error: '입력한 내용이 너무 깁니다.' }, 400);
+  const r = readInfo(b, o.svcUrl);
+  if (typeof r === 'string') return c.json({ error: r }, 400);
   if (b.agree !== true) return c.json({ field: 'agree', error: '환불 안내를 확인하고 체크해 주세요.' }, 400);
+  const info = r;
   o.info = info;
   o.status = 'prep';
   o.prep = today();
@@ -117,12 +131,53 @@ orders.post('/:id/submit', needUser, async c => {
   await db.put('orders', o.id, o);
   await notifyStaff(
     `자료 제출 ${o.id} · 전달 기한 ${dueDay(o.prep)}`,
-    `${o.applicant.name} (${o.applicant.phone})\n프로젝트: ${o.name}\n배포 주소: ${info.url || '-'}\n저장소: ${info.repo || '-'}\n외부 서비스: ${info.svc || '-'}\n걱정되는 점: ${info.worry || '-'}`,
+    [
+      `${o.applicant.name} (${o.applicant.phone})`,
+      `프로젝트: ${o.name} · ${o.stage} · ${o.tools.join(', ')}`,
+      `코드: ${info.code === 'zip' ? `ZIP ${info.zip!.name}` : info.code === 'git' ? info.repo : '코드 없이 주소만'}`,
+      `진단할 주소: ${info.url || '-'}`,
+      `DB: ${info.db === 'no' ? '없음·모름' : `${info.db}${info.dbText ? ' (구조 제출)' : ' (미제출)'}`} · 점검용 계정: ${info.accounts ? '있음' : '없음'}`,
+      `걱정되는 점: ${[o.worries.join(', '), o.note].filter(Boolean).join(' / ') || '-'}`,
+    ].join('\n'), // 점검용 계정·DB 구조 내용은 메일에 넣지 않음 (관리자 화면에서만)
+
   );
   return c.json({ ok: true, order: toCustomer(o) });
 });
 
-/* 보고서 받기 (주인·관리자만, 저장 안 되게) */
+/** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구 */
+function readInfo(b: Record<string, unknown>, svcUrl?: string): ProjectInfo | string {
+  const code = pick(b.code, ['zip', 'git', 'none'], '') as ProjectInfo['code'] | '';
+  const db = pick(b.db, ['supabase', 'firebase', 'no'], 'no') as ProjectInfo['db'];
+  const repo = str(b.repo, 500), url = str(b.url, 500) || svcUrl || '', dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
+  const z = (b.zip ?? {}) as { name?: unknown; size?: unknown };
+  const zip = { name: str(z.name, 200), size: Number(z.size) };
+  if (!code) return '코드 보내는 방법을 골라 주세요.';
+  if (code === 'zip') {
+    if (!zip.name) return '코드 .zip 파일을 골라 주세요.';
+    if (/(^|\/)\.env/i.test(zip.name)) return '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.';
+    if (!/\.zip$/i.test(zip.name) || zip.name.length > 200) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
+    if (!(zip.size > 0) || zip.size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
+  }
+  if (code === 'git' && !repo) return 'GitHub 저장소 주소를 적어 주세요.';
+  if (code === 'none' && !url) return '코드 없이 진단하려면 서비스 주소가 필요합니다.';
+  if (repo.length > 500 || url.length > 500) return '주소는 500자까지 쓸 수 있습니다.';
+  if (dbText.length > 200000 || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
+  // 점검용 계정은 비밀번호를 받는 칸이라 검사하지 않음
+  if ([url, repo, dbText, zip.name].some(looksSecret)) return SECRET_MSG;
+  return {
+    code,
+    zip: code === 'zip' ? zip : undefined, // 파일 자체는 S3 연결 때 따로 올림 (지금은 이름·크기만)
+    repo: code === 'git' ? repo : undefined,
+    url: url || undefined,
+    db,
+    dbText: db !== 'no' && dbText ? dbText : undefined,
+    accounts: accounts || undefined,
+  };
+}
+
+/* 보고서 보기·받기 (주인·관리자만, 저장 안 되게)
+   기본은 브라우저에서 바로 열기(inline), ?download=1 이면 내려받기.
+   올릴 때 파일 앞부분으로 PDF인지 확인했고, nosniff로 다른 형식으로 해석되지 않게 함 */
 orders.get('/:id/report', needUser, async c => {
   const o = await mine(c, c.req.param('id'));
   if (!o?.report) return notFound(c);
@@ -130,8 +185,9 @@ orders.get('/:id/report', needUser, async c => {
   if (!data) return notFound(c);
   return c.body(new Uint8Array(data), 200, {
     'Content-Type': 'application/pdf',
-    'Content-Disposition': `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(o.report.name)}`,
+    'Content-Disposition': `${c.req.query('download') ? 'attachment' : 'inline'}; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(o.report.name)}`,
     'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
   });
 });
 
