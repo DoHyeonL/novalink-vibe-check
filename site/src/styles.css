@@ -70,7 +70,7 @@ summary::after{content:'+';position:absolute;right:8px;top:18px;font-size:24px;f
 .fa{overflow:hidden} /* FAQ 답변: 높이 애니메이션 중 넘치는 글자 숨김 (home.ts faqToggle) */
 details p{padding:0 4px 22px;color:var(--mut)}
 /* 하단 띠는 항상 화면 맨 아래: 내용이 짧은 페이지(로그인·약관 등)에서도 본문(#view)이 남는 높이를 채움 */
-body{display:flex;flex-direction:column;min-height:100svh}#view{flex:1 0 auto}
+body{display:flex;flex-direction:column;min-height:100svh}#view{flex:1 0 auto}.sub #view{visibility:hidden}
 footer{background:#0E0E0E;color:#9A9A96;font-size:13px;padding:36px 0}
 .cb-v{margin-left:auto;font-size:13px;color:var(--mut)}
 .ft{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;line-height:1.8}

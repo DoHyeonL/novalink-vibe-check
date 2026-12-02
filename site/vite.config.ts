@@ -1,0 +1,61 @@
+// 빌드 설정: 프레임워크 없이 Vite 기본값 + 검색 노출용 미리 넣기(prerender) 하나만.
+//
+// 하는 일 (개발 서버·빌드 둘 다)
+//  1. 홈(<template id="t-home">)을 진단 영역·FAQ까지 채워 <main id="view"> 안에 넣어요
+//     → JS를 실행하지 않는 수집기(네이버, AI 검색 등)도 홈 내용을 읽어요
+//  2. 하단 사업자 정보 줄을 미리 넣어요
+//  3. 검색엔진용 구조화 데이터(JSON-LD: 회사·서비스·가격·FAQ)를 넣어요
+//  4. 도메인(SITE_URL)이 있으면 canonical·og:url·og:image를 넣고, 빌드 결과에 sitemap.xml을 만들어요
+//
+// 도메인이 정해지면: SITE_URL=https://도메인 npm run build  (끝에 / 없이)
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { pillsHtml, areasHtml, faqHtml, bizHtml, jsonLd } from './src/prerender';
+
+function prerender(site: string): Plugin {
+  const fill = (html: string, emptyTag: RegExp, inner: string) => {
+    if (!emptyTag.test(html)) throw new Error(`prerender: 자리를 못 찾음 ${emptyTag}`);
+    return html.replace(emptyTag, m => m.replace(/></, `>${inner}<`));
+  };
+  return {
+    name: 'novalink-prerender',
+    transformIndexHtml(html) {
+      const t = /<template id="t-home">([\s\S]*?)<\/template>\n?/.exec(html);
+      if (!t) throw new Error('prerender: <template id="t-home"> 없음');
+      let home = t[1];
+      home = fill(home, /<nav class="sc-pills" id="scPills"[^>]*><\/nav>/, pillsHtml());
+      home = fill(home, /<div class="sc-r" id="scItems"><\/div>/, areasHtml());
+      home = fill(home, /<div class="fl" id="faqList"><\/div>/, faqHtml());
+      html = html.replace(t[0], '');
+      html = fill(html, /<main id="view"><\/main>/, home);
+      html = fill(html, /<p id="bizInfo"><\/p>/, bizHtml());
+
+      const head = [
+        site && `<link rel="canonical" href="${site}/">`,
+        site && `<meta property="og:url" content="${site}/">`,
+        site && `<meta property="og:image" content="${site}/og.jpg">`,
+        `<script type="application/ld+json">${jsonLd(site || undefined)}</script>`,
+      ].filter(Boolean).join('\n');
+      return html.replace('</head>', `${head}\n</head>`);
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'robots.txt',
+        source: `User-agent: *\nAllow: /\n${site ? `\nSitemap: ${site}/sitemap.xml\n` : ''}`,
+      });
+      // 화면 이동이 #주소(해시)라 검색엔진에는 주소가 하나예요 → 사이트맵도 첫 화면 하나
+      if (site)
+        this.emitFile({
+          type: 'asset',
+          fileName: 'sitemap.xml',
+          source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>${site}/</loc><lastmod>${new Date().toISOString().slice(0, 10)}</lastmod></url>\n</urlset>\n`,
+        });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const site = (loadEnv(mode, process.cwd(), '').SITE_URL || '').replace(/\/+$/, '');
+  if (site && !/^https:\/\//.test(site)) throw new Error('SITE_URL 은 https:// 로 시작해야 해요 (카톡·페이스북 미리보기)');
+  return { plugins: [prerender(site)] };
+});

@@ -91,6 +91,11 @@ export const needAdmin: MiddlewareHandler<{ Variables: Vars }> = async (c, next)
 
 /* ───── 시도 횟수 제한 (메모리. 서버를 다시 켜면 초기화돼도 괜찮은 정도) ───── */
 const hits = new Map<string, { n: number; until: number }>();
+// 기한 지난 기록은 10분마다 비움 (주소를 바꿔 가며 계속 요청해도 메모리가 쌓이지 않게)
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, h] of hits) if (h.until < now) hits.delete(k);
+}, 600_000).unref();
 /** key 로 windowMs 동안 max 번까지. 넘으면 false */
 export function allow(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
@@ -106,8 +111,11 @@ export const clearHits = (key: string) => hits.delete(key);
 
 export function clientIp(c: Context): string {
   if (config.trustProxy) {
+    // 맨 뒤 값 = 우리 프록시(Apache·Nginx)가 직접 붙인 실제 접속 주소.
+    // 맨 앞 값은 요청하는 쪽이 마음대로 넣을 수 있어서, 그걸 믿으면 주소를 바꿔 가며 시도 횟수 제한을 피할 수 있어요
     const f = c.req.header('x-forwarded-for');
-    if (f) return f.split(',')[0].trim();
+    const last = f?.split(',').pop()?.trim();
+    if (last) return last;
   }
   try {
     return getConnInfo(c).remote.address || 'unknown';

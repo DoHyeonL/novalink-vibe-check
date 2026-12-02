@@ -9,6 +9,8 @@ import { POLICY, policy } from './pages/policy';
 
 export const view = $('view');
 export const modal = $('modal');
+/** 빌드 때 미리 넣은 홈 마크업 (다른 화면에 갔다가 홈으로 돌아올 때 다시 씀) */
+export const HOME_HTML = view.innerHTML;
 
 /** 화면 사이에서 공유하는 상태 */
 export const ui = {
@@ -57,9 +59,8 @@ export function render(): void {
   const r = location.hash.slice(1) || 'home';
   modal.innerHTML = '';
   header();
-  if (POLICY[r]) {
-    policy(r);
-    return;
-  }
-  (PAGES[r] || home)();
+  if (POLICY[r]) policy(r);
+  else (PAGES[r] || home)();
+  // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 화면을 그렸으니 풀기
+  document.documentElement.classList.remove('sub');
 }

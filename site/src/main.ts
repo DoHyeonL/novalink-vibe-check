@@ -2,14 +2,12 @@
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
 import { S, save, autoPurge } from './store';
 import { modal, ui, go, render } from './router';
-import { bizLine } from './pages/policy';
 import { reportModal } from './pages/mypage';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
 
 autoPurge();
-initScrollFx();
-bizLine();
+initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
 
 /** 노바링크 카카오톡 채널 1:1 상담 (공홈과 같은 채널) */
 const KAKAO_CHAT = 'https://pf.kakao.com/_xmZLmX/chat';

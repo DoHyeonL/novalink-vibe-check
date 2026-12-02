@@ -1,10 +1,14 @@
 // API 한 곳에 모으기: 보안 헤더 → 다른 사이트 요청 차단 → 크기 제한 → 로그인 확인 → 각 기능
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { config, isTest } from './config.ts';
 import { alertError } from './mail.ts';
+import { db } from './db.ts';
 import { type Vars, loadUser } from './auth.ts';
 import { account } from './routes/account.ts';
 import { orders } from './routes/orders.ts';
@@ -12,7 +16,32 @@ import { admin } from './routes/admin.ts';
 
 export const app = new Hono<{ Variables: Vars }>();
 
-app.use('*', secureHeaders());
+/* 보안 헤더 (HSTS·클릭재킹 막기·MIME 추측 금지 등은 Hono 기본값) + 콘텐츠 보안 정책(CSP):
+   화면이 우리 주소의 파일만 불러오게 해서, 혹시 글 속에 스크립트가 끼어들어도 실행되지 않게 */
+app.use('*', secureHeaders({ contentSecurityPolicy: csp() }));
+
+function csp() {
+  // index.html 머리의 작은 인라인 스크립트(#주소 깜빡임 방지)만 해시로 허용
+  let inline: string[] = [];
+  if (config.siteDist) {
+    const html = readFileSync(path.join(config.siteDist, 'index.html'), 'utf8');
+    inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  }
+  const NICEPAY = 'https://*.nicepay.co.kr'; // 결제창 (샌드박스 연결 때 실제로 불러오는 주소 다시 확인)
+  return {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", ...inline, NICEPAY],
+    styleSrc: ["'self'", "'unsafe-inline'"], // 마크업의 style="…" 속성 때문
+    imgSrc: ["'self'", 'data:'],
+    fontSrc: ["'self'"],
+    connectSrc: ["'self'"],
+    frameSrc: [NICEPAY],
+    formAction: ["'self'", NICEPAY],
+    frameAncestors: ["'none'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+  };
+}
 
 /* 다른 사이트가 우리 고객의 로그인 쿠키로 몰래 요청을 보내지 못하게(CSRF):
    값을 바꾸는 요청은 우리 화면 주소에서 온 것만 받음. 나이스페이 결제 결과는 서버가 승인 API 로 따로 확인하니 예외 */
@@ -38,7 +67,16 @@ app.use('/api/*', async (c, next) => {
 app.route('/api/auth', account);
 app.route('/api/orders', orders);
 app.route('/api/admin', admin);
-app.get('/api/health', c => c.json({ ok: true }));
+/* 살아 있는지 확인 (외부 감시 서비스가 5분마다 부름). DB 까지 닿는지 보고, 안 되면 503 → 감시 서비스가 운영자에게 알림 */
+app.get('/api/health', async c => {
+  try {
+    await Promise.race([db.get('users', '__health__'), new Promise((_, no) => setTimeout(() => no(new Error('DB 응답 없음')), 5000))]);
+    return c.json({ ok: true });
+  } catch (e) {
+    await alertError('상태 확인(DB)', e);
+    return c.json({ ok: false }, 503);
+  }
+});
 if (isTest) app.get('/api/_test/boom', () => { throw new Error('테스트 오류'); });
 
 app.notFound(c => (c.req.path.startsWith('/api/') ? c.json({ error: '없는 주소입니다.' }, 404) : c.text('Not Found', 404)));
