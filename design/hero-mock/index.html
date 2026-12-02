@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>히어로 5안 비교</title>
+<style>
+@font-face{font-family:Pretendard;src:url(PretendardVariable.woff2) format('woff2');font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,sans-serif;color:#111418;background:#eef0f4;letter-spacing:-0.01em;-webkit-font-smoothing:antialiased}
+.cap{max-width:1200px;margin:56px auto 14px;font-size:15px;color:#4b5563}
+.cap b{font-size:18px;color:#111418;margin-right:10px}
+.hz{position:relative;max-width:1440px;margin:0 auto;background:#fff;overflow:hidden;padding:104px 0}
+.hz::before{content:'';position:absolute;inset:0;background-image:radial-gradient(#d9dde5 1.1px,transparent 1.2px);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 45% 70% at 76% 50%,#000,transparent 75%);mask-image:radial-gradient(ellipse 45% 70% at 76% 50%,#000,transparent 75%)}
+.hz::after{content:'';position:absolute;width:760px;height:760px;right:-160px;top:50%;transform:translateY(-50%);background:radial-gradient(circle,rgba(45,107,255,.13),rgba(45,107,255,.04) 45%,transparent 68%);pointer-events:none}
+.hero{position:relative;z-index:1;max-width:1200px;margin:0 auto;display:flex;gap:64px;align-items:center}
+.hl{flex:0 0 638px;position:relative;z-index:3}
+.lab{display:inline-block;background:#e8efff;color:#2559d9;font-size:15px;font-weight:700;padding:7px 14px;border-radius:999px}
+h1{font-size:62px;line-height:1.2;letter-spacing:-0.045em;font-weight:800;margin-top:24px}
+h1 mark{background:#2d6bff;color:#fff;padding:0 6px}
+.lead{font-size:19px;line-height:1.7;color:#5b6270;margin-top:24px}
+.btn{display:inline-block;margin-top:40px;background:#2d6bff;color:#fff;font-weight:700;font-size:18px;padding:15px 28px;border-radius:999px}
+.slot{position:relative;flex:0 0 498px;height:534px}
+.rep{position:absolute;display:block;filter:drop-shadow(0 2px 4px rgba(16,24,40,.06)) drop-shadow(0 28px 48px rgba(20,40,90,.16))}
+.ab{position:absolute}
+/* 창 공통: 겹겹 그림자 + 안쪽 하이라이트 */
+.win{position:absolute;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px rgba(16,24,40,.08),0 2px 4px rgba(16,24,40,.05),0 24px 48px -12px rgba(16,24,40,.22),0 48px 96px -24px rgba(20,40,90,.18)}
+.tb{height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:12px;position:relative}
+.tb s{width:11px;height:11px;border-radius:50%}
+.tb .tt{position:absolute;left:0;right:0;text-align:center;pointer-events:none}
+
+/* A 궤도 */
+.orb svg{position:absolute;left:-60px;top:-40px;width:618px;height:614px}
+.pill{position:absolute;display:flex;align-items:center;gap:9px;padding:7px 14px 7px 7px;border-radius:999px;background:rgba(255,255,255,.86);backdrop-filter:blur(8px);box-shadow:0 0 0 1px rgba(16,24,40,.07),0 6px 18px -6px rgba(16,24,40,.16);font-size:13.5px;font-weight:650;color:#1f2329;white-space:nowrap;z-index:2}
+.pill i{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:800;color:#fff}
+
+/* B IDE */
+.ide{background:#0e1014;color:#c9ced8}
+.ide .tb{background:#15181d;color:#7d8594;border-bottom:1px solid #20242b}
+.ide .tb s{background:#2a2e36}
+.ide .body{display:grid;grid-template-columns:132px 1fr 196px;height:calc(100% - 38px)}
+.ide .side{border-right:1px solid #1d2128;padding:12px 0;font-size:12px;color:#7d8594}
+.ide .side p{padding:4px 14px;white-space:nowrap}.ide .side p.on{background:#1a1e25;color:#e6e9ee}.ide .side .d{color:#5b6270;font-size:11px;letter-spacing:.04em;padding-top:10px}
+.ide .ed{font:12.5px/1.9 Consolas,'D2Coding',monospace;padding:12px 0;position:relative}
+.ide .ed p{white-space:pre;padding-left:14px}.ide .ed p u{text-decoration:none;color:#3d434d;display:inline-block;width:24px}
+.ide .ed p.hl2{background:linear-gradient(90deg,rgba(45,107,255,.16),rgba(45,107,255,.04));box-shadow:inset 2px 0 #2d6bff}
+.k{color:#c792ea}.s{color:#c3e88d}.f{color:#82aaff}.n{color:#f78c6c}.cm{color:#4f5764}
+.ide .ai{border-left:1px solid #1d2128;background:#111318;padding:14px 12px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.55}
+.ide .ai h6{font-size:11px;font-weight:600;color:#7d8594;letter-spacing:.02em}
+.ide .me{align-self:flex-end;background:#2d6bff;color:#fff;padding:8px 11px;border-radius:12px 12px 4px 12px;font-weight:550}
+.ide .bot{background:#1a1d23;border:1px solid #23272e;padding:10px 11px;border-radius:12px 12px 12px 4px;color:#d7dbe2}
+.ide .bot ul{list-style:none;margin-top:8px;font:11.5px/1.8 Consolas,monospace;color:#8b93a1}.ide .bot li b{color:#5ccf8a;font-weight:400;margin-right:6px}
+.ide .inp{margin-top:auto;border:1px solid #262a31;border-radius:10px;padding:9px 10px;color:#5b6270;font-size:12px}
+
+/* C 브라우저 */
+.br{background:#fff}
+.br .tb{background:#f5f6f8;border-bottom:1px solid #eceef2;color:#6b7280}
+.br .tb s{background:#dfe2e8}
+.br .url{position:absolute;left:50%;transform:translateX(-50%);background:#fff;border-radius:8px;padding:5px 40px;font-size:12px;color:#4b5563;box-shadow:0 0 0 1px #e6e8ec}
+.site nav{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;font-size:12.5px;color:#6b7280}
+.site nav b{font-size:15px;color:#111418;letter-spacing:-0.03em}.site nav em{font-style:normal;background:#111418;color:#fff;padding:7px 12px;border-radius:8px;font-weight:650;font-size:12px}
+.site .main{display:grid;grid-template-columns:1fr 250px;gap:20px;padding:10px 22px 0}
+.site h4{font-size:27px;line-height:1.28;letter-spacing:-0.04em;font-weight:800;margin-top:14px}
+.site .sub{font-size:13px;color:#6b7280;margin-top:10px}
+.site .search{margin-top:18px;display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:6px 6px 6px 14px;font-size:12.5px;color:#9aa1ad;box-shadow:0 0 0 1px #e6e8ec,0 6px 14px -8px rgba(16,24,40,.2)}
+.site .search i{font-style:normal;background:#111418;color:#fff;padding:7px 12px;border-radius:8px;font-weight:650;font-size:12px}
+.site .photo{height:220px;border-radius:16px;background:url(mock-class.jpg) 30% center/cover}
+.site .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:18px 22px}
+.site .cards div{height:64px;border-radius:12px;background:url(mock-class.jpg) center/cover}
+.site .cards div:nth-child(2){background-position:80% 30%;filter:hue-rotate(160deg) saturate(.6)}.site .cards div:nth-child(3){background-position:10% 70%;filter:sepia(.5)}
+
+/* D 휴대폰 바닥 그림자 */
+.floor{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(16,24,40,.22),transparent);filter:blur(6px)}
+
+/* E 진행 패널 */
+.panel{position:absolute;width:300px;border-radius:18px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(16,24,40,.07),0 2px 4px rgba(16,24,40,.04),0 30px 60px -16px rgba(20,40,90,.28);padding:18px 18px 8px;z-index:2}
+.panel .hd{display:flex;justify-content:space-between;align-items:baseline}
+.panel .hd b{font-size:15px;letter-spacing:-0.02em}.panel .hd span{font-size:12.5px;color:#6b7280}
+.panel .pg{height:6px;border-radius:99px;background:#eef1f6;margin:12px 0 6px;overflow:hidden}.panel .pg i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#5b8cff,#2d6bff)}
+.panel .meta2{display:flex;justify-content:space-between;font-size:12px;color:#6b7280;margin-bottom:6px}.panel .meta2 b{color:#2d6bff;font-weight:700}
+.panel ul{list-style:none}
+.panel li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #f0f2f5;font-size:13.5px;font-weight:550;color:#30353d}
+.panel li svg{flex:none}
+.panel li em{margin-left:auto;font-style:normal;font-size:12px;font-weight:650;color:#1f8a4c}
+.panel li em.r{color:#2559d9}
+/* F 스캔 전환 */
+.replay{margin-left:10px;font:inherit;font-size:13px;font-weight:650;color:#2559d9;background:#e8efff;border:0;border-radius:999px;padding:5px 12px;cursor:pointer}
+.fhero{max-width:1320px;padding:0 56px;gap:48px;justify-content:space-between}
+.fhero .hl{flex:0 1 592px}
+.fslot{position:relative;flex:1 1 380px;max-width:568px;aspect-ratio:568/581;margin-right:-40px;top:24px}
+.s1,.s2{position:absolute;inset:0}
+.fa{position:absolute}
+.a1{left:0;top:6px;width:434px;height:294px}
+.a1 .fbr{position:absolute;left:0;top:0;width:620px;height:420px;transform:scale(.7);transform-origin:0 0}
+.a2{left:150px;top:252px;width:390px;height:262px}
+.a2 .dash{position:absolute;left:0;top:0;width:557px;height:374px;transform:scale(.7);transform-origin:0 0}
+.a3{left:388px;top:118px;width:196px;filter:drop-shadow(0 26px 34px rgba(16,30,70,.24))}
+.a3 img{width:196px;display:block}
+/* 대시보드(가상 서비스: 주문노트) */
+.dash{background:#fff}
+.dash .tb{background:#f5f6f8;border-bottom:1px solid #eceef2;color:#6b7280}.dash .tb s{background:#dfe2e8}
+.dash .url{position:absolute;left:50%;transform:translateX(-50%);background:#fff;border-radius:8px;padding:5px 40px;font-size:12px;color:#4b5563;box-shadow:0 0 0 1px #e6e8ec}
+.dbody{display:grid;grid-template-columns:138px 1fr;height:calc(100% - 38px)}
+.dbody aside{background:#fafafb;border-right:1px solid #eef0f3;padding:16px 10px;font-size:13px;color:#6b7280}
+.dbody aside b{display:block;font-size:15px;color:#111418;letter-spacing:-0.03em;padding:0 8px 12px}
+.dbody aside p{padding:7px 8px;border-radius:8px}.dbody aside p.on{background:#efeaff;color:#5b3fd6;font-weight:650}
+.dbody main{padding:16px 18px}
+.dh{display:flex;justify-content:space-between;align-items:baseline}.dh h5{font-size:17px;letter-spacing:-0.03em}.dh span{font-size:12px;color:#9aa1ad}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.kpi div{border-radius:12px;background:#f7f7fb;padding:10px 12px}
+.kpi small{display:block;font-size:11.5px;color:#6b7280}.kpi b{font-size:18px;letter-spacing:-0.03em}.kpi em{font-style:normal;font-size:12px;color:#6b7280;margin-left:1px;font-weight:600}
+.chart{display:flex;align-items:flex-end;gap:10px;height:84px;margin-top:14px;padding:0 4px;border-bottom:1px solid #eef0f3}
+.chart i{flex:1;border-radius:5px 5px 0 0;background:#e3dcff}.chart i.now{background:linear-gradient(#8a6cff,#6a4cf0)}
+.ord p{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f1f2f5;font-size:12.5px}
+.ord b{font-weight:600}.st{font-size:11.5px;font-weight:650;color:#6a4cf0;background:#f0ecff;padding:3px 8px;border-radius:999px}.st.d{color:#1f8a4c;background:#e3f5ea}
+/* 보고서 */
+.s2 img{position:absolute;display:block}
+.s2 .p1{left:0;top:0;width:82.75%;filter:drop-shadow(0 18px 40px rgba(20,40,90,.12))}
+.s2 .p2{left:27.82%;top:19.79%;width:72.18%;filter:drop-shadow(0 2px 6px rgba(16,24,40,.08)) drop-shadow(0 24px 48px rgba(20,40,90,.18))}
+/* 전환: 선이 지나간 자리부터 보고서가 드러남 */
+.s2{clip-path:inset(-90px 114% -90px -90px)}
+.s1{clip-path:inset(-90px -90px -90px -14%)}
+.scan{position:absolute;top:-40px;bottom:-40px;left:-14%;width:2px;opacity:0;pointer-events:none;
+  background:linear-gradient(transparent,#5b8cff 18%,#2d6bff 50%,#5b8cff 82%,transparent);
+  box-shadow:0 0 10px 1px rgba(45,107,255,.55),0 0 34px 6px rgba(45,107,255,.22)}
+.scan::before{content:'';position:absolute;top:0;bottom:0;right:2px;width:90px;background:linear-gradient(90deg,transparent,rgba(45,107,255,.09));
+  -webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+/* 한 바퀴 10초: 앱 2초 → 스캔(→) 1.5초 → 보고서 4초 → 스캔(←) 1.5초 → 앱 1초 → 반복 */
+.fslot.play .s2{animation:fRev 10s linear infinite}
+.fslot.play .s1{animation:fHide 10s linear infinite}
+.fslot.play .scan{animation:fScan 10s linear infinite}
+@keyframes fRev{0%,20%{clip-path:inset(-90px 114% -90px -90px);animation-timing-function:cubic-bezier(.55,0,.25,1)}35%,75%{clip-path:inset(-90px -14% -90px -90px);animation-timing-function:cubic-bezier(.55,0,.25,1)}90%,100%{clip-path:inset(-90px 114% -90px -90px)}}
+@keyframes fHide{0%,20%{clip-path:inset(-90px -90px -90px -14%);animation-timing-function:cubic-bezier(.55,0,.25,1)}35%,75%{clip-path:inset(-90px -90px -90px 114%);animation-timing-function:cubic-bezier(.55,0,.25,1)}90%,100%{clip-path:inset(-90px -90px -90px -14%)}}
+@keyframes fScan{0%,20%{left:-14%;animation-timing-function:cubic-bezier(.55,0,.25,1)}35%,75%{left:114%;animation-timing-function:cubic-bezier(.55,0,.25,1)}90%,100%{left:-14%}
+  0%,19.5%{opacity:0}21%,33.5%{opacity:1}35%,74.5%{opacity:0}76%,88.5%{opacity:1}90%,100%{opacity:0}}
+/* 앱들이 처음 들어올 때 살짝 떠오르기 */
+.fslot.play .fa{animation:fIn .7s cubic-bezier(.2,.7,.2,1) both}
+.fslot.play .a2{animation-delay:.12s}.fslot.play .a3{animation-delay:.24s}
+@keyframes fIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* 보고서가 드러난 뒤 아주 살짝 자리 잡기 */
+.fslot.play .s2 .p2{animation:fSettle 10s linear infinite}
+@keyframes fSettle{0%,32%{transform:translate(8px,6px);animation-timing-function:cubic-bezier(.2,.7,.2,1)}44%,100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.s1,.scan{display:none}.s2{clip-path:none!important;animation:none!important}.s2 .p2{animation:none!important}}
+</style></head><body>
+<!-- F -->
+<p class="cap"><b>F. 스캔 전환 (새로)</b>처음엔 바이브코딩으로 만든 앱들이 보이다가, 2초 뒤 파란 스캔선이 지나가며 보고서로 바뀌고, 4초 뒤 다시 앱으로 돌아가요. 10초마다 반복해요. <button class="replay" type="button">다시 보기</button></p>
+<section class="hz fz"><div class="hero fhero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="fslot" id="fslot">
+
+<!-- 1단계: 바이브코딩으로 만든 앱들 -->
+<div class="s1">
+  <div class="fa a1"><div class="win br fbr">
+    <div class="tb"><s></s><s></s><s></s><span class="url">dongne-class.app</span></div>
+    <div class="site"><nav><b>동네클래스</b><span>수업 찾기 &nbsp;&nbsp; 내 신청 &nbsp;&nbsp; <em>로그인</em></span></nav>
+    <div class="main"><div><h4>이번 주말,<br>동네에서 배워<br>볼까요?</h4><p class="sub">목공 · 도예 · 베이킹 원데이 클래스</p><div class="search">어떤 수업을 찾으세요? <i>찾기</i></div></div><div class="photo"></div></div>
+    <div class="cards"><div></div><div></div><div></div></div></div></div></div>
+
+  <div class="fa a2"><div class="win dash">
+    <div class="tb"><s></s><s></s><s></s><span class="url">app.ordernote.kr</span></div>
+    <div class="dbody">
+      <aside><b>주문노트</b><p class="on">오늘 주문</p><p>메뉴 관리</p><p>매출</p><p>단골 손님</p><p>설정</p></aside>
+      <main>
+        <div class="dh"><h5>오늘 주문</h5><span>12월 2일 (화)</span></div>
+        <div class="kpi"><div><small>주문</small><b>128<em>건</em></b></div><div><small>매출</small><b>1,284,000<em>원</em></b></div><div><small>평균 대기</small><b>6<em>분</em></b></div></div>
+        <div class="chart"><i style="height:38%"></i><i style="height:55%"></i><i style="height:47%"></i><i style="height:72%"></i><i style="height:64%"></i><i style="height:90%"></i><i class="now" style="height:58%"></i></div>
+        <div class="ord"><p><b>아이스 아메리카노 2</b><span class="st">준비 중</span></p><p><b>바닐라 라테 1 · 휘낭시에 2</b><span class="st d">완료</span></p></div>
+      </main>
+    </div></div></div>
+
+  <div class="fa a3"><img src="hero-phone.png" alt=""></div>
+</div>
+
+<!-- 2단계: 진단 보고서 -->
+<div class="s2">
+  <img class="p1" src="rep-p1.webp" alt="">
+  <img class="p2" src="rep-p2.webp" alt="">
+</div>
+
+<div class="scan" aria-hidden="true"></div>
+</div>
+</div></section>
+
+
+<!-- A -->
+<p class="cap"><b>A. 도구 궤도</b>보고서를 중심에 크게 두고, 바이브코딩 도구들이 궤도 위에 떠 있어요. "어떤 도구로 만들었든, 결론은 보고서 한 장"</p>
+<section class="hz"><div class="hero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="slot orb">
+<svg viewBox="0 0 618 614" fill="none">
+<defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2d6bff" stop-opacity=".10"/><stop offset="1" stop-color="#2d6bff" stop-opacity="0"/></radialGradient></defs>
+<circle cx="309" cy="300" r="290" fill="url(#g)"/>
+<circle cx="309" cy="300" r="170" stroke="#2d6bff" stroke-opacity=".14"/>
+<circle cx="309" cy="300" r="235" stroke="#2d6bff" stroke-opacity=".11"/>
+<circle cx="309" cy="300" r="298" stroke="#2d6bff" stroke-opacity=".09" stroke-dasharray="2 6"/>
+</svg>
+<img class="rep" src="hero-report-ok.webp" style="left:74px;top:52px;width:350px;z-index:1">
+<span class="pill" style="left:-36px;top:58px"><i style="background:linear-gradient(135deg,#ff7a59,#ff3d77)">L</i>Lovable</span>
+<span class="pill" style="left:178px;top:-6px"><i style="background:linear-gradient(135deg,#e8875a,#c9623a)">C</i>Claude Code</span>
+<span class="pill" style="left:388px;top:50px"><i style="background:linear-gradient(135deg,#3b3f47,#111418)">C</i>Cursor</span>
+<span class="pill" style="left:-58px;top:262px"><i style="background:linear-gradient(135deg,#6b7cff,#3b4bd6)">B</i>Bolt</span>
+<span class="pill" style="left:430px;top:238px"><i style="background:linear-gradient(135deg,#ff9f43,#f26b1d)">R</i>Replit</span>
+<span class="pill" style="left:-14px;top:448px"><i style="background:linear-gradient(135deg,#4b5563,#1f2329)">v</i>v0</span>
+<span class="pill" style="left:396px;top:432px"><i style="background:linear-gradient(135deg,#2ec4a6,#139a80)">W</i>Windsurf</span>
+</div></div></section>
+
+<!-- B -->
+<p class="cap"><b>B. AI 코딩 화면 → 보고서</b>AI에게 "결제 기능 붙여 줘"라고 시키는 실제 같은 코딩 화면이 오른쪽 끝까지 이어지고, 그 앞에 보고서가 놓여요.</p>
+<section class="hz"><div class="hero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="slot">
+<div class="win ide" style="left:40px;top:6px;width:640px;height:410px">
+<div class="tb"><s></s><s></s><s></s><span class="tt">dongne-class — checkout.ts</span></div>
+<div class="body">
+<div class="side"><p class="d">DONGNE-CLASS</p><p>▾ src</p><p>&nbsp;&nbsp;▸ pages</p><p>&nbsp;&nbsp;▾ lib</p><p class="on">&nbsp;&nbsp;&nbsp;&nbsp;checkout.ts</p><p>&nbsp;&nbsp;&nbsp;&nbsp;booking.ts</p><p>▸ supabase</p><p>&nbsp;&nbsp;package.json</p></div>
+<div class="ed">
+<p><u>1</u><span class="cm">// 결제 요청</span></p>
+<p><u>2</u><span class="k">export async function</span> <span class="f">pay</span>(cls) {</p>
+<p class="hl2"><u>3</u>  <span class="k">const</span> amount = cls.price</p>
+<p><u>4</u>  <span class="k">const</span> res = <span class="k">await</span> <span class="f">fetch</span>(</p>
+<p><u>5</u>    <span class="s">'/api/pay'</span>, {</p>
+<p><u>6</u>    method: <span class="s">'POST'</span>,</p>
+<p><u>7</u>    body: <span class="f">JSON</span>.<span class="f">stringify</span>({</p>
+<p><u>8</u>      amount, cls: cls.id</p>
+<p><u>9</u>    })</p>
+<p><u>10</u>  })</p>
+<p><u>11</u>  <span class="k">return</span> res.<span class="f">json</span>()</p>
+<p><u>12</u>}</p>
+</div>
+<div class="ai"><h6>AI 어시스턴트</h6>
+<div class="me">결제 기능 붙여 줘</div>
+<div class="bot">결제 화면과 요청 함수를 만들었어요.<ul><li><b>+</b>lib/checkout.ts</li><li><b>+</b>pages/Pay.tsx</li><li><b>+</b>functions/pay</li></ul></div>
+<div class="inp">무엇이든 시켜 보세요</div></div>
+</div></div>
+<img class="rep" src="hero-report-ok.webp" style="left:-24px;top:196px;width:290px;z-index:2">
+</div></div></section>
+
+<!-- C -->
+<p class="cap"><b>C. 내 서비스 → 보고서</b>고객이 만든 서비스의 첫 화면이 크게 펼쳐지고, 그 서비스를 평가한 보고서가 앞에 놓여요.</p>
+<section class="hz"><div class="hero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="slot">
+<div class="win br" style="left:60px;top:6px;width:620px;height:420px">
+<div class="tb"><s></s><s></s><s></s><span class="url">dongne-class.app</span></div>
+<div class="site"><nav><b>동네클래스</b><span>수업 찾기 &nbsp;&nbsp; 내 신청 &nbsp;&nbsp; <em>로그인</em></span></nav>
+<div class="main"><div><h4>이번 주말,<br>동네에서 배워<br>볼까요?</h4><p class="sub">목공 · 도예 · 베이킹 원데이 클래스</p><div class="search">어떤 수업을 찾으세요? <i>찾기</i></div></div><div class="photo"></div></div>
+<div class="cards"><div></div><div></div><div></div></div></div></div>
+<img class="rep" src="hero-report-ok.webp" style="left:-24px;top:186px;width:290px;z-index:2">
+</div></div></section>
+
+<!-- D -->
+<p class="cap"><b>D. 앱 화면 + 보고서</b>보고서 1쪽을 크게 두고, 그 서비스의 앱(실버 아이폰)이 앞에 서 있어요. 바닥 그림자로 공간감을 줬어요.</p>
+<section class="hz"><div class="hero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="slot">
+<img class="rep" src="hero-report-ok.webp" style="left:0;top:0;width:420px">
+<div class="floor" style="left:300px;top:500px;width:240px;height:34px"></div>
+<div class="ab" style="left:300px;top:58px;width:236px;z-index:2;filter:drop-shadow(0 30px 40px rgba(16,30,70,.22))"><img src="hero-phone.png" style="width:236px;display:block"></div>
+</div></div></section>
+
+<!-- E -->
+<p class="cap"><b>E. 점검 진행 → 보고서</b>10개 항목을 모두 확인한 진행 패널이 보고서 위에 떠 있어요. "하나하나 직접 확인했다"는 안심을 줘요.</p>
+<section class="hz"><div class="hero">
+<div class="hl"><span class="lab">바이브코딩 출시 전 기술 진단</span><h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1><p class="lead">Claude Code, Cursor, Lovable 등으로 만든 서비스를, 실제 서비스를 만들고 운영해 온 개발자가 직접 열어 봅니다. 출시해도 되는지, 무엇부터 고쳐야 하는지 보고서로 받아 보세요.</p><span class="btn">110,000원에 진단 신청하기 →</span></div>
+<div class="slot">
+<img class="rep" src="hero-report-ok.webp" style="left:0;top:0;width:420px">
+<div class="panel" style="left:262px;top:118px">
+<div class="hd"><b>동네클래스 점검</b><span>고정 항목 10개</span></div>
+<div class="pg"><i></i></div>
+<div class="meta2"><span>점검 완료</span><b>10 / 10</b></div>
+<ul>
+<li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#2d6bff"/><path d="M5.2 9.3l2.4 2.3 5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>비밀키 노출<em>통과</em></li>
+<li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#2d6bff"/><path d="M5.2 9.3l2.4 2.3 5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>남의 회원 정보 열람<em>통과</em></li>
+<li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#2d6bff"/><path d="M5.2 9.3l2.4 2.3 5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>관리자 기능 권한<em>통과</em></li>
+<li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#2d6bff"/><path d="M5.2 9.3l2.4 2.3 5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>금액 조작<em>통과</em></li>
+<li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8.25" fill="#fff" stroke="#9db8ff" stroke-width="1.5"/><path d="M9 5.2v4.6" stroke="#2d6bff" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="12.6" r="1.1" fill="#2d6bff"/></svg>오래된 부품<em class="r">참고</em></li>
+</ul>
+</div>
+</div></div></section>
+<p style="height:80px"></p>
+<script>
+(function(){var el=document.getElementById('fslot');
+function play(){el.classList.remove('play');void el.offsetWidth;el.classList.add('play')}
+new IntersectionObserver(function(es,o){if(es[0].isIntersecting){play();o.disconnect()}},{threshold:.5}).observe(el);
+document.querySelector('.replay').addEventListener('click',play);})();
+</script>
+</body></html>
