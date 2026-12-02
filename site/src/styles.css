@@ -183,6 +183,11 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .hero .lead{font-size:19px;color:var(--mut);opacity:1}
 .cta{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;margin-top:40px}
 .rep{flex:1 1 380px;max-width:500px;min-height:440px}
+/* 히어로: 보고서 두 장(1쪽 + 2쪽 겹침)이 들어가게 머리줄과 같은 폭(1320, 좌우 여백 동일)으로 넓힘 */
+.hz .wrap.hero{max-width:1320px;padding-left:clamp(16px,4vw,56px);padding-right:clamp(16px,4vw,56px);gap:48px;justify-content:space-between}
+.hz .hero .hl{flex:0 1 592px}
+/* 문서는 오른쪽 여백으로 40px 걸쳐 나가게(글과 간격 확보), 24px 아래로 */
+.hz .rep{flex:1 1 380px;max-width:568px;min-height:0;position:relative;aspect-ratio:568/581;margin-right:-40px;top:24px}
 .ph{display:grid;place-items:center;text-align:center;border:1.5px dashed light-dark(#CFCFCA,#3A3A3A);border-radius:28px;background:color-mix(in srgb,var(--card) 70%,transparent);color:var(--mut);font-size:16px;padding:24px}
 .ph small{font-size:14px;opacity:.8}
 .ph.big{min-height:480px}

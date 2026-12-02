@@ -1,0 +1,12 @@
+{
+  "name": "novalink-report",
+  "private": true,
+  "type": "module",
+  "description": "보고서 내용(JSON) → 확정 디자인 A4 PDF",
+  "scripts": {
+    "sample": "node make.mjs sample.json --html"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.0"
+  }
+}
