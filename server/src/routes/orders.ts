@@ -40,7 +40,9 @@ orders.post('/', needUser, async c => {
   if (svcUrl.length > 500) return c.json({ field: 'svcUrl', error: '서비스 주소는 500자까지 쓸 수 있습니다.' }, 400);
   if (desc.length > 1000 || note.length > 1000) return c.json({ error: '설명과 알려 주고 싶은 점은 각각 1,000자까지 쓸 수 있습니다.' }, 400);
   const tools = only(b.tools, TOOLS);
-  if (!tools.length) return c.json({ field: 'tools', error: '사용한 도구를 하나 이상 골라 주세요.' }, 400);
+  if (!tools.length) return c.json({ field: 'tools', error: '사용한 AI 도구를 하나 이상 골라 주세요.' }, 400);
+  const worries = only(b.worries, WORRIES);
+  if (!worries.length) return c.json({ field: 'worries', error: '가장 걱정되는 점을 하나 이상 골라 주세요.' }, 400);
   if ([name, svcUrl, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
   // 화면의 필수 동의 5개를 모두 체크했을 때만 true 로 보냄
   if (b.agree !== true) return c.json({ field: 'agree', error: '필수 항목에 모두 동의해 주세요.' }, 400);
@@ -57,7 +59,7 @@ orders.post('/', needUser, async c => {
     svcUrl: svcUrl || undefined,
     desc: desc || undefined,
     stage: pick(b.stage, STAGES, STAGES[0]),
-    worries: only(b.worries, WORRIES),
+    worries,
     note: note || undefined,
     createdAt: stamp(),
     applicant: { name: u.name, email: u.email, phone: u.phone },
@@ -114,6 +116,33 @@ orders.get('/:id', needUser, async c => {
   return o ? c.json({ order: toCustomer(o) }) : notFound(c);
 });
 
+/** 코드 ZIP 이름·크기 검사 (화면 mypage.ts 와 같은 규칙). 잘못되면 오류 문구 */
+function zipError(name: string, size: number): string | null {
+  if (!name) return '코드 .zip 파일을 골라 주세요.';
+  if (/(^|\/)\.env/i.test(name)) return '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.';
+  if (!/\.zip$/i.test(name) || name.length > 200) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
+  if (!(size > 0) || size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
+  if (looksSecret(name)) return SECRET_MSG;
+  return null;
+}
+
+/* 코드 ZIP 올릴 곳 받기: 브라우저는 받은 양식(url + fields)에 파일을 붙여 S3로 바로 올려요(우리 서버를 거치지 않음).
+   위치는 이 주문 폴더(uploads/<주문번호>/) 안으로 서버가 정하고, 최대 크기도 서명에 들어가 S3가 큰 파일을 직접 거절해요.
+   다시 고르면 새 위치를 받고, 예전 파일은 자료 파기 때 폴더째 지워져요 */
+orders.post('/:id/upload', needUser, async c => {
+  const o = await mine(c, c.req.param('id'));
+  if (!o || o.email !== c.var.user!.email) return notFound(c);
+  if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
+  const b = await c.req.json().catch(() => ({}));
+  const name = str(b.name, 200), size = Number(b.size);
+  const bad = zipError(name, size);
+  if (bad) return c.json({ error: bad }, 400);
+  const key = `uploads/${o.id}/${Date.now()}.zip`;
+  o.upload = { key, name };
+  await db.put('orders', o.id, o);
+  return c.json({ ...files.uploadForm(key, ZIP_MAX_MB * 1048576), maxBytes: ZIP_MAX_MB * 1048576 });
+});
+
 /* 자료 제출 = 진단 시작 (이후 환불 불가 → 확인 체크 필수, 기록 남김) */
 orders.post('/:id/submit', needUser, async c => {
   const o = await mine(c, c.req.param('id'));
@@ -124,6 +153,13 @@ orders.post('/:id/submit', needUser, async c => {
   if (typeof r === 'string') return c.json({ error: r }, 400);
   if (b.agree !== true) return c.json({ field: 'agree', error: '환불 안내를 확인하고 체크해 주세요.' }, 400);
   const info = r;
+  // ZIP: 화면이 알려 준 이름·크기를 믿지 않고, 실제로 올라간 파일의 크기를 저장소에서 확인
+  if (info.code === 'zip') {
+    const size = o.upload ? await files.size(o.upload.key) : null;
+    if (!o.upload || size === null) return c.json({ error: '코드 파일이 아직 올라가지 않았습니다. 파일을 다시 골라 주세요.' }, 400);
+    if (size > ZIP_MAX_MB * 1048576) return c.json({ error: `${ZIP_MAX_MB}MB까지 올릴 수 있습니다.` }, 400);
+    info.zip = { name: o.upload.name, size };
+  }
   o.info = info;
   o.status = 'prep';
   o.prep = today();
@@ -149,24 +185,16 @@ function readInfo(b: Record<string, unknown>, svcUrl?: string): ProjectInfo | st
   const code = pick(b.code, ['zip', 'git', 'none'], '') as ProjectInfo['code'] | '';
   const db = pick(b.db, ['supabase', 'firebase', 'no'], 'no') as ProjectInfo['db'];
   const repo = str(b.repo, 500), url = str(b.url, 500) || svcUrl || '', dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
-  const z = (b.zip ?? {}) as { name?: unknown; size?: unknown };
-  const zip = { name: str(z.name, 200), size: Number(z.size) };
   if (!code) return '코드 보내는 방법을 골라 주세요.';
-  if (code === 'zip') {
-    if (!zip.name) return '코드 .zip 파일을 골라 주세요.';
-    if (/(^|\/)\.env/i.test(zip.name)) return '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.';
-    if (!/\.zip$/i.test(zip.name) || zip.name.length > 200) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
-    if (!(zip.size > 0) || zip.size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
-  }
+  // ZIP 은 /upload 에서 이름·크기를 검사하고, 제출 때 실제 파일을 확인함 (submit 핸들러)
   if (code === 'git' && !repo) return 'GitHub 저장소 주소를 적어 주세요.';
   if (code === 'none' && !url) return '코드 없이 진단하려면 서비스 주소가 필요합니다.';
   if (repo.length > 500 || url.length > 500) return '주소는 500자까지 쓸 수 있습니다.';
   if (dbText.length > 200000 || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
   // 점검용 계정은 비밀번호를 받는 칸이라 검사하지 않음
-  if ([url, repo, dbText, zip.name].some(looksSecret)) return SECRET_MSG;
+  if ([url, repo, dbText].some(looksSecret)) return SECRET_MSG;
   return {
     code,
-    zip: code === 'zip' ? zip : undefined, // 파일 자체는 S3 연결 때 따로 올림 (지금은 이름·크기만)
     repo: code === 'git' ? repo : undefined,
     url: url || undefined,
     db,

@@ -14,13 +14,14 @@ const KAKAO_CHAT = 'https://pf.kakao.com/_xmZLmX/chat';
 
 /** data-act 이름별 동작 */
 const ACTS: Record<string, (t: HTMLElement) => void> = {
-  qtel: t => inquiryMsg(t.dataset.act!),
+  // 휴대폰(터치 화면)은 바로 전화 걸기, PC는 번호를 보여 줌
+  qtel: t => { if (matchMedia('(pointer: coarse)').matches) location.href = 'tel:07075370823'; else inquiryMsg(t.dataset.act!); },
   qkakao: () => { window.open(KAKAO_CHAT, '_blank', 'noopener'); },
   qmail() { location.href = 'mailto:connect@novalink.co.kr'; },
-  logout() { S.session = null; save(); ui.sel = null; go('home'); },
+  logout() { S.session = null; save(); ui.sel = null; ui.adSel = null; ui.tab = 'projects'; go('home'); },
   back() { ui.sel = null; render(); },
   toProject() { ui.tab = 'projects'; go('mypage'); },
-  close() { modal.innerHTML = ''; },
+  close() { modal.innerHTML = ''; },
   copySql(t) { navigator.clipboard?.writeText(SUPABASE_SQL).then(() => { t.textContent = '복사했어요'; setTimeout(() => (t.textContent = '복사'), 1600); }); },
 };
 

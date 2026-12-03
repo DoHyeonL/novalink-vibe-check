@@ -12,7 +12,9 @@ process.env.ADMIN_EMAILS = 'boss@novalink.kr';
 const { app } = await import('../src/app.ts');
 const { outbox } = await import('../src/mail.ts');
 const { db } = await import('../src/db.ts');
-const { runPurge } = await import('../src/orders.ts');
+const { runPurge, purge } = await import('../src/orders.ts');
+const { files } = await import('../src/files.ts');
+const { authorization } = await import('../src/s3.ts');
 const { addDays, addBizDays, bizDaysBetween, dueDay, today } = await import('../src/days.ts');
 
 const ORIGIN = 'http://localhost:5173';
@@ -104,8 +106,9 @@ test('진단 신청: 금액은 서버가 정함, 목록 밖 값은 버림, 비�
   assert.equal((await anon('POST', '/api/orders', { name: 'x', agree: true })).status, 401);
   assert.equal((await alice('POST', '/api/orders', { name: '', agree: true })).json.field, 'name');
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['<script>'] })).json.field, 'tools');
-  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], note: 'api_key=sk-abcdefghijklmnopqrstuv' })).status, 400);
-  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: false, tools: ['Cursor'] })).json.field, 'agree');
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], note: 'api_key=sk-abcdefghijklmnopqrstuv' })).status, 400);
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: false, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).json.field, 'agree');
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries'); // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
   const r = await alice('POST', '/api/orders', {
     name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '계좌이체',
     svcUrl: 'https://cafe.app', desc: '카페 주문', stage: '유료 판매 중', worries: ['해킹·개인정보 유출', '아무거나'], note: '결제가 걱정돼요', deploy: '배포함',
@@ -160,7 +163,7 @@ test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', a
   assert.equal(r.json.orders[0].member, true);
 });
 
-test('자료 제출: 방법별 필수 칸, ZIP 검사, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
+test('자료 제출: 방법별 필수 칸, ZIP은 올린 파일 없으면 거부, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
   const sub = (b: Record<string, unknown>) => alice('POST', `/api/orders/${orderId}/submit`, { agree: true, ...b });
   assert.equal((await sub({})).status, 400); // 방법 안 고름
   assert.equal((await sub({ code: 'git', repo: '' })).status, 400);
@@ -225,7 +228,7 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   const r = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서.pdf'));
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'done');
-  assert.equal(r.json.order.purgeDue, addDays(today(), 14));
+  assert.equal(r.json.order.purgeDue, addDays(today(), 30));
   const dl = await alice('GET', `/api/orders/${orderId}/report`);
   assert.equal(dl.status, 200);
   assert.equal(dl.res.headers.get('content-type'), 'application/pdf');
@@ -255,17 +258,17 @@ test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, �
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '회사 사정으로 진단 불가' })).status, 409);
 });
 
-test('자동 파기: 기한(14일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
+test('자동 파기: 기한(30일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
   assert.equal(await runPurge(), 0); // 아직 기한 전
   assert.ok((await db.get('orders', orderId))!.info);
-  assert.equal(await runPurge(Date.now() + 15 * 86400_000), 1);
+  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 1);
   const o = await db.get('orders', orderId);
   assert.equal(o!.info, undefined);
   assert.equal(o!.svcUrl, undefined);
   assert.equal(o!.note, undefined);
   assert.ok(o!.purged);
   assert.equal(o!.log.at(-1)!.by, '시스템');
-  assert.equal(await runPurge(Date.now() + 15 * 86400_000), 0); // 두 번 안 함
+  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 0); // 두 번 안 함
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/purge`, { confirm: true })).status, 409);
 });
 
@@ -314,6 +317,97 @@ test('보안 헤더·캐시 금지', async () => {
   const r = await anon('GET', '/api/auth/me');
   assert.equal(r.res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.res.headers.get('cache-control'), 'no-store');
+});
+
+test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실제로 올라간 파일만 제출, 파기 때 함께 삭제', async () => {
+  const bob = browser();
+  assert.equal((await signup(bob, 'zip@example.com')).status, 201);
+  const id = (await bob('POST', '/api/orders', { name: '사주 앱', agree: true, tools: ['Lovable'], worries: ['AI·서버 요금 폭탄'] })).json.id;
+  assert.equal((await bob('POST', `/api/orders/${id}/mock-pay`)).status, 200);
+  const up = (b: Record<string, unknown>) => bob('POST', `/api/orders/${id}/upload`, b);
+  assert.equal((await up({ name: '.env', size: 10 })).status, 400);
+  assert.equal((await up({ name: 'a.rar', size: 10 })).status, 400);
+  assert.equal((await up({ name: 'a.zip', size: 101 * 1048576 })).status, 400);
+  const eve = browser();
+  await signup(eve, 'eve@example.com');
+  assert.equal((await eve('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 10 })).status, 404); // 남의 주문
+  const sub = () => bob('POST', `/api/orders/${id}/submit`, { code: 'zip', agree: true });
+  assert.equal((await sub()).status, 400); // 올릴 곳도 안 받음
+  const r = await up({ name: 'my app.zip', size: 4 });
+  assert.equal(r.status, 200);
+  assert.match(r.json.fields.key, new RegExp(`^uploads/${id}/[0-9]+[.]zip$`));
+  assert.equal((await sub()).status, 400); // 아직 안 올림
+  const send = (fields: Record<string, string>, data = 'PK\x03\x04') => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    fd.append('file', new Blob([data]), 'my app.zip');
+    return bob('POST', r.json.url, fd);
+  };
+  assert.equal((await send({ ...r.json.fields, key: `uploads/${orderId}/x.zip` })).status, 403); // 위치를 바꾸면 서명이 안 맞음
+  assert.equal((await send({ ...r.json.fields, max: '999999999' })).status, 403); // 한도를 바꿔도
+  assert.equal((await send(r.json.fields)).status, 204);
+  const s = await sub();
+  assert.equal(s.status, 200);
+  assert.deepEqual(s.json.order.info.zip, { name: 'my app.zip', size: 4 });
+  assert.equal(s.json.order.upload, undefined); // 저장 위치는 고객에게 안 보냄
+  // 관리자만 받기, 받으면 처리 기록
+  assert.equal((await bob('GET', `/api/admin/orders/${id}/zip`)).status, 403);
+  const boss2 = browser();
+  await boss2('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  const z = await boss2('GET', `/api/admin/orders/${id}/zip`);
+  assert.equal(z.status, 200);
+  assert.equal(await z.res.text(), 'PK');
+  assert.match((await db.get('orders', id))!.log.at(-1)!.what, /코드 ZIP 내려받음/);
+  const o = (await db.get('orders', id))!;
+  const key = o.upload!.key;
+  assert.ok(await files.size(key));
+  await purge(o, '시스템', '테스트 파기');
+  assert.equal(await files.size(key), null);
+  assert.equal((await boss2('GET', `/api/admin/orders/${id}/zip`)).status, 404); // 파기 뒤엔 없음
+});
+
+test('환불 사유는 상태별로만, 자료 내기 전 환불하면 올려 둔 ZIP도 삭제', async () => {
+  const cu = browser();
+  await signup(cu, 'refund@example.com');
+  const id = (await cu('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).json.id;
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const up = (await cu('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 4 })).json;
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(up.fields as Record<string, string>)) fd.append(k, v);
+  fd.append('file', new Blob(['PK']), 'a.zip');
+  assert.equal((await cu('POST', up.url, fd)).status, 204);
+  const boss2 = browser();
+  await boss2('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  const rf = (reason: string) => boss2('POST', `/api/admin/orders/${id}/refund`, { reason });
+  assert.equal((await rf('약속한 내용과 다르게 진단함')).status, 400); // 전달 전에는 못 고름
+  assert.equal((await rf('보고서 전달 기한(7영업일) 초과')).status, 400);
+  assert.equal((await rf('고객 요청 (자료 제출 전)')).status, 200);
+  const o = (await db.get('orders', id))!;
+  assert.equal(o.upload, undefined);
+  assert.equal(await files.size(up.fields.key), null);
+});
+
+test('비밀번호 바꾸기: 지금 비밀번호 확인, 규칙 검사, 다른 기기 로그인 끊고 이 기기는 유지', async () => {
+  const a = browser(), other = browser();
+  await signup(a, 'pw@example.com');
+  await other('POST', '/api/auth/login', { email: 'pw@example.com', password: 'abc12345!' });
+  assert.equal((await a('POST', '/api/auth/password', { current: 'wrong1234!', password: 'new12345!' })).json.field, 'current');
+  assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'short' })).json.field, 'password');
+  assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'abc12345!' })).json.field, 'password');
+  assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'new12345!' })).status, 200);
+  assert.equal((await a('GET', '/api/auth/me')).json.user.email, 'pw@example.com');
+  assert.equal((await other('GET', '/api/auth/me')).json.user, null);
+  assert.equal((await browser()('POST', '/api/auth/login', { email: 'pw@example.com', password: 'new12345!' })).status, 200);
+});
+
+test('S3 서명(SigV4): AWS 공식 예제와 같은 값', () => {
+  const auth = authorization({
+    method: 'GET', path: '/test.txt', date: '20130524T000000Z', region: 'us-east-1', service: 's3',
+    keyId: 'AKIAIOSFODNN7EXAMPLE', secret: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    headers: { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'x-amz-date': '20130524T000000Z' },
+  });
+  assert.match(auth, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));

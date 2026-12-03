@@ -11,14 +11,8 @@ import type { OrderDoc } from './types.ts';
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
 export const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
 
-/** 환불 사유 (관리자 화면 목록과 같아야 해요) */
-export const REFUND_REASONS = [
-  '고객 요청 (자료 제출 전)',
-  '보고서 전달 기한(7영업일) 초과',
-  '회사 사정으로 진단 불가',
-  '보완 요청 후 7일 동안 보완 없음',
-  '약속한 내용과 다르게 진단함',
-];
+/** 환불 사유·상태별 고를 수 있는 사유: 화면과 같은 목록 (site/src/data.ts) */
+export { REFUND_REASONS, refundReasonsFor } from '../../site/src/data.ts';
 
 /** 주문번호: NL-261201-K7Q2XM — 날짜 + 짐작할 수 없는 6자 (번호만 바꿔 남의 주문을 찾을 수 없게) */
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -30,7 +24,7 @@ export const logTo = (o: OrderDoc, what: string, by: string) => o.log.push({ at:
 
 /** 고객에게 보낼 모양 (거래 번호·파일 위치 같은 내부 값은 빼요) */
 export function toCustomer(o: OrderDoc) {
-  const { tid: _t, email: _e, createdAt: _c, report, ...rest } = o;
+  const { tid: _t, email: _e, createdAt: _c, upload: _u, report, ...rest } = o;
   // 보완을 기다리는 동안은 전달 기한이 멈춰 있어 날짜를 보내지 않음 (화면은 hold 로 안내)
   return { ...rest, report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
 }
@@ -81,8 +75,9 @@ const purgeFrom = (o: OrderDoc) => o.done || (o.refund && o.info ? o.refund.at :
 export async function purge(o: OrderDoc, by: string, what: string) {
   o.info = undefined;
   o.svcUrl = o.desc = o.note = undefined; // 신청 때 받은 서비스 주소·설명·따로 알려 준 점도 진단 자료
+  o.upload = undefined;
   o.purged = today();
-  await files.delPrefix(`uploads/${o.id}`); // 고객이 올린 파일 (S3 로 바꾸면 같은 접두어 삭제)
+  await files.delPrefix(`uploads/${o.id}`); // 고객이 올린 코드 ZIP (S3 면 이 주문 폴더의 파일 전부)
   logTo(o, what, by);
   await db.put('orders', o.id, o);
 }

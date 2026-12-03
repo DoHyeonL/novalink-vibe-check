@@ -65,6 +65,8 @@ export interface OrderDoc {
   applicant: { name: string; email: string; phone: string };
   /** 마이페이지에서 낸 진단 자료 (화면과 같은 모양) */
   info?: ProjectInfo;
+  /** 코드 ZIP 올릴 곳 (자료 제출 전 마지막으로 받은 위치·파일 이름). 제출 때 실제 파일을 확인해 info.zip 에 옮김 */
+  upload?: { key: string; name: string };
   /** 지금 기다리는 보완 요청 (요청일·요청한 내용). 있는 동안 전달 기한이 멈춤 */
   hold?: { at: string; what: string };
   /** 지난 보완 요청들로 멈췄던 영업일 합 (전달 기한에 더함) */

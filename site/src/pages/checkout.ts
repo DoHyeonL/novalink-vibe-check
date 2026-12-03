@@ -7,9 +7,15 @@ import { me, myProjects, save, logTo, PAID } from '../store';
 import { view, modal, ui, need, go } from '../router';
 import { esc, today, $ } from '../util';
 import { looksSecret, SECRET_MSG } from '../validate';
+import { fieldErr, goToError } from '../form';
 
+// 첫 번째 칩에 id(tool0 등)를 달아 오류 문구(e-tool0)와 이동 위치로 씀
 const chips = (name: string, arr: string[], type: 'checkbox' | 'radio' = 'checkbox') =>
-  `<div class="chips">${arr.map((v, i) => `<label><input type="${type}" name="${name}" value="${v}"${type === 'radio' && !i ? ' checked' : ''}>${v}</label>`).join('')}</div>`;
+  `<div class="chips">${arr.map((v, i) => `<label><input type="${type}" name="${name}" value="${v}"${!i ? ` id="${name}0"` : ''}${type === 'radio' && !i ? ' checked' : ''}>${v}</label>`).join('')}</div>`;
+/** 필수 칸 표시 (회원가입과 같은 빨간 *) */
+const req = '<span class="req" aria-hidden="true">*</span>';
+/** 칸 바로 아래 오류 문구 자리 */
+const err = (id: string) => `<p class="err" id="e-${id}" role="alert"></p>`;
 
 /** 결제 전 필수 동의 (개인정보 수집·이용은 회원가입 때 받음) */
 const AGREE = [
@@ -32,15 +38,15 @@ export function checkout(): void {
   <label for="ph">휴대폰 번호</label><input id="ph" type="tel" value="${esc(u.phone)}" readonly tabindex="-1"></div>
   <div class="box"><h2 style="font-size:18px">프로젝트 간단 정보</h2>
   <div class="qg"><h3 class="qn"><i>1</i>프로젝트 정보</h3>
-   <label for="pn">프로젝트 이름</label><input id="pn" type="text" placeholder="예: 동네 카페 주문 웹">
-   <label for="c1">서비스 주소 <span class="opt">있다면</span></label><input id="c1" type="url" inputmode="url" placeholder="예: https://myapp.vercel.app">
-   <label for="c2">어떤 서비스인가요? <span class="opt">선택</span></label><textarea id="c2" placeholder="예: 동네 미용실 예약을 받는 웹입니다."></textarea>
-   <label>현재 상태</label>${chips('stage', STAGES, 'radio')}</div>
-  <div class="qg"><h3 class="qn"><i>2</i>사용한 AI 도구 <span class="opt">여러 개 선택 가능</span></h3>
-   <p class="hint">결제 후 고른 도구에 맞는 코드 제출 방법을 안내합니다.</p>${chips('tool', TOOLS)}</div>
-  <div class="qg"><h3 class="qn"><i>3</i>가장 걱정되는 점 <span class="opt">여러 개 선택 가능</span></h3>
-   ${chips('worry', WORRIES)}
-   <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>
+   <label for="pn">프로젝트 이름${req}</label><input id="pn" type="text" placeholder="예: 동네 카페 주문 웹" aria-required="true">${err('pn')}
+   <label for="c1">서비스 주소 <span class="opt">선택</span></label><input id="c1" type="url" inputmode="url" placeholder="예: https://myapp.vercel.app">${err('c1')}
+   <label for="c2">어떤 서비스인가요? <span class="opt">선택</span></label><textarea id="c2" placeholder="예: 동네 미용실 예약을 받는 웹입니다."></textarea>${err('c2')}
+   <label>현재 상태${req}</label>${chips('stage', STAGES, 'radio')}</div>
+  <div class="qg"><h3 class="qn"><i>2</i>사용한 AI 도구${req} <span class="opt">여러 개 선택 가능</span></h3>
+   <p class="hint">결제 후 고른 도구에 맞는 코드 제출 방법을 안내합니다.</p>${chips('tool', TOOLS)}${err('tool0')}</div>
+  <div class="qg"><h3 class="qn"><i>3</i>가장 걱정되는 점${req} <span class="opt">여러 개 선택 가능</span></h3>
+   ${chips('worry', WORRIES)}${err('worry0')}
+   <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>${err('c3')}
    <p class="co-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><b>코드와 DB 구조</b>는 결제 후 마이페이지에서, 고른 도구에 맞는 방법으로 안내해 드립니다.</span></p></div></div>
   <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="간편결제">간편결제</label><label><input type="radio" name="pay" value="계좌이체">계좌이체</label></div>
   <label>증빙</label><div class="chips"><label><input type="radio" name="tax" value="없음" checked>필요 없음</label><label><input type="radio" name="tax" value="현금영수증">현금영수증</label><label><input type="radio" name="tax" value="세금계산서">세금계산서</label></div></div>
@@ -50,8 +56,8 @@ export function checkout(): void {
   <div class="sum"><span>상품 금액</span><span>110,000원</span></div><div class="sum"><span>부가세</span><span>11,000원</span></div><div class="sum tot"><span>결제 금액</span><span>121,000원</span></div>
   <div class="co-rf"><p>자료를 보내기 전까지는 <span><b>전액 환불</b>됩니다.</span></p><p>자료를 보내면 진단이 시작되어 <span><b>환불할 수 없습니다.</b></span></p></div>
   <div class="co-ag"><label class="cb"><input type="checkbox" id="agAll"><span>전체 동의</span></label>
-  ${AGREE.map(t => `<label class="cb"><input type="checkbox" class="ag"><span>[필수] ${t}</span></label>`).join('')}</div>
-  <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:12px">121,000원 결제하기</button></aside></form></div>`;
+  ${AGREE.map((t, i) => `<label class="cb"><input type="checkbox" class="ag"${!i ? ' id="ag0"' : ''}><span>[필수] ${t}</span></label>`).join('')}${err('ag0')}</div>
+  <button class="btn full" style="margin-top:12px">121,000원 결제하기</button></aside></form></div>`;
 
   const f = $<HTMLFormElement>('f'), pn = $<HTMLInputElement>('pn');
   const c1 = $<HTMLInputElement>('c1'), c2 = $<HTMLTextAreaElement>('c2'), c3 = $<HTMLTextAreaElement>('c3');
@@ -59,22 +65,44 @@ export function checkout(): void {
   agAll.onchange = () => ags.forEach(a => (a.checked = agAll.checked));
   ags.forEach(a => (a.onchange = () => (agAll.checked = ags.every(x => x.checked))));
 
+  /* 검사: 오류는 각 칸 바로 아래에. 결제하기를 누르면 모두 한 번에 보여 주고 첫 오류 칸으로 스크롤·커서 이동.
+     한 번 누른 뒤에는 고치는 대로 다시 검사해 문구가 사라짐 (회원가입과 같은 방식). 규칙은 서버 routes/orders.ts 와 같음 */
+  const picked = (name: string) => f.querySelectorAll(`input[name=${name}]:checked`).length > 0;
+  const text = (el: HTMLInputElement | HTMLTextAreaElement, max: number, label: string, need = false) => {
+    const v = el.value.trim();
+    const batchim = (label.charCodeAt(label.length - 1) - 0xac00) % 28 > 0; // 받침 있으면 을·은, 없으면 를·는
+    if (need && !v) return `${label}${batchim ? '을' : '를'} 입력해 주세요.`;
+    if (v.length > max) return `${label}${batchim ? '은' : '는'} ${max.toLocaleString('ko-KR')}자까지 쓸 수 있습니다.`;
+    return looksSecret(v) ? SECRET_MSG : '';
+  };
+  const checks: [HTMLElement, () => string][] = [
+    [pn, () => text(pn, 60, '프로젝트 이름', true)],
+    [c1, () => text(c1, 500, '서비스 주소')],
+    [c2, () => text(c2, 1000, '서비스 설명')],
+    [$('tool0'), () => (picked('tool') ? '' : '사용한 AI 도구를 하나 이상 골라 주세요.')],
+    [$('worry0'), () => (picked('worry') ? '' : '가장 걱정되는 점을 하나 이상 골라 주세요.')],
+    [c3, () => text(c3, 1000, '따로 알려 주고 싶은 점')],
+    [$('ag0'), () => (ags.every(a => a.checked) ? '' : '필수 항목에 모두 동의해 주세요.')],
+  ];
+  let tried = false;
+  /** 모든 칸을 검사해 문구를 켜고 끔. 첫 번째 오류 칸(동의는 처음 빠진 체크박스)을 돌려줌 */
+  const validate = (): HTMLElement | null => {
+    let first: HTMLElement | null = null;
+    for (const [el, rule] of checks) {
+      const m = rule();
+      fieldErr(el, m);
+      if (m && !first) first = el.id === 'ag0' ? ags.find(a => !a.checked)! : el;
+    }
+    return first;
+  };
+  f.addEventListener('input', () => { if (tried) validate(); });
+  f.addEventListener('change', () => { if (tried) validate(); });
+
   f.onsubmit = e => {
     e.preventDefault();
-    let m = '';
-    if (!pn.value.trim()) m = '프로젝트 이름을 입력해 주세요.';
-    else if (pn.value.trim().length > 60) m = '프로젝트 이름은 60자까지 쓸 수 있습니다.';
-    else if (c1.value.trim().length > 500) m = '서비스 주소는 500자까지 쓸 수 있습니다.';
-    else if (c2.value.length > 1000 || c3.value.length > 1000) m = '설명과 알려 주고 싶은 점은 각각 1,000자까지 쓸 수 있습니다.';
-    else if (!f.querySelectorAll('input[name=tool]:checked').length) m = '사용한 도구를 하나 이상 골라 주세요.';
-    else if ([pn.value, c1.value, c2.value, c3.value].some(looksSecret)) m = SECRET_MSG; // 서버 routes/orders.ts 와 같은 칸
-    else if (ags.some(a => !a.checked)) m = '필수 항목에 모두 동의해 주세요.';
-    if (m) {
-      const er = $('er');
-      er.textContent = m;
-      er.scrollIntoView({ block: 'center' });
-      return;
-    }
+    tried = true;
+    const bad = validate();
+    if (bad) { goToError(bad); return; }
     const fd = new FormData(f);
     modal.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="결제 진행"><div style="text-align:center"><div class="spin"></div><p style="font-weight:600">결제를 진행하고 있습니다</p></div></div>';
     setTimeout(() => {
