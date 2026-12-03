@@ -8,7 +8,7 @@ import { cancel } from '../nicepay.ts';
 import { alertError } from '../mail.ts';
 import { type Vars, needAdmin } from '../auth.ts';
 import { today, bizDaysBetween, dueDay, holdEnd } from '../days.ts';
-import { logTo, toAdmin, purge, REFUND_REASONS } from '../orders.ts';
+import { logTo, toAdmin, purge, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
 
 export const admin = new Hono<{ Variables: Vars }>();
 admin.use('*', needAdmin);
@@ -66,6 +66,24 @@ admin.post(
   },
 );
 
+/* 고객이 올린 코드 ZIP 받기 (관리자만, 자료 파기 전까지). S3 면 5분짜리 임시 주소로 보내고, 로컬(개발)이면 직접 내려보냄.
+   받을 때마다 처리 기록에 남김 → 누가 언제 고객 코드를 내려받았는지 증빙 (파기할 때 "사본 삭제" 확인과 짝) */
+admin.get('/orders/:id/zip', async c => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.status === 'pending' || !o.upload || o.info?.code !== 'zip' || o.purged) return c.json(notFound, 404);
+  logTo(o, `코드 ZIP 내려받음 (${o.upload.name})`, c.var.user!.email);
+  await db.put('orders', o.id, o);
+  const url = files.downloadUrl(o.upload.key, o.upload.name);
+  if (url) return c.redirect(url, 302);
+  const data = await files.get(o.upload.key);
+  if (!data) return c.json(notFound, 404);
+  return c.body(new Uint8Array(data), 200, {
+    'Content-Type': 'application/zip',
+    'Content-Disposition': `attachment; filename="code.zip"; filename*=UTF-8''${encodeURIComponent(o.upload.name)}`,
+    'Cache-Control': 'private, no-store',
+  });
+});
+
 /* 보완 요청: 자료가 부족하거나 접근이 안 될 때 (고객에게는 담당자가 전화). 요청일을 남기고 전달 기한을 멈춤 */
 admin.post('/orders/:id/hold', async c => {
   const o = await db.get('orders', c.req.param('id'));
@@ -108,7 +126,7 @@ admin.post('/orders/:id/note', async c => {
   return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
 });
 
-/* 기한 전에 직접 파기 (평소에는 보고서 전달 14일 뒤 자동) */
+/* 기한 전에 직접 파기 (평소에는 보고서 전달 30일 뒤 자동) */
 admin.post('/orders/:id/purge', async c => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.status === 'pending') return c.json(notFound, 404);
@@ -128,11 +146,10 @@ admin.post('/orders/:id/refund', async c => {
   const b = await c.req.json().catch(() => ({}));
   const reason = String(b.reason ?? '');
   if (!REFUND_REASONS.includes(reason)) return c.json({ field: 'reason', error: '환불 사유를 골라 주세요.' }, 400);
-  if (reason === REFUND_REASONS[0] && o.status !== 'paid')
-    return c.json({ field: 'reason', error: '자료를 제출한 신청은 이 사유로 환불할 수 없습니다.' }, 400);
-  // 약관 제7조: 보완을 요청한 지 7일이 지나야 이 사유로 계약을 끝낼 수 있음 (요청일 기록이 근거)
-  if (reason === REFUND_REASONS[3] && !(o.hold && today() >= holdEnd(o.hold.at)))
-    return c.json({ field: 'reason', error: '보완을 요청한 지 7일이 지난 신청만 이 사유로 환불할 수 있습니다.' }, 400);
+  // 상태별로 고를 수 있는 사유만 (화면과 같은 함수). 약관 제7조: 보완 없음 사유는 요청한 지 7일이 지나야 함
+  const holdExpired = !!o.hold && today() >= holdEnd(o.hold.at);
+  if (!refundReasonsFor(o.status, holdExpired).includes(reason))
+    return c.json({ field: 'reason', error: reason === REFUND_REASONS[3] ? '보완을 요청한 지 7일이 지난 신청만 이 사유로 환불할 수 있습니다.' : '지금 상태에서는 고를 수 없는 환불 사유입니다.' }, 400);
   try {
     const r = await cancel(o.tid, o.id, reason);
     if (!r.ok) return c.json({ error: `결제 취소에 실패했습니다: ${r.msg}` }, 502);
@@ -143,6 +160,12 @@ admin.post('/orders/:id/refund', async c => {
   o.refund = { at: today(), reason };
   o.hold = undefined;
   logTo(o, `전액 환불 · ${reason}`, c.var.user!.email);
+  // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 30일 뒤 자동 파기)
+  if (!o.info && o.upload) {
+    await files.delPrefix(`uploads/${o.id}`);
+    o.upload = undefined;
+    logTo(o, '올려 두었던 코드 파일 삭제 (자료 제출 전 환불)', '시스템');
+  }
   await db.put('orders', o.id, o);
   return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
 });

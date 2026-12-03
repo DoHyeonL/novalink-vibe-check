@@ -19,7 +19,7 @@ export function login(): void {
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
   <p style="text-align:center;margin-top:12px"><button class="lnk" data-route="find" style="font-size:15px;color:var(--mut)">비밀번호를 잊으셨나요?</button></p>
   <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
-  <p class="demo">데모 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)<br>관리자 데모: admin@novalink.kr / admin1234</p></div>`;
+  <p class="demo">체험 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)</p></div>`;
   const em = $<HTMLInputElement>('em'), pw = $<HTMLInputElement>('pw');
   limitTyping(em, LIMITS.email);
   limitTyping(pw, LIMITS.password);

@@ -3,6 +3,7 @@ import { AREAS } from '../data';
 import { view, HOME_HTML } from '../router';
 import { scFit, scGo, scopeFx, mqFill } from '../scope';
 import { $, reducedMotion } from '../util';
+import { reportFx } from '../report';
 
 let first = true;
 
@@ -20,6 +21,7 @@ export function home(): void {
   scFit();
   scopeFx();
   mqFill();
+  reportFx(); // 결과물: 샘플 보고서 자동 넘김·크게 보기
 
   // 아래 고정 신청 버튼: 히어로 신청 버튼이나 마지막 신청 섹션이 화면에 보이는 동안은 숨김(같은 버튼 두 개 안 겹치게)
   const mc = document.getElementById('mcta'), fin = document.querySelector('.fin');

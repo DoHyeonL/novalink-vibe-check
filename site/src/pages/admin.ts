@@ -11,11 +11,13 @@ import { S, me, save, logTo, purgeDue, purgeInfo } from '../store';
 import { view, ui, need, render } from '../router';
 import type { Project, User } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, bizDaysBetween, holdEnd } from '../util';
+import { refundReasonsFor } from '../data';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;
 const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
-const REFUND_REASONS = ['고객 요청 (자료 제출 전)', '보고서 전달 기한(7영업일) 초과', '회사 사정으로 진단 불가', '보완 요청 후 7일 동안 보완 없음', '약속한 내용과 다르게 진단함'];
+/* 데모(브라우저 안 저장)에는 고객이 올린 실제 ZIP 이 없어 누르면 안내만. 서버에 연결하면 false → 서버가 S3 임시 주소로 보내 줌 */
+const DEMO = true;
 
 type Row = { email: string; p: Project; user?: User };
 
@@ -87,18 +89,20 @@ function detail(r: Row): string {
   const info = p.info;
   const kv = (rows: [string, string][]) => `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const link = (v?: string) => (v ? (/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v)) : '-');
+  /** 누르면 바로 전화 (휴대폰에서. PC는 전화 앱 연결) */
+  const tel = (v?: string) => (v ? `<a href="tel:${v.replace(/\D/g, '')}">${esc(v)}</a>` : '-');
 
   // 오른쪽: 지금 상태에서 할 일 하나
   let act: string;
   if (p.refund) {
     act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}</p>`;
   } else if (p.status === 'paid') {
-    act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm()}`;
+    act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm(p)}`;
   } else if (p.hold) {
     act = `<h2>보완을 기다리고 있습니다</h2><p>${holdTag(p.hold)}</p>
     <p class="ad-hold">${esc(p.hold.what)}</p>
     <p class="mut sm">기다리는 동안 전달 기한이 멈춥니다. 7일이 지나도 보완이 없으면 "보완 요청 후 7일 동안 보완 없음"으로 환불할 수 있습니다(약관 제7조).</p>
-    <form id="rsf" novalidate><button class="btn full" style="margin-top:16px">보완 받음, 진단 다시 시작</button></form>${refundForm()}`;
+    <form id="rsf" novalidate><button class="btn full" style="margin-top:16px">보완 받음, 진단 다시 시작</button></form>${refundForm(p)}`;
   } else if (p.status === 'prep') {
     act = `<h2>보고서 올리기</h2><p>${dday(dueDay(p.prep!, p.paused), '전달 기한')}</p>
     ${reportForm('올리고 고객에게 전달')}
@@ -106,15 +110,15 @@ function detail(r: Row): string {
     <details class="ad-rf"><summary>보완 요청</summary><form id="hdf" novalidate>
     <label for="hdw">고객에게 요청한 내용</label><input id="hdw" type="text" maxlength="200" placeholder="예: GitHub 초대 수락이 안 됨" aria-describedby="e-hdw"><p class="err" id="e-hdw"></p>
     <p class="mut sm">고객에게 전화로 요청한 뒤 남겨 주세요. 보완을 받을 때까지 전달 기한이 멈춥니다.</p>
-    <button class="btn ghost full" style="margin-top:12px">보완 요청 기록</button></form></details>${refundForm()}`;
+    <button class="btn ghost full" style="margin-top:12px">보완 요청 기록</button></form></details>${refundForm(p)}`;
   } else if (p.purged) {
-    act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>`;
+    act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>${refundForm(p)}`;
   } else {
     act = `<h2>진단 자료 자동 파기</h2><p>${dday(purgeDue(p), '파기 예정')}</p>
     <p class="mut sm">기한이 되면 받은 파일과 접근 정보가 자동으로 지워집니다.</p>
     <details class="ad-rf"><summary>보고서 다시 올리기</summary>${reportForm('이 파일로 바꾸기')}<p class="mut sm">잘못 올린 파일을 바꿉니다. 전달일과 파기 기한은 그대로입니다.</p></details>
     <details class="ad-rf"><summary>기한 전에 지금 파기</summary><form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 내려받은 사본을 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
-    <button class="btn full" style="margin-top:16px">지금 파기</button></form></details>`;
+    <button class="btn full" style="margin-top:16px">지금 파기</button></form></details>${refundForm(p)}`;
   }
 
   return `<button class="lnk back" data-adback>← 신청 목록</button>
@@ -123,7 +127,7 @@ function detail(r: Row): string {
     <section><h2>고객</h2>${kv([
       ['이름', esc(a?.name || user?.name || '-')],
       ['이메일', esc(a?.email || email)],
-      ['휴대폰', esc(a?.phone || user?.phone || '-')],
+      ['휴대폰', tel(a?.phone || user?.phone)],
       ['회원 상태', user ? '가입 중' : '탈퇴 (결제 기록만 보관)'],
     ])}</section>
     <section><h2>주문</h2>${kv([
@@ -143,13 +147,13 @@ function detail(r: Row): string {
     ])}</section>
     <section><h2>제출 자료</h2>${p.purged ? `<p class="mut">${esc(p.purged)}에 파기했습니다.</p>` : info ? kv([
       ['자료 제출일', esc(p.prep || '-')],
-      ['코드', info.code === 'zip' ? `${esc(info.zip?.name || '')} (${fsize(info.zip?.size || 0)})` : info.code === 'git' ? link(info.repo) : '코드 없이 주소만'],
+      ['코드', info.code === 'zip' ? `${esc(info.zip?.name || '')} (${fsize(info.zip?.size || 0)}) <a class="ad-dl" id="zipdl" href="/api/admin/orders/${encodeURIComponent(p.id)}/zip">ZIP 받기</a>` : info.code === 'git' ? link(info.repo) : '코드 없이 주소만'],
       ['진단할 주소', link(info.url)],
       ['DB', esc({ supabase: 'Supabase', firebase: 'Firebase', no: '없음·모름' }[info.db])],
     ]) + (info.dbText ? `<details class="ad-raw"><summary>DB 구조 보기</summary><pre>${esc(info.dbText)}</pre></details>` : '')
       + (info.accounts ? `<details class="ad-raw"><summary>점검용 계정 보기</summary><pre>${esc(info.accounts)}</pre></details>` : '') : '<p class="mut">아직 제출하지 않았습니다.</p>'}</section>
     ${p.report ? `<section><h2>보고서</h2>${kv([['파일', esc(p.report.name)], ['크기', fsize(p.report.size)], ['전달일', esc(p.report.at)]])}</section>` : ''}
-    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보고서 전달 안내 전화 완료" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? '고객' : '관리자'} · ${esc(l.by)}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
+    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보고서 전달 안내 전화 완료" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? `고객 · ${esc(l.by)}` : l.by === '시스템' ? '자동 처리' : `관리자 · ${esc(l.by)}`}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
   </div><aside class="ad-act">${act}</aside></div>`;
 }
 
@@ -164,9 +168,12 @@ function reportForm(btn: string): string {
 }
 
 /** 환불 처리 (접어 두는 보조 동작) */
-function refundForm(): string {
-  return `<details class="ad-rf"><summary>환불 처리</summary><form id="rff" novalidate>
-    <label for="rfr">사유</label><select id="rfr">${REFUND_REASONS.map(r => `<option>${r}</option>`).join('')}</select>
+function refundForm(p: Project): string {
+  // 지금 상태에서 고를 수 있는 사유만 (서버와 같은 함수 data.ts refundReasonsFor)
+  const reasons = refundReasonsFor(p.status, !!p.hold && today() >= holdEnd(p.hold.at));
+  const note = p.status === 'done' ? '<p class="mut sm">보고서를 전달한 뒤에는 약속한 내용과 다르게 진단했거나 기한을 넘겨 전달한 경우에만 환불합니다.</p>' : '';
+  return `<details class="ad-rf"><summary>환불 처리</summary><form id="rff" novalidate>${note}
+    <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
     <p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
@@ -241,6 +248,16 @@ export function admin(): void {
     };
   }
 
+  // 고객 코드 ZIP 받기 (실서비스: 서버가 받을 때마다 처리 기록을 남기고 S3 5분 임시 주소로 보냄)
+  const zipdl = document.getElementById('zipdl');
+  if (zipdl && DEMO) zipdl.onclick = e => {
+    e.preventDefault();
+    logTo(p, `코드 ZIP 내려받음 (${p.info?.zip?.name})`);
+    save();
+    alert('데모에는 실제 파일이 없습니다. 서버에 연결하면 고객이 올린 ZIP 파일이 내려받아집니다.');
+    render();
+  };
+
   // 보완 요청: 요청일 기록, 전달 기한 멈춤
   const hdf = document.getElementById('hdf') as HTMLFormElement | null;
   if (hdf) hdf.onsubmit = e => {
@@ -297,8 +314,6 @@ export function admin(): void {
   if (rff) rff.onsubmit = e => {
     e.preventDefault();
     const reason = $<HTMLSelectElement>('rfr').value;
-    // 약관 제7조: 보완 요청 후 7일이 지나야 이 사유로 끝낼 수 있음 (서버도 같은 검사)
-    if (reason === REFUND_REASONS[3] && !(p.hold && today() >= holdEnd(p.hold.at))) { alert('보완을 요청한 지 7일이 지난 신청만 이 사유로 환불할 수 있습니다.'); return; }
     if (!confirm(`${p.name} 결제 121,000원을 전액 환불할까요? 되돌릴 수 없습니다.`)) return;
     p.refund = { at: today(), reason };
     p.hold = undefined;

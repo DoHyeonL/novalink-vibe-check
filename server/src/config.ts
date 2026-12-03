@@ -40,11 +40,19 @@ export const config = {
     clientId: env.NICEPAY_CLIENT_ID || '',
     secretKey: env.NICEPAY_SECRET_KEY || '',
   },
+  /** 파일 저장소: AWS S3 (서울, 비공개 버킷). 비어 있으면 로컬 폴더(dataDir/files) — 개발·테스트 전용 */
+  s3: {
+    bucket: env.S3_BUCKET || '',
+    region: env.S3_REGION || 'ap-northeast-2',
+    keyId: env.S3_ACCESS_KEY_ID || '',
+    secret: env.S3_SECRET_ACCESS_KEY || '',
+  },
   /** 빌드한 화면(site/dist)을 이 서버가 같이 내보낼 때 그 폴더 */
   siteDist: env.SITE_DIST || '',
 };
 
 if (isProd && config.nicepay.mode === 'mock') throw new Error('실서비스에서 NICEPAY_MODE=mock 은 쓸 수 없어요');
+if (isProd && !(config.s3.bucket && config.s3.keyId && config.s3.secret)) throw new Error('실서비스에서는 S3 설정(S3_BUCKET·S3_ACCESS_KEY_ID·S3_SECRET_ACCESS_KEY)이 필요해요');
 if (isProd && !config.cookieSecure) throw new Error('실서비스에서는 COOKIE_SECURE=true 여야 해요');
 
 export const nicepayApi = () =>

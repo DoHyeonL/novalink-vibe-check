@@ -9,6 +9,8 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { config, isTest } from './config.ts';
 import { alertError } from './mail.ts';
 import { db } from './db.ts';
+import { files } from './files.ts';
+import { ZIP_MAX_MB } from '../../site/src/data.ts';
 import { type Vars, loadUser } from './auth.ts';
 import { account } from './routes/account.ts';
 import { orders } from './routes/orders.ts';
@@ -40,7 +42,7 @@ function csp() {
     styleSrc: ["'self'", "'unsafe-inline'"], // 마크업의 style="…" 속성 때문
     imgSrc: ["'self'", 'data:'],
     fontSrc: ["'self'"],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", ...(files.s3Origin ? [files.s3Origin] : [])], // 고객 ZIP은 브라우저가 S3로 바로 올림
     frameSrc: [NICEPAY],
     formAction: ["'self'", NICEPAY],
     frameAncestors: ["'none'"],
@@ -59,9 +61,10 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-/* 요청 크기: 보통 64KB까지. 자료 제출은 DB 구조 붙여넣기(20만 자)가 있어 1MB, 보고서 올리기는 관리자 라우트에서 20MB */
+/* 요청 크기: 보통 64KB까지. 자료 제출은 DB 구조 붙여넣기(20만 자)가 있어 1MB, 보고서 올리기는 관리자 라우트에서 20MB,
+   로컬 업로드(개발 전용, S3 대신)는 그 라우트에서 ZIP 한도까지 */
 app.use('/api/*', async (c, next) => {
-  if (/\/api\/admin\/orders\/[^/]+\/report$/.test(c.req.path)) return next();
+  if (/\/api\/admin\/orders\/[^/]+\/report$/.test(c.req.path) || c.req.path === '/api/files/local-upload') return next();
   const maxSize = /^\/api\/orders\/[^/]+\/submit$/.test(c.req.path) ? 1024 * 1024 : 64 * 1024;
   return bodyLimit({ maxSize, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next);
 });
@@ -75,6 +78,22 @@ app.use('/api/*', async (c, next) => {
 app.route('/api/auth', account);
 app.route('/api/orders', orders);
 app.route('/api/admin', admin);
+
+/* 개발·테스트 전용: S3 대신 우리 서버가 업로드 양식을 받아 로컬 폴더에 저장 (S3 를 쓰면 이 주소는 없음).
+   서버가 서명한 양식만 받고, 파일 위치·최대 크기도 양식 그대로 → 화면 코드는 S3 와 똑같이 씀 */
+if (!files.s3Origin) {
+  const tooBig = { error: `${ZIP_MAX_MB}MB까지 올릴 수 있습니다.` };
+  app.post('/api/files/local-upload', bodyLimit({ maxSize: (ZIP_MAX_MB + 1) * 1048576, onError: c => c.json(tooBig, 413) }), async c => {
+    const f = await c.req.parseBody();
+    const form = files.checkLocalForm({ key: String(f.key ?? ''), max: String(f.max ?? ''), exp: String(f.exp ?? ''), sig: String(f.sig ?? '') });
+    if (!form) return c.json({ error: '업로드 양식이 맞지 않습니다. 다시 시도해 주세요.' }, 403);
+    const file = f.file;
+    if (!(file instanceof File) || !file.size) return c.json({ error: '파일을 골라 주세요.' }, 400);
+    if (file.size > form.max) return c.json(tooBig, 413);
+    await files.put(form.key, new Uint8Array(await file.arrayBuffer()));
+    return c.body(null, 204);
+  });
+}
 /* 살아 있는지 확인 (외부 감시 서비스가 5분마다 부름). DB 까지 닿는지 보고, 안 되면 503 → 감시 서비스가 운영자에게 알림 */
 app.get('/api/health', async c => {
   try {

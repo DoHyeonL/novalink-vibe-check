@@ -5,7 +5,7 @@ import { view, modal, ui, need, header, render } from '../router';
 import type { Project, ProjectInfo, User } from '../types';
 import { esc, $, dueDay, fsize, today } from '../util';
 import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
-import { LIMITS, checkName, checkPhone, looksSecret, SECRET_MSG } from '../validate';
+import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, looksSecret, SECRET_MSG } from '../validate';
 
 /* ───── 프로젝트 내역 (상태별 3열 보드) ───── */
 
@@ -91,22 +91,22 @@ function materialsForm(p: Project): string {
   <div class="qg"><h3 class="qn"><i>1</i>코드 보내기</h3><p class="hint">주문할 때 고른 도구(${esc((p.tools || []).join(', ') || '기타')})에 맞춘 방법입니다.</p>
    ${guides}
    <label>보내는 방법</label>${radios('cm', [['zip', 'ZIP 파일 올리기'], ['git', 'GitHub 주소 알려 주기'], ['none', '코드 없이 주소만으로 진단']], 'zip')}
-   <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)</span><input id="m4" type="file" accept=".zip,application/zip"></label><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요.</p></div>
-   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" placeholder="github.com/아이디/저장소이름"><p class="hint">비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, 진단이 끝나면 꼭 초대를 해제해 주세요.</p></div>
-   <div class="sub s-none"><p class="hint">서비스 주소만으로 밖에서 보이는 문제를 진단합니다. 코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</p><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" value="${esc(p.svcUrl || '')}" placeholder="https://"></div></div>
+   <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)</span><input id="m4" type="file" accept=".zip,application/zip"></label><p class="err" id="e-m4" role="alert"></p><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요.</p></div>
+   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" placeholder="github.com/아이디/저장소이름"><p class="err" id="e-m5" role="alert"></p><p class="hint">비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, 진단이 끝나면 꼭 초대를 해제해 주세요.</p></div>
+   <div class="sub s-none"><p class="hint">서비스 주소만으로 밖에서 보이는 문제를 진단합니다. 코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</p><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" value="${esc(p.svcUrl || '')}" placeholder="https://"><p class="err" id="e-m1" role="alert"></p></div></div>
   <div class="qg"><h3 class="qn"><i>2</i>DB 구조 보내기 <span class="opt">선택</span></h3><p class="hint">실제 회원 데이터가 아니라, 어떤 표가 있고 누가 볼 수 있게 설정됐는지만 받습니다.</p>
    <label>어떤 DB를 쓰나요?</label>${radios('db', [['supabase', 'Supabase'], ['firebase', 'Firebase'], ['no', '없음·모르겠어요']], db)}
    <div class="sub s-sb"><ol class="steps"><li>supabase.com에서 프로젝트를 열고 왼쪽 메뉴의 <b>SQL Editor</b>를 누릅니다.</li><li>아래 내용을 복사해 붙여 넣고 <b>Run</b>을 누릅니다. 데이터는 바뀌지 않습니다.</li><li>나온 결과를 복사해 아래 칸에 붙여 넣습니다.</li></ol>
     <div class="sql"><p><span>SQL Editor에 붙여 넣을 내용</span><button type="button" class="cpy" data-act="copySql">복사</button></p><pre>${esc(SUPABASE_SQL)}</pre></div>
-    <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea>
+    <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea><p class="err" id="e-m6" role="alert"></p>
     <p class="hint">Settings → API 화면의 service_role 키는 절대 붙여 넣지 마세요.</p></div>
    <div class="sub s-fb"><ol class="steps"><li>Firebase 콘솔에서 Firestore Database, Storage, Realtime Database를 차례로 엽니다.</li><li>쓰는 것마다 <b>규칙(Rules)</b> 탭의 내용을 복사해, 이름과 함께 아래 칸에 붙여 넣습니다.</li></ol>
-    <label for="m7">규칙 붙여 넣기</label><textarea id="m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea></div>
+    <label for="m7">규칙 붙여 넣기</label><textarea id="m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea><p class="err" id="e-m7" role="alert"></p></div>
    <div class="sub s-no"><p class="hint">괜찮습니다. 코드 안에 DB 구조가 들어 있는 경우가 많아, 코드로 확인합니다.</p></div></div>
   <div class="qg"><h3 class="qn"><i>3</i>점검용 계정 <span class="opt">선택</span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
-   <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea></div>
-  <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label>
-  <p class="err" id="fe" role="alert"></p><button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
+   <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea><p class="err" id="e-m8" role="alert"></p></div>
+  <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label><p class="err" id="e-fa" role="alert"></p>
+  <button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
 }
 
 /** 자료 보내기 폼 연결: ZIP 고르기(브라우저에서 먼저 검사) · 제출 */
@@ -114,8 +114,6 @@ function bindMaterials(p: Project): void {
   const ff = document.getElementById('ff') as HTMLFormElement | null;
   if (!ff) return;
   const m4 = $<HTMLInputElement>('m4');
-  const fe = $('fe');
-  const err = (m: string) => { fe.textContent = m; fe.scrollIntoView({ block: 'center' }); };
   /** 고른 ZIP 검사: 형식·용량·.env (올리기 전에 이유 안내) */
   const zipProblem = (f: File | undefined): string =>
     !f ? '코드 .zip 파일을 골라 주세요.'
@@ -127,24 +125,49 @@ function bindMaterials(p: Project): void {
     const f = m4.files?.[0], bad = zipProblem(f);
     $('m4t').textContent = f && !bad ? `${f.name} · ${fsize(f.size)}` : `.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)`;
     m4.closest('.drop')!.classList.toggle('on', !!f && !bad);
-    fe.textContent = f ? bad : '';
+    fieldErr(m4, f ? bad : '');
     if (bad) m4.value = '';
   };
+
+  /* 검사: 오류는 각 칸 바로 아래에(진단 신청과 같은 방식). 제출하기를 누르면 모두 보여 주고 첫 오류 칸으로 스크롤·커서 이동,
+     한 번 누른 뒤에는 고치는 대로 다시 검사. 보내는 방법·DB 종류에 따라 보이는 칸만 검사 (서버 routes/orders.ts 와 같은 규칙) */
+  const v = (id: string) => $<HTMLInputElement>(id).value.trim();
+  const fd = () => new FormData(ff);
+  const shown = (id: string, need: string) => fd().get(id === 'm6' || id === 'm7' ? 'db' : 'cm') === need;
+  const secret = (s: string) => (looksSecret(s) ? SECRET_MSG : '');
+  const checks: [HTMLElement, () => string][] = [
+    [m4, () => (shown('m4', 'zip') ? zipProblem(m4.files?.[0]) : '')],
+    [$('m5'), () => !shown('m5', 'git') ? '' : !v('m5') ? 'GitHub 저장소 주소를 적어 주세요.' : v('m5').length > 500 ? '주소는 500자까지 쓸 수 있습니다.' : secret(v('m5'))],
+    [$('m1'), () => !v('m1') ? (shown('m1', 'none') ? '코드 없이 진단하려면 서비스 주소가 필요합니다.' : '') : v('m1').length > 500 ? '주소는 500자까지 쓸 수 있습니다.' : secret(v('m1'))],
+    [$('m6'), () => !shown('m6', 'supabase') ? '' : v('m6').length > 200000 ? 'DB 구조는 20만 자까지 붙여 넣을 수 있습니다.' : secret(v('m6'))],
+    [$('m7'), () => !shown('m7', 'firebase') ? '' : v('m7').length > 200000 ? 'DB 규칙은 20만 자까지 붙여 넣을 수 있습니다.' : secret(v('m7'))],
+    [$('m8'), () => (v('m8').length > 1000 ? '점검용 계정은 1,000자까지 쓸 수 있습니다.' : '')], // 비밀번호를 받는 칸이라 비밀값 검사 안 함
+    [$('fa'), () => ($<HTMLInputElement>('fa').checked ? '' : '환불 안내를 확인하고 체크해 주세요.')],
+  ];
+  let tried = false;
+  const validate = (): HTMLElement | null => {
+    let first: HTMLElement | null = null;
+    for (const [el, rule] of checks) {
+      const m = rule();
+      fieldErr(el, m);
+      if (m && !first) first = el;
+    }
+    return first;
+  };
+  ff.addEventListener('input', () => { if (tried) validate(); });
+  ff.addEventListener('change', e => { if (tried && e.target !== m4) validate(); });
+
   ff.onsubmit = e => {
     e.preventDefault();
-    const fd = new FormData(ff), v = (id: string) => $<HTMLInputElement>(id).value.trim();
-    const cm = fd.get('cm') as ProjectInfo['code'], db = fd.get('db') as ProjectInfo['db'];
+    tried = true;
+    const bad = validate();
+    // 파일 칸은 화면에 숨겨져 있어(커스텀 상자) 상자로 이동
+    if (bad === m4) { (m4.closest('.drop') as HTMLElement).scrollIntoView({ block: 'center' }); m4.focus({ preventScroll: true }); return; }
+    if (bad) return goToError(bad);
+    const f = fd();
+    const cm = f.get('cm') as ProjectInfo['code'], db = f.get('db') as ProjectInfo['db'];
     const dbText = db === 'supabase' ? v('m6') : db === 'firebase' ? v('m7') : '';
     const file = m4.files?.[0];
-    let m = '';
-    if (cm === 'zip') m = zipProblem(file);
-    else if (cm === 'git' && !v('m5')) m = 'GitHub 저장소 주소를 적어 주세요.';
-    else if (cm === 'none' && !v('m1')) m = '코드 없이 진단하려면 서비스 주소가 필요합니다.';
-    if (!m && (v('m5').length > 500 || v('m1').length > 500)) m = '주소는 500자까지 쓸 수 있습니다.';
-    if (!m && (dbText.length > 200000 || v('m8').length > 1000)) m = 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
-    if (!m && [v('m1'), v('m5'), dbText].some(looksSecret)) m = SECRET_MSG;
-    if (!m && !$<HTMLInputElement>('fa').checked) m = '환불 안내를 확인하고 체크해 주세요.';
-    if (m) return err(m);
     p.info = {
       code: cm,
       zip: cm === 'zip' && file ? { name: file.name, size: file.size } : undefined,
@@ -258,6 +281,11 @@ export function mypage(): void {
   let body: string;
   if (ui.tab === 'inquiry') body = inquiry();
   else if (ui.tab === 'account') body = `<h1 style="font-size:28px">회원 정보</h1><form id="af" novalidate style="max-width:440px"><label for="an">이름</label><input id="an" type="text" autocomplete="name" value="${esc(u.name)}"><p class="err" id="e-an"></p><label for="ae">이메일</label><input id="ae" type="email" value="${esc(u.email)}" disabled><label for="ap">휴대폰 번호</label><input id="ap" type="tel" autocomplete="tel-national" inputmode="numeric" value="${esc(u.phone)}"><p class="err" id="e-ap"></p><button class="btn" style="margin-top:20px">저장</button><div id="am"></div></form>
+  <h2 style="font-size:20px;margin-top:56px">비밀번호 바꾸기</h2><form id="pf" novalidate style="max-width:440px"><input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
+  <label for="pc">지금 비밀번호</label><input id="pc" type="password" autocomplete="current-password"><p class="err" id="e-pc"></p>
+  <label for="pn1">새 비밀번호</label><input id="pn1" type="password" autocomplete="new-password" aria-describedby="h-pn1"><p class="hint" id="h-pn1">${PASSWORD_RULE}</p><p class="err" id="e-pn1"></p>
+  <label for="pn2">새 비밀번호 확인</label><input id="pn2" type="password" autocomplete="new-password"><p class="err" id="e-pn2"></p>
+  <button class="btn" style="margin-top:20px">비밀번호 바꾸기</button><div id="pm"></div></form>
   <p style="margin-top:56px"><button class="lnk" data-tab="withdraw" style="font-size:14px;color:var(--mut);padding:4px 0">회원 탈퇴</button></p>`;
   else if (ui.tab === 'withdraw') body = withdraw(u, ps);
   else if (ui.sel && ps.find(p => p.id === ui.sel)) body = detail(ps.find(p => p.id === ui.sel)!);
@@ -274,6 +302,30 @@ export function mypage(): void {
   if (sel && document.getElementById('ff')) bindMaterials(sel);
   if (sel) bindReport(sel);
   if (ui.tab === 'withdraw') bindWithdraw(u);
+
+  // 비밀번호 바꾸기: 지금 비밀번호 확인 → 가입과 같은 규칙 (실서비스: POST /api/auth/password, 다른 기기 로그인은 끊김)
+  const pf = document.getElementById('pf') as HTMLFormElement | null;
+  if (pf) {
+    const pc = $<HTMLInputElement>('pc'), p1 = $<HTMLInputElement>('pn1'), p2 = $<HTMLInputElement>('pn2');
+    [pc, p1, p2].forEach(x => limitTyping(x, LIMITS.password));
+    pf.onsubmit = e => {
+      e.preventDefault();
+      const r = checkPassword(p1.value);
+      const errs: [HTMLInputElement, string][] = [
+        [pc, !pc.value ? '지금 비밀번호를 입력해 주세요.' : pc.value !== u.pw ? '지금 비밀번호가 맞지 않습니다.' : ''],
+        [p1, !r.ok ? r.msg : p1.value === pc.value ? '지금 비밀번호와 다른 비밀번호로 만들어 주세요.' : ''],
+        [p2, !p2.value ? '새 비밀번호를 한 번 더 입력해 주세요.' : p1.value !== p2.value ? '비밀번호가 서로 다릅니다.' : ''],
+      ];
+      errs.forEach(([el, m]) => fieldErr(el, m));
+      $('pm').innerHTML = '';
+      const bad = errs.find(([, m]) => m);
+      if (bad) { goToError(bad[0]); return; }
+      u.pw = p1.value;
+      save();
+      pf.reset();
+      $('pm').innerHTML = '<p class="ok">비밀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.</p>';
+    };
+  }
 
   // 회원 정보 저장: 회원가입과 같은 규칙(validate.ts)을 통과한 정리된 값만 저장
   const af = document.getElementById('af') as HTMLFormElement | null;

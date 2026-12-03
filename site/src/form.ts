@@ -3,7 +3,7 @@
 import { reducedMotion } from './util';
 
 /** 칸 오류 표시(msg) / 지우기(빈 문자열) */
-export function fieldErr(input: HTMLInputElement, msg: string): void {
+export function fieldErr(input: HTMLElement, msg: string): void {
   const box = document.getElementById('e-' + input.id);
   if (box) box.textContent = msg;
   if (msg) {

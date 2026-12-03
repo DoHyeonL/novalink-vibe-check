@@ -74,6 +74,24 @@ account.put('/me', needUser, async c => {
   return c.json({ ok: true });
 });
 
+/* 비밀번호 바꾸기 (로그인한 상태): 지금 비밀번호 확인 → 가입과 같은 규칙 → 다른 기기의 로그인은 끊고 지금 기기는 새로 로그인 */
+account.post('/password', needUser, async c => {
+  const b = await c.req.json().catch(() => ({}));
+  const u = c.var.user!;
+  if (!allow('pwchange:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
+  if (!(await checkPassword(String(b.current ?? '').slice(0, 64), u.pw))) return c.json(bad('current', '지금 비밀번호가 맞지 않습니다.'), 400);
+  const rw = checkPwRule(String(b.password ?? ''));
+  if (!rw.ok) return c.json(bad('password', rw.msg), 400);
+  if (rw.value === b.current) return c.json(bad('password', '지금 비밀번호와 다른 비밀번호로 만들어 주세요.'), 400);
+  const doc = (await db.get('users', u.email))!;
+  doc.pw = await hashPassword(rw.value);
+  await db.put('users', u.email, doc);
+  await endAllSessions(u.email);
+  await startSession(c, u.email);
+  clearHits('pwchange:' + u.email);
+  return c.json({ ok: true });
+});
+
 /* ───── 비밀번호 찾기: 이메일 → 인증번호 6자리(5분, 5번 틀리면 다시 받기, 한 번만) → 새 비밀번호
    가입하지 않은 이메일도 같은 응답 (회원인지 알아낼 수 없게) ───── */
 const CODE_MS = 5 * 60_000;
