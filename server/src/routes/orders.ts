@@ -2,8 +2,8 @@
 // 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB } from '../../../site/src/data.ts';
-import { looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE } from '../../../site/src/data.ts';
+import { checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
 import type { ProjectInfo } from '../../../site/src/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
@@ -36,14 +36,17 @@ orders.post('/', needUser, async c => {
   const name = str(b.name, 60);
   if (!name) return c.json({ field: 'name', error: '프로젝트 이름을 입력해 주세요.' }, 400);
   if (name.length > 60) return c.json({ field: 'name', error: '프로젝트 이름은 60자까지 입력할 수 있습니다.' }, 400);
-  const svcUrl = str(b.svcUrl, 500), desc = str(b.desc, 1000), note = str(b.note, 1000);
-  if (svcUrl.length > 500) return c.json({ field: 'svcUrl', error: '서비스 주소는 500자까지 쓸 수 있습니다.' }, 400);
+  const urlIn = str(b.svcUrl, 500), desc = str(b.desc, 1000), note = str(b.note, 1000);
+  // 서비스 주소는 선택. 적었으면 화면과 같은 규칙으로 검사하고 https:// 로 정리한 값을 저장
+  const su = urlIn ? checkUrl(urlIn) : null;
+  if (su && !su.ok) return c.json({ field: 'svcUrl', error: su.msg }, 400);
+  const svcUrl = su?.ok ? su.value : '';
   if (desc.length > 1000 || note.length > 1000) return c.json({ error: '설명과 알려 주고 싶은 점은 각각 1,000자까지 쓸 수 있습니다.' }, 400);
   const tools = only(b.tools, TOOLS);
   if (!tools.length) return c.json({ field: 'tools', error: '사용한 AI 도구를 하나 이상 골라 주세요.' }, 400);
   const worries = only(b.worries, WORRIES);
   if (!worries.length) return c.json({ field: 'worries', error: '가장 걱정되는 점을 하나 이상 골라 주세요.' }, 400);
-  if ([name, svcUrl, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
+  if ([name, urlIn, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
   // 화면의 필수 동의 5개를 모두 체크했을 때만 true 로 보냄
   if (b.agree !== true) return c.json({ field: 'agree', error: '필수 항목에 모두 동의해 주세요.' }, 400);
   const u = c.var.user!;
@@ -54,7 +57,8 @@ orders.post('/', needUser, async c => {
     status: 'pending',
     amount: config.price.total,
     method: pick(b.method, ['카드', '간편결제'], '카드'),
-    tax: pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음'),
+    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙 (지금 서버는 계좌이체를 받지 않음)
+    tax: b.method === '계좌이체' ? pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음') : '없음',
     tools,
     svcUrl: svcUrl || undefined,
     desc: desc || undefined,
@@ -120,8 +124,9 @@ orders.get('/:id', needUser, async c => {
 function zipError(name: string, size: number): string | null {
   if (!name) return '코드 .zip 파일을 골라 주세요.';
   if (/(^|\/)\.env/i.test(name)) return '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.';
-  if (!/\.zip$/i.test(name) || name.length > 200) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
-  if (!(size > 0) || size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
+  if (name.length > 200) return '파일 이름이 너무 길어요. 이름을 짧게 바꿔 다시 골라 주세요.';
+  if (!/\.zip$/i.test(name)) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
+  if (!(size > 0) || size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_TEXT}까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
   if (looksSecret(name)) return SECRET_MSG;
   return null;
 }
@@ -134,7 +139,7 @@ orders.post('/:id/upload', needUser, async c => {
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
   const b = await c.req.json().catch(() => ({}));
-  const name = str(b.name, 200), size = Number(b.size);
+  const name = str(b.name, 201), size = Number(b.size);
   const bad = zipError(name, size);
   if (bad) return c.json({ error: bad }, 400);
   const key = `uploads/${o.id}/${Date.now()}.zip`;
@@ -149,15 +154,18 @@ orders.post('/:id/submit', needUser, async c => {
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
   const b = await c.req.json().catch(() => ({}));
-  const r = readInfo(b, o.svcUrl);
+  const r = readInfo(b);
   if (typeof r === 'string') return c.json({ error: r }, 400);
   if (b.agree !== true) return c.json({ field: 'agree', error: '환불 안내를 확인하고 체크해 주세요.' }, 400);
   const info = r;
   // ZIP: 화면이 알려 준 이름·크기를 믿지 않고, 실제로 올라간 파일의 크기를 저장소에서 확인
-  if (info.code === 'zip') {
+  if (b.zip === true) {
     const size = o.upload ? await files.size(o.upload.key) : null;
     if (!o.upload || size === null) return c.json({ error: '코드 파일이 아직 올라가지 않았습니다. 파일을 다시 골라 주세요.' }, 400);
-    if (size > ZIP_MAX_MB * 1048576) return c.json({ error: `${ZIP_MAX_MB}MB까지 올릴 수 있습니다.` }, 400);
+    if (size > ZIP_MAX_MB * 1048576) return c.json({ error: `${ZIP_MAX_TEXT}까지 올릴 수 있습니다.` }, 400);
+    // 빈 파일·이름만 .zip 인 파일 막기 (zip 은 앞 두 글자가 PK) — 화면과 같은 규칙
+    const head = size > 0 ? await files.head(o.upload.key, 2) : null;
+    if (!head || head[0] !== 0x50 || head[1] !== 0x4b) return c.json({ error: '압축(zip) 파일이 아닌 것 같아요. 폴더를 오른쪽 클릭해 다시 압축해 주세요.' }, 400);
     info.zip = { name: o.upload.name, size };
   }
   o.info = info;
@@ -170,8 +178,7 @@ orders.post('/:id/submit', needUser, async c => {
     [
       `${o.applicant.name} (${o.applicant.phone})`,
       `프로젝트: ${o.name} · ${o.stage} · ${o.tools.join(', ')}`,
-      `코드: ${info.code === 'zip' ? `ZIP ${info.zip!.name}` : info.code === 'git' ? info.repo : '코드 없이 주소만'}`,
-      `진단할 주소: ${info.url || '-'}`,
+      `코드: ${[info.zip && `ZIP ${info.zip.name}`, info.repo, info.url && `서비스 주소 ${info.url}`].filter(Boolean).join(' · ')}`,
       `DB: ${info.db === 'no' ? '없음·모름' : `${info.db}${info.dbText ? ' (구조 제출)' : ' (미제출)'}`} · 점검용 계정: ${info.accounts ? '있음' : '없음'}`,
       `걱정되는 점: ${[o.worries.join(', '), o.note].filter(Boolean).join(' / ') || '-'}`,
     ].join('\n'), // 점검용 계정·DB 구조 내용은 메일에 넣지 않음 (관리자 화면에서만)
@@ -180,23 +187,24 @@ orders.post('/:id/submit', needUser, async c => {
   return c.json({ ok: true, order: toCustomer(o) });
 });
 
-/** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구 */
-function readInfo(b: Record<string, unknown>, svcUrl?: string): ProjectInfo | string {
-  const code = pick(b.code, ['zip', 'git', 'none'], '') as ProjectInfo['code'] | '';
-  const db = pick(b.db, ['supabase', 'firebase', 'no'], 'no') as ProjectInfo['db'];
-  const repo = str(b.repo, 500), url = str(b.url, 500) || svcUrl || '', dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
-  if (!code) return '코드 보내는 방법을 골라 주세요.';
-  // ZIP 은 /upload 에서 이름·크기를 검사하고, 제출 때 실제 파일을 확인함 (submit 핸들러)
-  if (code === 'git' && !repo) return 'GitHub 저장소 주소를 적어 주세요.';
-  if (code === 'none' && !url) return '코드 없이 진단하려면 서비스 주소가 필요합니다.';
-  if (repo.length > 500 || url.length > 500) return '주소는 500자까지 쓸 수 있습니다.';
-  if (dbText.length > 200000 || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
+/** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구
+    코드는 ZIP(zip: true, 파일은 /upload 로 먼저 올림)·GitHub 주소·서비스 주소 중 하나 이상, 여러 개 함께 가능 */
+function readInfo(b: Record<string, unknown>): ProjectInfo | string {
+  const db = pick(b.db, ['supabase', 'firebase', 'no'], '') as ProjectInfo['db'] | '';
+  if (!db) return '쓰는 DB를 골라 주세요. 없거나 모르면 "없음·모르겠어요"를 골라 주세요.';
+  const repoIn = str(b.repo, 500), urlIn = str(b.url, 500), dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
+  if (b.zip !== true && !repoIn && !urlIn) return 'ZIP 파일, GitHub 주소, 서비스 주소 중 하나 이상 보내 주세요.';
+  const repo = repoIn ? checkRepo(repoIn) : null, url = urlIn ? checkUrl(urlIn) : null;
+  if (repo && !repo.ok) return repo.msg;
+  if (url && !url.ok) return url.msg;
+  if (db !== 'no' && !dbText) return db === 'supabase' ? '실행 결과를 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.' : '규칙을 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.';
+  if ((db !== 'no' && dbText.length > 200000) || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
   // 점검용 계정은 비밀번호를 받는 칸이라 검사하지 않음
-  if ([url, repo, dbText].some(looksSecret)) return SECRET_MSG;
+  if ([urlIn, repoIn, db !== 'no' ? dbText : ''].some(looksSecret)) return SECRET_MSG;
+  if (db !== 'no' && !DB_SHAPE[db].test(dbText)) return db === 'supabase' ? 'SQL 실행 결과가 아닌 것 같아요. Run을 누른 뒤 아래에 나온 결과 칸을 복사해 붙여 넣어 주세요.' : 'Firebase 규칙이 아닌 것 같아요. 규칙(Rules) 탭의 내용을 그대로 복사해 붙여 넣어 주세요.';
   return {
-    code,
-    repo: code === 'git' ? repo : undefined,
-    url: url || undefined,
+    repo: repo?.ok ? repo.value : undefined,
+    url: url?.ok ? url.value : undefined,
     db,
     dbText: db !== 'no' && dbText ? dbText : undefined,
     accounts: accounts || undefined,

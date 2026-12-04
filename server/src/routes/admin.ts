@@ -70,7 +70,7 @@ admin.post(
    받을 때마다 처리 기록에 남김 → 누가 언제 고객 코드를 내려받았는지 증빙 (파기할 때 "사본 삭제" 확인과 짝) */
 admin.get('/orders/:id/zip', async c => {
   const o = await db.get('orders', c.req.param('id'));
-  if (!o || o.status === 'pending' || !o.upload || o.info?.code !== 'zip' || o.purged) return c.json(notFound, 404);
+  if (!o || o.status === 'pending' || !o.upload || !o.info?.zip || o.purged) return c.json(notFound, 404);
   logTo(o, `코드 ZIP 내려받음 (${o.upload.name})`, c.var.user!.email);
   await db.put('orders', o.id, o);
   const url = files.downloadUrl(o.upload.key, o.upload.name);

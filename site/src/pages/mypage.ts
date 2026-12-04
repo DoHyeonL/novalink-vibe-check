@@ -1,11 +1,11 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
-import { BCOL, ST, GUIDES, SUPABASE_SQL, ZIP_MAX_MB, guideKey } from '../data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
 import { S, me, myProjects, save, logTo, SUBMIT } from '../store';
-import { view, modal, ui, need, header, render } from '../router';
+import { view, modal, ui, need, header, render, ask } from '../router';
 import type { Project, ProjectInfo, User } from '../types';
 import { esc, $, dueDay, fsize, today } from '../util';
 import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
-import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, looksSecret, SECRET_MSG } from '../validate';
+import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../validate';
 
 /* ───── 프로젝트 내역 (상태별 3열 보드) ───── */
 
@@ -32,10 +32,12 @@ function board(ps: Project[]): string {
 
 /* ───── 프로젝트 상세 ───── */
 
+/* 진행 단계: 막대 하나 + 아래 단계 이름 3개. 결제완료 0% → 보고서 준비중 50% → 보고서 전달완료 100% (애니메이션 없음) */
 function stepper(p: Project): string {
-  const on = (k: number) => ({ paid: 0, prep: 1, done: 2 })[p.status] >= k;
-  const cls = (k: number) => (on(k) ? (on(k + 1) || k === 2 ? 'on' : 'half') : '');
-  return `<div class="step" aria-label="진행 단계"><div class="${cls(0)}"><i></i><b>결제완료</b>${p.paid || ''}</div><div class="${cls(1)}"><i></i><b>보고서 준비중</b>${p.prep || ''}</div><div class="${cls(2)}"><i></i><b>보고서 전달완료</b>${p.done || ''}</div></div>`;
+  const at = ({ paid: 0, prep: 1, done: 2 } as Record<string, number>)[p.status] ?? 0;
+  const steps: [string, string | undefined][] = [['결제완료', p.paid], ['보고서 준비중', p.prep], ['보고서 전달완료', p.done]];
+  return `<div class="step"><div class="step-bar" role="progressbar" aria-label="진행 단계" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${at * 50}"><i style="width:${at * 50}%"></i></div><ol>${steps.map(([name, day], k) =>
+    `<li class="${k === at ? 'now' : k < at ? 'past' : 'next'}"${k === at ? ' aria-current="step"' : ''}><b>${name}</b><span>${esc(day || '')}</span></li>`).join('')}</ol></div>`;
 }
 
 function detail(p: Project): string {
@@ -65,8 +67,9 @@ const rows = (r: [string, string | undefined][]): string => r.filter(x => x[1]).
 /** 제출한 자료 요약 (마이페이지 상세 · 관리자 상세 공통). 점검용 계정 비밀번호는 여기 보이지 않음 */
 export function infoRows(i: ProjectInfo): [string, string | undefined][] {
   return [
-    ['코드', i.code === 'zip' ? `${i.zip?.name} (${fsize(i.zip?.size || 0)})` : i.code === 'git' ? i.repo : '코드 없이 서비스 주소만'],
-    ['진단할 주소', i.url],
+    ['코드 ZIP', i.zip && `${i.zip.name} (${fsize(i.zip.size)})`],
+    ['GitHub 저장소', i.repo],
+    ['서비스 주소', i.url],
     ['DB 구조', i.db === 'supabase' ? (i.dbText ? 'Supabase 구조 제출' : 'Supabase (결과 미제출)') : i.db === 'firebase' ? (i.dbText ? 'Firebase 규칙 제출' : 'Firebase (규칙 미제출)') : '없음·모름'],
     ['점검용 계정', i.accounts ? '제출함 (진단이 끝나면 삭제해 주세요)' : undefined],
   ];
@@ -84,18 +87,18 @@ function materialsForm(p: Project): string {
     const [t, steps, note] = GUIDES[k];
     return `<details class="gd"${i ? '' : ' open'}><summary>${t}에서 코드 내보내기</summary><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol><p class="hint">${note}</p></details>`;
   }).join('');
-  const db = (p.tools || []).includes('Lovable') ? 'supabase' : 'no';
-  return `<div class="box mt-box" style="border:2px solid var(--ink)"><h3 class="mt-h">프로젝트 자료를 보내 주세요</h3><p class="mt-lead">결제 때 적어 주신 서비스 정보는 받았습니다. 이제 코드와 DB 구조만 보내 주시면 됩니다. 없으면 건너뛰어도 진단은 가능합니다.</p>
+  return `<div class="box mt-box" style="border:2px solid var(--ink)"><h3 class="mt-h">프로젝트 자료를 보내 주세요</h3><p class="mt-lead">결제 때 적어 주신 서비스 정보는 받았습니다. 이제 코드와 DB 구조만 보내 주시면 됩니다.</p>
   <p class="mt-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><span><b>비밀번호, API 키(sk-로 시작하는 긴 문자 등), .env 파일은 어디에도 적거나 올리지 마세요.</b> 진단에 필요하지 않습니다.</span></p>
   <form id="ff" class="mf" novalidate>
-  <div class="qg"><h3 class="qn"><i>1</i>코드 보내기</h3><p class="hint">주문할 때 고른 도구(${esc((p.tools || []).join(', ') || '기타')})에 맞춘 방법입니다.</p>
+  <div class="qg"><h3 class="qn"><i>1</i><span>코드 보내기<span class="req" aria-hidden="true">*</span></span></h3><p class="hint">ZIP 파일, GitHub 주소, 서비스 주소 중 <b>하나 이상</b> 보내 주세요. 여러 개를 함께 보내도 됩니다.</p>
    ${guides}
-   <label>보내는 방법</label>${radios('cm', [['zip', 'ZIP 파일 올리기'], ['git', 'GitHub 주소 알려 주기'], ['none', '코드 없이 주소만으로 진단']], 'zip')}
-   <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)</span><input id="m4" type="file" accept=".zip,application/zip"></label><p class="err" id="e-m4" role="alert"></p><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요.</p></div>
-   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" placeholder="github.com/아이디/저장소이름"><p class="err" id="e-m5" role="alert"></p><p class="hint">비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, 진단이 끝나면 꼭 초대를 해제해 주세요.</p></div>
-   <div class="sub s-none"><p class="hint">서비스 주소만으로 밖에서 보이는 문제를 진단합니다. 코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</p><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" value="${esc(p.svcUrl || '')}" placeholder="https://"><p class="err" id="e-m1" role="alert"></p></div></div>
-  <div class="qg"><h3 class="qn"><i>2</i>DB 구조 보내기 <span class="opt">선택</span></h3><p class="hint">실제 회원 데이터가 아니라, 어떤 표가 있고 누가 볼 수 있게 설정됐는지만 받습니다.</p>
-   <label>어떤 DB를 쓰나요?</label>${radios('db', [['supabase', 'Supabase'], ['firebase', 'Firebase'], ['no', '없음·모르겠어요']], db)}
+   <label>보내는 방법</label>${radios('cm', [['zip', 'ZIP 파일'], ['git', 'GitHub 주소'], ['none', '서비스 주소']], 'zip')}
+   <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_TEXT}까지)</span><input id="m4" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><p class="err" id="e-m4" role="alert"></p><div class="zst" id="zst" hidden></div><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요. 폴더가 여러 개라면 한 폴더에 모아 압축해 주세요.</p></div>
+   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="github.com/아이디/저장소이름"><p class="err" id="e-m5" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, <b class="mt-red">진단이 끝나면 꼭 초대를 해제해 주세요.</b></span></p></div>
+   <div class="sub s-none"><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://myapp.vercel.app"><p class="err" id="e-m1" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>서비스 주소만 보내면 밖에서 보이는 문제를 진단합니다. <b>코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</b></span></p></div>
+   <div class="att" id="att" aria-live="polite"></div><p class="err" id="e-cm" role="alert"></p></div>
+  <div class="qg"><h3 class="qn"><i>2</i><span>DB 구조 보내기<span class="req" aria-hidden="true">*</span></span></h3><p class="hint">실제 회원 데이터가 아니라, 어떤 표가 있고 누가 볼 수 있게 설정됐는지만 받습니다.</p>
+   <label>어떤 DB를 쓰나요?</label>${radios('db', [['supabase', 'Supabase'], ['firebase', 'Firebase'], ['no', '없음·모르겠어요']], '')}<p class="err" id="e-db" role="alert"></p>
    <div class="sub s-sb"><ol class="steps"><li>supabase.com에서 프로젝트를 열고 왼쪽 메뉴의 <b>SQL Editor</b>를 누릅니다.</li><li>아래 내용을 복사해 붙여 넣고 <b>Run</b>을 누릅니다. 데이터는 바뀌지 않습니다.</li><li>나온 결과를 복사해 아래 칸에 붙여 넣습니다.</li></ol>
     <div class="sql"><p><span>SQL Editor에 붙여 넣을 내용</span><button type="button" class="cpy" data-act="copySql">복사</button></p><pre>${esc(SUPABASE_SQL)}</pre></div>
     <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea><p class="err" id="e-m6" role="alert"></p>
@@ -103,84 +106,282 @@ function materialsForm(p: Project): string {
    <div class="sub s-fb"><ol class="steps"><li>Firebase 콘솔에서 Firestore Database, Storage, Realtime Database를 차례로 엽니다.</li><li>쓰는 것마다 <b>규칙(Rules)</b> 탭의 내용을 복사해, 이름과 함께 아래 칸에 붙여 넣습니다.</li></ol>
     <label for="m7">규칙 붙여 넣기</label><textarea id="m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea><p class="err" id="e-m7" role="alert"></p></div>
    <div class="sub s-no"><p class="hint">괜찮습니다. 코드 안에 DB 구조가 들어 있는 경우가 많아, 코드로 확인합니다.</p></div></div>
-  <div class="qg"><h3 class="qn"><i>3</i>점검용 계정 <span class="opt">선택</span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
+  <div class="qg"><h3 class="qn"><i>3</i><span>점검용 계정 <span class="opt">(선택)</span></span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
    <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea><p class="err" id="e-m8" role="alert"></p></div>
-  <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 진단이 시작되어 환불할 수 없다는 것을 확인했습니다.</span></label><p class="err" id="e-fa" role="alert"></p>
-  <button class="btn" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
+  <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 바로 진단이 시작되어, 그 뒤에는 환불되지 않는다는 점을 확인했어요.</span></label><p class="err" id="e-fa" role="alert"></p>
+  <button class="btn" id="fsub" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
 }
 
-/** 자료 보내기 폼 연결: ZIP 고르기(브라우저에서 먼저 검사) · 제출 */
+/** 자료 보내기 폼 연결: ZIP 고르기(브라우저에서 먼저 검사) · 보낼 코드 알약 · 제출
+   코드는 ZIP·GitHub·서비스 주소 중 채운 것을 모두 보냄. 위의 "보내는 방법"은 칸을 바꿔 보여 주는 탭일 뿐이라
+   지금 어느 탭이 눌려 있든 제출 내용과 상관없음 (서버 routes/orders.ts readInfo 와 같은 규칙) */
 function bindMaterials(p: Project): void {
   const ff = document.getElementById('ff') as HTMLFormElement | null;
   if (!ff) return;
-  const m4 = $<HTMLInputElement>('m4');
+  const m4 = $<HTMLInputElement>('m4'), m5 = $<HTMLInputElement>('m5'), m1 = $<HTMLInputElement>('m1');
+  const drop = m4.closest('.drop') as HTMLElement;
+  /** 고른 ZIP (검사를 통과한 것만 남김) */
+  let zip: File | undefined;
   /** 고른 ZIP 검사: 형식·용량·.env (올리기 전에 이유 안내) */
-  const zipProblem = (f: File | undefined): string =>
-    !f ? '코드 .zip 파일을 골라 주세요.'
-      : /(^|\/)\.env/i.test(f.name) ? '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.'
+  const zipProblem = (f: File): string =>
+    /(^|\/)\.env/i.test(f.name) ? '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.'
       : !/\.zip$/i.test(f.name) ? '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.'
-      : f.size > ZIP_MAX_MB * 1048576 ? `파일이 ${fsize(f.size)}입니다. ${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`
+      : f.size > ZIP_MAX_MB * 1048576 ? `파일이 ${fsize(f.size)}입니다. ${ZIP_MAX_TEXT}까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`
+      : !f.size ? '빈 파일입니다. 다시 압축해서 올려 주세요.'
+      : f.name.length > 200 ? '파일 이름이 너무 길어요. 이름을 짧게 바꿔 다시 골라 주세요.'
+      : looksSecret(f.name) ? SECRET_MSG
       : '';
-  m4.onchange = () => {
-    const f = m4.files?.[0], bad = zipProblem(f);
-    $('m4t').textContent = f && !bad ? `${f.name} · ${fsize(f.size)}` : `.zip 파일을 골라 주세요 (${ZIP_MAX_MB}MB까지)`;
-    m4.closest('.drop')!.classList.toggle('on', !!f && !bad);
-    fieldErr(m4, f ? bad : '');
-    if (bad) m4.value = '';
+  /* ZIP 은 고르는 즉시 올리기 시작: 상자 바로 아래에 진행률, 다 올라가면 진행률을 치우고, 끊기면 "다시 올리기".
+     올리는 동안에도 다른 칸은 계속 쓸 수 있고, 제출은 다 올라간 뒤에만 됨 */
+  let zipState: 'up' | 'done' | 'fail' = 'done';
+  let job: { abort: () => void } | null = null;
+  /** 잘못 고른 파일 안내 (검사 때 지우지 않고 남겨 둠) */
+  let pickErr = '';
+  const zst = $('zst');
+  const stop = () => { job?.abort(); if (uploading === job) uploading = null; job = null; };
+  const ZIP_FAIL = '올리다가 끊겼어요. 인터넷 연결을 확인하고 "다시 올리기"를 눌러 주세요.';
+  const startUpload = () => {
+    const f = zip!;
+    stop();
+    fieldErr(m4, pickErr);
+    zipState = 'up';
+    zst.hidden = false;
+    zst.className = 'zst';
+    zst.innerHTML = `<div class="upl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="ZIP 파일 올리기"><i style="width:0%"></i></div>
+      <p class="upl-s"><b id="zpct">0%</b> · <span id="zamt">0B / ${fsize(f.size)}</span> · 다 올라갈 때까지 이 창을 닫지 마세요.</p>`;
+    const pb = zst.querySelector<HTMLElement>('.upl-bar')!, fill = pb.querySelector<HTMLElement>('i')!;
+    const me = uploadZip(p, f, frac => {
+      const n = Math.min(100, Math.floor(frac * 100));
+      fill.style.width = `${n}%`;
+      pb.setAttribute('aria-valuenow', String(n));
+      $('zpct').textContent = `${n}%`;
+      $('zamt').textContent = `${fsize(Math.round(f.size * Math.min(1, frac)))} / ${fsize(f.size)}`;
+    });
+    job = uploading = me;
+    me.done.then(() => {
+      if (job !== me) return;
+      job = null;
+      if (uploading === me) uploading = null;
+      zipState = 'done';
+      zst.hidden = true; // 다 올라가면 진행률은 치움
+      if (tried) validate();
+    }, () => {
+      if (job !== me) return; // 다른 파일로 바꾸거나 빼서 취소한 경우
+      job = null;
+      if (uploading === me) uploading = null;
+      if (!zst.isConnected) return;
+      zipState = 'fail';
+      zst.className = 'zst bad';
+      zst.innerHTML = '<button type="button" class="btn sm ghost" id="zre">다시 올리기</button>';
+      $('zre').onclick = startUpload;
+      fieldErr(m4, ZIP_FAIL);
+    });
+  };
+  const showZip = () => {
+    $('m4t').textContent = zip ? `${zip.name} · ${fsize(zip.size)}` : `.zip 파일을 골라 주세요 (${ZIP_MAX_TEXT}까지)`;
+    drop.classList.toggle('on', !!zip);
+    if (!zip) zst.hidden = true;
+  };
+  m4.onchange = async () => {
+    const f = m4.files?.[0];
+    if (!f) return; // 고르기 창을 그냥 닫으면 전에 고른 파일 그대로
+    let bad = zipProblem(f);
+    // 이름만 .zip 으로 바꾼 파일 막기: zip 파일은 앞 두 글자가 PK
+    if (!bad) {
+      const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+      if (head[0] !== 0x50 || head[1] !== 0x4b) bad = '압축(zip) 파일이 아닌 것 같아요. 폴더를 오른쪽 클릭해 다시 압축해 주세요.';
+    }
+    pickErr = bad && zip ? `${bad} 전에 고른 파일은 그대로 두었어요.` : bad;
+    fieldErr(m4, pickErr);
+    m4.value = ''; // 같은 파일을 다시 골라도 알 수 있게
+    if (!bad) { zip = f; ff.dataset.dirty = '1'; showZip(); startUpload(); }
+    pills();
+    if (tried) validate();
   };
 
+  /* 보낼 코드 알약: 지금 채워진 것만, 모두 같은 색 (주소가 틀리면 칸 아래 오류 문구로 알려 줌) */
+  const v = (el: HTMLInputElement | HTMLTextAreaElement) => el.value.trim();
+  const pills = () => {
+    const items: [string, string][] = [];
+    if (zip) items.push(['zip', 'ZIP 파일']);
+    if (v(m5)) items.push(['git', 'GitHub']);
+    if (v(m1)) items.push(['none', '서비스 주소']);
+    $('att').innerHTML = items.length
+      ? `<span class="att-l">보낼 코드</span>${items.map(([k, l]) => `<button type="button" class="att-p" data-cm="${k}">${esc(l)}</button>`).join('')}`
+      : '';
+  };
+  // 알약을 누르면 그 탭으로
+  $('att').onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-cm]');
+    if (b) showTab(b.dataset.cm!);
+  };
+  const showTab = (k: string) => {
+    const r = ff.querySelector<HTMLInputElement>(`input[name=cm][value=${k}]`)!;
+    r.checked = true;
+  };
+  [m5, m1].forEach(el => el.addEventListener('input', pills));
+  // 주소 칸은 칸을 벗어날 때 바로 검사 (제출 전에도 틀린 걸 알 수 있게). 고치는 동안에는 오류를 지움
+  const one = (el: HTMLInputElement) => checks.find(c => c[0] === el)![1];
+  [m5, m1].forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); fieldErr(el, one(el)()); } });
+    el.addEventListener('change', () => fieldErr(el, one(el)()));
+    el.addEventListener('input', () => { if (!tried && el.getAttribute('aria-invalid')) fieldErr(el, one(el)()); });
+  });
+
   /* 검사: 오류는 각 칸 바로 아래에(진단 신청과 같은 방식). 제출하기를 누르면 모두 보여 주고 첫 오류 칸으로 스크롤·커서 이동,
-     한 번 누른 뒤에는 고치는 대로 다시 검사. 보내는 방법·DB 종류에 따라 보이는 칸만 검사 (서버 routes/orders.ts 와 같은 규칙) */
-  const v = (id: string) => $<HTMLInputElement>(id).value.trim();
+     한 번 누른 뒤에는 고치는 대로 다시 검사. 오류가 다른 탭 칸에 있으면 그 탭을 열고 이동 */
   const fd = () => new FormData(ff);
-  const shown = (id: string, need: string) => fd().get(id === 'm6' || id === 'm7' ? 'db' : 'cm') === need;
   const secret = (s: string) => (looksSecret(s) ? SECRET_MSG : '');
-  const checks: [HTMLElement, () => string][] = [
-    [m4, () => (shown('m4', 'zip') ? zipProblem(m4.files?.[0]) : '')],
-    [$('m5'), () => !shown('m5', 'git') ? '' : !v('m5') ? 'GitHub 저장소 주소를 적어 주세요.' : v('m5').length > 500 ? '주소는 500자까지 쓸 수 있습니다.' : secret(v('m5'))],
-    [$('m1'), () => !v('m1') ? (shown('m1', 'none') ? '코드 없이 진단하려면 서비스 주소가 필요합니다.' : '') : v('m1').length > 500 ? '주소는 500자까지 쓸 수 있습니다.' : secret(v('m1'))],
-    [$('m6'), () => !shown('m6', 'supabase') ? '' : v('m6').length > 200000 ? 'DB 구조는 20만 자까지 붙여 넣을 수 있습니다.' : secret(v('m6'))],
-    [$('m7'), () => !shown('m7', 'firebase') ? '' : v('m7').length > 200000 ? 'DB 규칙은 20만 자까지 붙여 넣을 수 있습니다.' : secret(v('m7'))],
-    [$('m8'), () => (v('m8').length > 1000 ? '점검용 계정은 1,000자까지 쓸 수 있습니다.' : '')], // 비밀번호를 받는 칸이라 비밀값 검사 안 함
+  // Supabase·Firebase를 골랐으면 결과(규칙)는 필수. 못 구하면 "없음·모르겠어요"를 고르면 됨
+  const area = (id: string, max: number, what: string, empty: string) => () => {
+    const t = v($<HTMLTextAreaElement>(id));
+    return !t ? empty : t.length > max ? `${what} ${max.toLocaleString('ko-KR')}자까지 붙여 넣을 수 있습니다.` : secret(t) || (shape[id].test(t) ? '' : shapeMsg[id]);
+  };
+  // 붙여 넣은 내용이 그 DB의 결과 모양인지 (엉뚱한 글을 붙여 넣은 경우)
+  const shape: Record<string, RegExp> = { m6: DB_SHAPE.supabase, m7: DB_SHAPE.firebase };
+  const shapeMsg: Record<string, string> = {
+    m6: 'SQL 실행 결과가 아닌 것 같아요. Run을 누른 뒤 아래에 나온 결과 칸을 복사해 붙여 넣어 주세요.',
+    m7: 'Firebase 규칙이 아닌 것 같아요. 규칙(Rules) 탭의 내용을 그대로 복사해 붙여 넣어 주세요.',
+  };
+  const dbIs = (k: string) => fd().get('db') === k;
+  const checks: [HTMLElement, () => string, string?][] = [
+    [m4, () => (!zip ? '' : zipState === 'up' ? 'ZIP 파일을 올리고 있어요. 다 올라간 뒤에 제출해 주세요.' : zipState === 'fail' ? ZIP_FAIL : ''), 'zip'],
+    [m5, () => { if (!v(m5)) return ''; const r = checkRepo(v(m5)); return r.ok ? secret(v(m5)) : r.msg; }, 'git'],
+    [m1, () => { if (!v(m1)) return ''; const r = checkUrl(v(m1)); return r.ok ? secret(v(m1)) : r.msg; }, 'none'],
+    [$('e-cm'), () => (zip || v(m5) || v(m1) ? '' : 'ZIP 파일, GitHub 주소, 서비스 주소 중 하나 이상 보내 주세요.')],
+    [$('e-db'), () => (fd().get('db') ? '' : '쓰는 DB를 골라 주세요. 없거나 모르면 "없음·모르겠어요"를 골라 주세요.')],
+    [$('m6'), () => (dbIs('supabase') ? area('m6', 200000, 'DB 구조는', '실행 결과를 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.')() : '')],
+    [$('m7'), () => (dbIs('firebase') ? area('m7', 200000, 'DB 규칙은', '규칙을 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.')() : '')],
+    [$('m8'), () => (v($<HTMLTextAreaElement>('m8')).length > 1000 ? '점검용 계정은 1,000자까지 쓸 수 있습니다.' : '')], // 비밀번호를 받는 칸이라 비밀값 검사 안 함
     [$('fa'), () => ($<HTMLInputElement>('fa').checked ? '' : '환불 안내를 확인하고 체크해 주세요.')],
   ];
   let tried = false;
-  const validate = (): HTMLElement | null => {
-    let first: HTMLElement | null = null;
-    for (const [el, rule] of checks) {
+  /** 모든 칸 검사. 첫 오류 [칸, 탭] */
+  const validate = (): [HTMLElement, string?] | null => {
+    let first: [HTMLElement, string?] | null = null;
+    for (const [el, rule, tab] of checks) {
       const m = rule();
-      fieldErr(el, m);
-      if (m && !first) first = el;
+      if (el.id === 'e-cm' || el.id === 'e-db') el.textContent = m;
+      else if (el === m4) fieldErr(m4, m || pickErr); // 잘못 고른 파일 안내는 남기되 제출은 막지 않음
+      else fieldErr(el, m);
+      if (m && !first) first = [el, tab];
     }
     return first;
   };
-  ff.addEventListener('input', () => { if (tried) validate(); });
+  // 적은 게 생기면 표시 → 다른 화면으로 가거나 창을 닫을 때 한 번 묻기
+  ff.addEventListener('input', e => {
+    const t = e.target;
+    if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !['radio', 'checkbox', 'file'].includes(t.type))) ff.dataset.dirty = '1';
+  });
+  ff.addEventListener('input', e => { if (tried && e.target !== m4) validate(); });
   ff.addEventListener('change', e => { if (tried && e.target !== m4) validate(); });
 
+  let sending = false;
   ff.onsubmit = e => {
     e.preventDefault();
+    if (sending) return;
     tried = true;
     const bad = validate();
-    // 파일 칸은 화면에 숨겨져 있어(커스텀 상자) 상자로 이동
-    if (bad === m4) { (m4.closest('.drop') as HTMLElement).scrollIntoView({ block: 'center' }); m4.focus({ preventScroll: true }); return; }
-    if (bad) return goToError(bad);
-    const f = fd();
-    const cm = f.get('cm') as ProjectInfo['code'], db = f.get('db') as ProjectInfo['db'];
-    const dbText = db === 'supabase' ? v('m6') : db === 'firebase' ? v('m7') : '';
-    const file = m4.files?.[0];
+    if (bad) {
+      const [el, tab] = bad;
+      if (tab) showTab(tab);
+      if (el.id === 'e-cm' || el.id === 'e-db') {
+        const r = el.closest('.qg')!.querySelector<HTMLInputElement>('.chips input')!;
+        r.closest('.chips')!.scrollIntoView({ block: 'center' });
+        r.focus({ preventScroll: true });
+        return;
+      }
+      return goToError(el);
+    }
+    const db = fd().get('db') as ProjectInfo['db'];
+    const dbText = db === 'supabase' ? v($<HTMLTextAreaElement>('m6')) : db === 'firebase' ? v($<HTMLTextAreaElement>('m7')) : '';
+    const repo = v(m5) ? (checkRepo(v(m5)) as { value: string }).value : undefined;
+    const url = v(m1) ? (checkUrl(v(m1)) as { value: string }).value : undefined;
+    sending = true;
     p.info = {
-      code: cm,
-      zip: cm === 'zip' && file ? { name: file.name, size: file.size } : undefined,
-      repo: cm === 'git' ? v('m5') : undefined,
-      url: v('m1') || p.svcUrl || undefined,
-      db, dbText: dbText || undefined, accounts: v('m8') || undefined,
+      zip: zip ? { name: zip.name, size: zip.size } : undefined,
+      repo, url,
+      db, dbText: dbText || undefined, accounts: v($<HTMLTextAreaElement>('m8')) || undefined,
     };
     p.status = 'prep';
     p.prep = today();
     logTo(p, SUBMIT);
     save();
+    delete ff.dataset.dirty;
     render();
+    window.scrollTo(0, 0); // 제출하면 바뀐 상태(보고서 준비중)가 보이게 맨 위로
   };
+  pills();
+}
+
+/** 지금 올리는 중인 ZIP (다른 화면으로 가면 취소) */
+let uploading: { abort: () => void } | null = null;
+
+/** 자료 보내기 화면을 떠나도 되는지. 올리는 중이거나 적은 게 있으면 한 번 묻고, 나가기로 하면 올리기 취소·표시 지움 */
+export const mustAsk = (): boolean => !!uploading || !!document.querySelector('#ff[data-dirty]');
+/** 자료 보내기 화면을 떠날 때: 물어볼 게 없으면 바로 then(), 있으면 확인 창을 띄우고 나가기를 고르면 올리기 취소·표시 지우고 then() */
+export function leave(then: () => void): void {
+  if (!mustAsk()) return then();
+  const up = !!uploading;
+  ask(
+    up ? 'ZIP 파일을 올리고 있어요' : '이 화면을 나갈까요?',
+    up ? '지금 나가면 올리기가 취소되고 자료도 제출되지 않아요.' : '적어 둔 자료는 저장되지 않아요.',
+    '나가기', up ? '계속 올리기' : '계속 작성하기',
+  ).then(go => {
+    if (!go) return;
+    uploading?.abort();
+    uploading = null;
+    const ff = document.querySelector<HTMLElement>('#ff[data-dirty]');
+    if (ff) delete ff.dataset.dirty;
+    then();
+  });
+}
+
+// 자료 보내기 폼에 적던 내용이 있거나 올리는 중이면 창을 닫거나 새로고침할 때 브라우저가 한 번 물어봄
+addEventListener('beforeunload', e => { if (uploading || document.querySelector('#ff[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ───── ZIP 올리기 (고르는 즉시. 진행률·끊기면 다시 올리기는 bindMaterials) ─────
+   실서비스: 서버(POST /api/orders/:id/upload)에서 올릴 곳(S3 서명 양식)을 받아 브라우저가 S3로 바로 올림. 1GB는 몇 분 걸릴 수 있음
+   데모: 서버가 없어 같은 화면을 흉내만 냄(초당 약 40MB). 인터넷이 끊기면(navigator.onLine) 실패로 보여 줌
+   onProgress 는 0~1 (올라간 비율) */
+function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { done: Promise<void>; abort: () => void } {
+  if (DEMO) {
+    let t = 0, stop = () => {};
+    const done = new Promise<void>((ok, fail) => {
+      const total = f.size, step = Math.max(total / 40, 40 * 1048576 / 10);
+      let sent = 0;
+      stop = () => { clearInterval(t); fail(new Error('abort')); };
+      t = setInterval(() => {
+        if (!navigator.onLine) { clearInterval(t); fail(new Error('offline')); return; }
+        sent = Math.min(total, sent + step);
+        onProgress(sent / total);
+        if (sent >= total) { clearInterval(t); ok(); }
+      }, 100) as unknown as number;
+    });
+    return { done, abort: () => stop() };
+  }
+  const ctl = new AbortController();
+  let x: XMLHttpRequest | null = null;
+  const done = fetch(`/api/orders/${encodeURIComponent(p.id)}/upload`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: f.name, size: f.size }), signal: ctl.signal,
+  }).then(async r => {
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'upload-form');
+    const { url, fields } = await r.json() as { url: string; fields: Record<string, string> };
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    fd.append('file', f);
+    await new Promise<void>((ok, fail) => {
+      x = new XMLHttpRequest();
+      x.open('POST', url);
+      // 보내는 양에는 서명 칸도 들어 있어 파일 크기가 아니라 전체(e.total)로 나눔
+      x.upload.onprogress = e => onProgress(e.lengthComputable ? Math.min(1, e.loaded / e.total) : 0);
+      x.onload = () => (x!.status >= 200 && x!.status < 300 ? ok() : fail(new Error('status ' + x!.status)));
+      x.onerror = x.ontimeout = x.onabort = () => fail(new Error('network'));
+      x.send(fd);
+    });
+  });
+  return { done, abort: () => { ctl.abort(); x?.abort(); } };
 }
 
 /** 보고서 파일 주소 (서버 server/src/routes/orders.ts). 기본은 브라우저에서 열기, ?download=1 은 내려받기 */

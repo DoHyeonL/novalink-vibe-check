@@ -3,7 +3,7 @@
 import type { DemoState, Project, User } from './types';
 import { parseDay, fmtDay, today } from './util';
 
-const KEY = 'novalink-demo-v5'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
+const KEY = 'novalink-demo-v6'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
 /** 처리 기록 문구 (결제·자료 제출은 고객 쪽 화면에서도 같은 문구로 남김) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
@@ -22,10 +22,10 @@ const seed = (): DemoState => ({
       { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'], stage: '지인끼리 사용', worries: ['해킹·개인정보 유출'], svcUrl: 'https://cafe-order.lovable.app',
         log: [L('2026.11.24 14:02', D, PAID)] },
       { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
-        info: { code: 'git', repo: 'github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
+        info: { repo: 'https://github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
         log: [L('2026.11.18 21:40', D, PAID), L('2026.11.19 10:15', D, SUBMIT)] },
       { id: 'NL-1103-01', name: '예약 관리 SaaS', status: 'done', paid: '2026.11.03', prep: '2026.11.04', done: '2026.11.10', method: '카드', tools: ['Claude·Claude Code'], stage: '유료 판매 중', worries: ['사용자가 늘면 멈춤'], svcUrl: 'https://booking-demo.app',
-        info: { code: 'zip', zip: { name: 'booking.zip', size: 8388608 }, url: 'https://booking-demo.app', db: 'no' },
+        info: { zip: { name: 'booking.zip', size: 8388608 }, url: 'https://booking-demo.app', db: 'no' },
         report: { name: '예약관리SaaS_진단보고서.pdf', size: 2411724, at: '2026.11.10' },
         log: [L('2026.11.03 09:20', D, PAID), L('2026.11.04 11:05', D, SUBMIT), L('2026.11.10 17:30', 'admin@novalink.kr', '보고서 전달 (예약관리SaaS_진단보고서.pdf, 2.3MB)')] },
     ],
