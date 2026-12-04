@@ -16,7 +16,7 @@ const { db } = await import('../src/db.ts');
 const { runPurge, purge } = await import('../src/orders.ts');
 const { files } = await import('../src/files.ts');
 const { authorization } = await import('../src/s3.ts');
-const { addDays, addBizDays, bizDaysBetween, dueDay, today } = await import('../src/days.ts');
+const { addDays, addBizDays, bizDaysBetween, dueDay, today, PURGE_DAYS } = await import('../src/days.ts');
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -238,7 +238,7 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   const r = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서.pdf'));
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'done');
-  assert.equal(r.json.order.purgeDue, addDays(today(), 30));
+  assert.equal(r.json.order.purgeDue, addDays(today(), PURGE_DAYS));
   const dl = await alice('GET', `/api/orders/${orderId}/report`);
   assert.equal(dl.status, 200);
   assert.equal(dl.res.headers.get('content-type'), 'application/pdf');
@@ -268,17 +268,18 @@ test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, �
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '회사 사정으로 진단 불가' })).status, 409);
 });
 
-test('자동 파기: 기한(30일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
+test('자동 파기: 기한(180일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
   assert.equal(await runPurge(), 0); // 아직 기한 전
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS - 1) * 86400_000), 0); // 하루 전까지 그대로
   assert.ok((await db.get('orders', orderId))!.info);
-  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 1);
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS + 1) * 86400_000), 1);
   const o = await db.get('orders', orderId);
   assert.equal(o!.info, undefined);
   assert.equal(o!.svcUrl, undefined);
   assert.equal(o!.note, undefined);
   assert.ok(o!.purged);
   assert.equal(o!.log.at(-1)!.by, '시스템');
-  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 0); // 두 번 안 함
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS + 1) * 86400_000), 0); // 두 번 안 함
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/purge`, { confirm: true })).status, 409);
 });
 

@@ -62,8 +62,8 @@ export const me = (): User | undefined => S.users.find(u => u.email === S.sessio
 /** 로그인한 회원의 프로젝트 목록 */
 export const myProjects = (): Project[] => S.projects[S.session!] || (S.projects[S.session!] = []);
 
-/** 진단 자료 파기 기한: 보고서 전달 후 30일 (약관 제8조, 개인정보처리방침 2조) */
-export const PURGE_DAYS = 30;
+/** 진단 자료 파기 기한: 보고서 전달 후 180일 (약관 제8조, 개인정보처리방침 2조) */
+export const PURGE_DAYS = 180;
 export const purgeDue = (p: Project): string => {
   const d = parseDay(p.done!);
   d.setDate(d.getDate() + PURGE_DAYS);

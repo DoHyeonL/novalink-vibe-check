@@ -29,6 +29,8 @@ export const config = {
   mail: {
     resendKey: env.RESEND_API_KEY || '',
     from: env.MAIL_FROM || '노바링크 <no-reply@novalink.co.kr>',
+    /** 고객이 답장하면 받는 곳 (보내는 주소 no-reply 대신 회사 메일로) */
+    replyTo: env.MAIL_REPLY_TO || 'connect@novalink.co.kr',
     /** 문의·새 결제·자료 제출 알림을 받을 주소 */
     staff: env.STAFF_EMAIL || 'connect@novalink.co.kr',
     /** 서버 오류 알림을 받을 주소 */

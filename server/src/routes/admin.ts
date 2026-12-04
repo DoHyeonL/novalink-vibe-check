@@ -126,7 +126,7 @@ admin.post('/orders/:id/note', async c => {
   return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
 });
 
-/* 기한 전에 직접 파기 (평소에는 보고서 전달 30일 뒤 자동) */
+/* 기한 전에 직접 파기 (평소에는 보고서 전달 180일 뒤 자동) */
 admin.post('/orders/:id/purge', async c => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.status === 'pending') return c.json(notFound, 404);
@@ -160,7 +160,7 @@ admin.post('/orders/:id/refund', async c => {
   o.refund = { at: today(), reason };
   o.hold = undefined;
   logTo(o, `전액 환불 · ${reason}`, c.var.user!.email);
-  // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 30일 뒤 자동 파기)
+  // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 180일 뒤 자동 파기)
   if (!o.info && o.upload) {
     await files.delPrefix(`uploads/${o.id}`);
     o.upload = undefined;
