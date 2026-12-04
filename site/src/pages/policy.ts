@@ -4,7 +4,7 @@ import { esc } from '../util';
 import { BIZ, B, T, coRef } from '../biz';
 
 /* 약관 문구 안의 [ ]도 확정되면 채워요. 시행일(EFF)은 실제 공개일로. 사업자 정보는 ../biz.ts */
-const EFF='2026.12.3';
+const EFF='2026.12.4';
 export const POLICY: Record<string, { t: string; b: () => string }> = {
 terms:{t:'이용약관',b:()=>`
 <h2>제1조 (목적)</h2>
