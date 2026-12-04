@@ -1,5 +1,5 @@
 // DB에 저장하는 모양. 화면에 내보낼 때는 orders.ts 의 toCustomer·toAdmin 으로 필요한 칸만 골라요.
-import type { ProjectInfo } from '../../site/src/types.ts';
+import type { ProjectInfo, BankPay, TaxInfo } from '../../site/src/types.ts';
 
 export interface UserDoc {
   email: string;
@@ -36,17 +36,24 @@ export interface LogItem {
   what: string;
 }
 
-export type OrderStatus = 'pending' | 'paid' | 'prep' | 'done';
+export type OrderStatus = 'pending' | 'wait' | 'paid' | 'prep' | 'done';
 
 export interface OrderDoc {
   id: string;
   email: string;
   name: string;
-  /** pending: 결제 창을 연 상태(고객에게 안 보임) → paid → prep → done */
+  /** pending: 결제 창을 연 상태(고객에게 안 보임) / wait: 무통장입금 신청, 입금 대기 → paid → prep → done */
   status: OrderStatus;
   amount: number;
   method: string;
   tax: string;
+  /** 무통장입금 신청 정보 (입금자명·입금 기한) */
+  bank?: BankPay;
+  /** 현금영수증·세금계산서 발급 정보 / 관리자가 홈택스에서 발급한 날 */
+  taxInfo?: TaxInfo;
+  taxIssued?: string;
+  /** 입금 전 취소 (고객 취소·입금 기한 지남) */
+  cancel?: { at: string; why: string };
   tools: string[];
   /** 진단 신청 때 받은 서비스 정보 (서비스 주소·설명·따로 알려 준 점은 진단 자료와 함께 파기) */
   svcUrl?: string;
@@ -73,7 +80,8 @@ export interface OrderDoc {
   paused?: number;
   report?: { name: string; size: number; at: string; key: string };
   purged?: string;
-  refund?: { at: string; reason: string };
+  /** 무통장입금 환불은 관리자가 직접 이체한 계좌도 남김 */
+  refund?: { at: string; reason: string; account?: string };
   log: LogItem[];
 }
 

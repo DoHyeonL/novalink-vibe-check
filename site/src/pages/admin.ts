@@ -7,11 +7,12 @@
 // - 상태 변경·환불·파기는 서버 API에서 권한을 다시 확인하고, 처리 기록(log)도 서버가 남겨요
 // - 환불은 나이스페이 취소 API를 서버에서 호출한 뒤 성공했을 때만 기록
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 열 수 있는 짧은 만료 주소로 보여 줘요
-import { S, me, save, logTo, purgeDue, purgeInfo } from '../store';
+import { S, me, save, logTo, purgeDue, purgeInfo, BANK_OK } from '../store';
+import { bankLine } from '../data';
 import { view, ui, need, render } from '../router';
 import type { Project, User } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, bizDaysBetween, holdEnd } from '../util';
-import { refundReasonsFor } from '../data';
+import { refundReasonsFor, CANCEL_BY_USER } from '../data';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;
@@ -28,10 +29,12 @@ const rows = (): Row[] =>
 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
+  ['wait', '입금 대기', p => !p.cancel && p.status === 'wait'],
   ['paid', '자료 대기', p => !p.refund && p.status === 'paid'],
   ['prep', '진단 중', p => !p.refund && p.status === 'prep'],
   ['done', '전달완료', p => !p.refund && p.status === 'done'],
   ['refund', '환불', p => !!p.refund],
+  ['cancel', '신청 취소', p => !!p.cancel],
   ['all', '전체', () => true],
 ];
 
@@ -55,6 +58,8 @@ const holdTag = (h: NonNullable<Project['hold']>) => {
 
 /** 목록 한 줄의 "다음 할 일" */
 function next(p: Project): string {
+  if (p.cancel) return `<span class="mut">${esc(p.cancel.at)} 신청 취소</span>`;
+  if (p.status === 'wait') return dday(p.bank!.due.slice(0, 10), '입금 기한');
   if (p.refund) return `<span class="mut">${esc(p.refund.at)} 환불</span>`;
   if (p.status === 'paid') return '<span class="mut">고객 자료를 기다리는 중</span>';
   if (p.hold) return holdTag(p.hold);
@@ -63,7 +68,16 @@ function next(p: Project): string {
   return dday(purgeDue(p), '자동 파기');
 }
 
-const stateName = (p: Project) => (p.refund ? '환불' : { paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
+const stateName = (p: Project) => (p.cancel ? '신청 취소' : p.refund ? '환불' : { wait: '입금 대기', paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
+
+/** 증빙 표시: 종류 · 발급 정보 · 발급했는지 (무통장입금만. 발급은 홈택스에서 직접) */
+function taxCell(p: Project): string {
+  if (!p.tax || p.tax === '없음') return p.method === '계좌이체' ? '발급 안 함' : '카드 영수증';
+  const t = p.taxInfo || {};
+  const info = p.tax === '현금영수증' ? (t.bizNo ? `${esc(t.bizNo)} (지출증빙)` : esc(t.phone || '')) : [t.bizName, t.bizNo, t.ceo, t.email].filter(Boolean).map(esc).join(' · ');
+  const st = p.taxIssued ? `<span class="mut">${esc(p.taxIssued)} 발급함</span>` : p.status === 'wait' || p.cancel ? '<span class="mut">입금 확인 뒤 발급</span>' : '<button type="button" class="btn sm ghost" id="txi">홈택스에서 발급했어요</button>';
+  return `${esc(p.tax)}<br><span class="mut sm">${info}</span><br>${st}`;
+}
 
 function list(): string {
   const all = rows();
@@ -94,8 +108,15 @@ function detail(r: Row): string {
 
   // 오른쪽: 지금 상태에서 할 일 하나
   let act: string;
-  if (p.refund) {
-    act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}</p>`;
+  if (p.cancel) {
+    act = `<h2>신청 취소</h2><p class="mut">${esc(p.cancel.at)} · ${esc(p.cancel.why)}</p>`;
+  } else if (p.status === 'wait') {
+    act = `<h2>입금을 기다리고 있습니다</h2><p class="mut">통장에서 입금자명 <b>${esc(p.bank!.depositor)}</b>, 121,000원이 들어왔는지 확인해 주세요. 기한 ${esc(p.bank!.due)}이 지나면 자동으로 취소됩니다.</p><p class="mut sm">${esc(bankLine())}</p>
+    <form id="dpf" novalidate><label class="cb" style="margin-top:16px"><input type="checkbox" id="dpc"><span>통장에서 입금자명과 금액을 확인했습니다.</span></label><p class="err" id="e-dpc"></p>
+    <button class="btn full" style="margin-top:12px">입금 확인, 결제완료로</button></form>
+    <details class="ad-rf"><summary>신청 취소</summary><form id="cxf" novalidate><p class="mut sm">고객이 전화 등으로 취소를 요청했을 때 씁니다. 이미 입금했다면 취소하지 말고 입금 확인 뒤 환불해 주세요.</p><button class="btn ghost full" style="margin-top:12px">신청 취소</button></form></details>`;
+  } else if (p.refund) {
+    act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}${p.refund.account ? `<br>환불 계좌 ${esc(p.refund.account)}` : ''}</p>`;
   } else if (p.status === 'paid') {
     act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm(p)}`;
   } else if (p.hold) {
@@ -122,7 +143,7 @@ function detail(r: Row): string {
   }
 
   return `<button class="lnk back" data-adback>← 신청 목록</button>
-  <div class="ad-h"><h1>${esc(p.name)}</h1><span class="badge s-${p.refund ? 'paid' : p.status}">${stateName(p)}</span></div>
+  <div class="ad-h"><h1>${esc(p.name)}</h1><span class="badge s-${p.refund || p.cancel ? 'paid' : p.status}">${stateName(p)}</span></div>
   <div class="ad-grid"><div>
     <section><h2>고객</h2>${kv([
       ['이름', esc(a?.name || user?.name || '-')],
@@ -132,10 +153,11 @@ function detail(r: Row): string {
     ])}</section>
     <section><h2>주문</h2>${kv([
       ['주문번호', `<span class="mono">${esc(p.id)}</span>`],
-      ['결제일', esc(p.paid)],
+      [p.status === 'wait' || p.cancel ? '신청일' : '결제일', esc(p.paid)],
       ['결제 금액', '121,000원 (VAT 포함)'],
-      ['결제 수단', esc(p.method)],
-      ['증빙', esc(p.tax || '-')],
+      ['결제 수단', esc(p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method)],
+      ...(p.bank ? [['입금자명', esc(p.bank.depositor)] as [string, string]] : []),
+      ['증빙', taxCell(p)],
     ])}</section>
     <section><h2>서비스 정보</h2>${kv([
       ['서비스 주소', link(p.svcUrl)],
@@ -175,7 +197,7 @@ function refundForm(p: Project): string {
   const note = p.status === 'done' ? '<p class="mut sm">보고서를 전달한 뒤에는 약속한 내용과 다르게 진단했거나 기한을 넘겨 전달한 경우에만 환불합니다.</p>' : '';
   return `<details class="ad-rf"><summary>환불 처리</summary><form id="rff" novalidate>${note}
     <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-    <p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>
+    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
 
@@ -200,6 +222,37 @@ export function admin(): void {
   if (back) back.onclick = () => { ui.adSel = null; render(); };
   if (!r) return;
   const p = r.p;
+
+  // 무통장입금: 통장 확인 → 결제완료 (실서비스: POST /api/admin/orders/:id/deposit, 서버가 결제 완료 메일)
+  const dpf = document.getElementById('dpf') as HTMLFormElement | null;
+  if (dpf) dpf.onsubmit = e => {
+    e.preventDefault();
+    const c = $<HTMLInputElement>('dpc');
+    $('e-dpc').textContent = c.checked ? '' : '통장에서 확인한 뒤 체크해 주세요.';
+    if (!c.checked) return;
+    p.status = 'paid';
+    p.paid = today();
+    logTo(p, BANK_OK);
+    save();
+    render();
+  };
+  const cxf = document.getElementById('cxf') as HTMLFormElement | null;
+  if (cxf) cxf.onsubmit = e => {
+    e.preventDefault();
+    if (!confirm(`${p.name} 신청을 취소할까요?`)) return;
+    p.cancel = { at: today(), why: CANCEL_BY_USER };
+    logTo(p, `${CANCEL_BY_USER} (관리자가 대신 처리)`);
+    save();
+    render();
+  };
+  // 증빙 발급 표시 (홈택스에서 발급한 뒤)
+  const txi = document.getElementById('txi');
+  if (txi) txi.onclick = () => {
+    p.taxIssued = today();
+    logTo(p, `${p.tax} 발급 (홈택스)`);
+    save();
+    render();
+  };
 
   // 보고서 올리기: 브라우저에서 먼저 형식·크기 검사
   const rpf = document.getElementById('rpf') as HTMLFormElement | null;
@@ -315,10 +368,16 @@ export function admin(): void {
   if (rff) rff.onsubmit = e => {
     e.preventDefault();
     const reason = $<HTMLSelectElement>('rfr').value;
+    const rfa = document.getElementById('rfa') as HTMLInputElement | null;
+    const account = rfa?.value.trim();
+    if (rfa) {
+      $('e-rfa').textContent = account ? '' : '돌려줄 계좌를 적어 주세요.';
+      if (!account) { rfa.focus(); return; }
+    }
     if (!confirm(`${p.name} 결제 121,000원을 전액 환불할까요? 되돌릴 수 없습니다.`)) return;
-    p.refund = { at: today(), reason };
+    p.refund = { at: today(), reason, account };
     p.hold = undefined;
-    logTo(p, `전액 환불 · ${reason}`);
+    logTo(p, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}`);
     save();
     render();
   };

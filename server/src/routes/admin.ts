@@ -8,7 +8,8 @@ import { cancel } from '../nicepay.ts';
 import { alertError } from '../mail.ts';
 import { type Vars, needAdmin } from '../auth.ts';
 import { today, bizDaysBetween, dueDay, holdEnd } from '../days.ts';
-import { logTo, toAdmin, purge, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
+import { logTo, toAdmin, purge, markPaid, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
+import { CANCEL_BY_USER } from '../../../site/src/data.ts';
 
 export const admin = new Hono<{ Variables: Vars }>();
 admin.use('*', needAdmin);
@@ -126,6 +127,42 @@ admin.post('/orders/:id/note', async c => {
   return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
 });
 
+/* 무통장입금 확인: 통장에서 입금자명·금액을 본 관리자가 결제완료로 (결제 완료 메일은 카드와 같이) */
+admin.post('/orders/:id/deposit', async c => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.status === 'pending') return c.json(notFound, 404);
+  const b = await c.req.json().catch(() => ({}));
+  if (b.confirm !== true) return c.json({ field: 'confirm', error: '통장에서 확인한 뒤 체크해 주세요.' }, 400);
+  // 기한이 지나 자동 취소된 신청도, 실제로 입금됐다면 확인할 수 있게 (늦은 입금)
+  if (o.status !== 'wait') return c.json({ error: '입금을 기다리는 신청이 아닙니다.' }, 409);
+  if (o.cancel) logTo(o, `취소된 신청에 늦게 입금 → 취소 되돌림 (${o.cancel.why})`, c.var.user!.email);
+  o.cancel = undefined;
+  await markPaid(o, undefined, c.var.user!.email);
+  return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
+});
+
+/* 입금 전 취소를 관리자가 대신 (고객이 전화로 요청) */
+admin.post('/orders/:id/cancel', async c => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.status === 'pending') return c.json(notFound, 404);
+  if (o.status !== 'wait' || o.cancel) return c.json({ error: '입금을 기다리는 신청만 취소할 수 있습니다.' }, 409);
+  o.cancel = { at: today(), why: CANCEL_BY_USER };
+  logTo(o, `${CANCEL_BY_USER} (관리자가 대신 처리)`, c.var.user!.email);
+  await db.put('orders', o.id, o);
+  return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
+});
+
+/* 현금영수증·세금계산서 발급 표시 (발급은 홈택스에서 직접, 여기는 기록만) */
+admin.post('/orders/:id/tax-issued', async c => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.status === 'pending') return c.json(notFound, 404);
+  if (o.tax === '없음' || o.status === 'wait' || o.taxIssued) return c.json({ error: '발급할 증빙이 없거나 이미 표시했습니다.' }, 409);
+  o.taxIssued = today();
+  logTo(o, `${o.tax} 발급 (홈택스)`, c.var.user!.email);
+  await db.put('orders', o.id, o);
+  return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
+});
+
 /* 기한 전에 직접 파기 (평소에는 보고서 전달 180일 뒤 자동) */
 admin.post('/orders/:id/purge', async c => {
   const o = await db.get('orders', c.req.param('id'));
@@ -138,7 +175,8 @@ admin.post('/orders/:id/purge', async c => {
   return c.json({ ok: true, order: toAdmin(o, !!(await db.get('users', o.email))) });
 });
 
-/* 전액 환불: 나이스페이 취소가 성공했을 때만 기록 */
+/* 전액 환불: 카드·간편결제는 나이스페이 취소가 성공했을 때만 기록.
+   무통장입금은 관리자가 고객 계좌로 직접 이체한 뒤 그 계좌를 적어 기록 (전자상거래법 제18조: 3영업일 안) */
 admin.post('/orders/:id/refund', async c => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.status === 'pending') return c.json(notFound, 404);
@@ -150,16 +188,23 @@ admin.post('/orders/:id/refund', async c => {
   const holdExpired = !!o.hold && today() >= holdEnd(o.hold.at);
   if (!refundReasonsFor(o.status, holdExpired).includes(reason))
     return c.json({ field: 'reason', error: reason === REFUND_REASONS[3] ? '보완을 요청한 지 7일이 지난 신청만 이 사유로 환불할 수 있습니다.' : '지금 상태에서는 고를 수 없는 환불 사유입니다.' }, 400);
-  try {
-    const r = await cancel(o.tid, o.id, reason);
-    if (!r.ok) return c.json({ error: `결제 취소에 실패했습니다: ${r.msg}` }, 502);
-  } catch (e) {
-    await alertError('환불(결제 취소)', e);
-    return c.json({ error: '결제사 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 502);
+  let account: string | undefined;
+  if (o.method === '계좌이체') {
+    account = String(b.account ?? '').trim();
+    if (!account) return c.json({ field: 'account', error: '돌려줄 계좌를 적어 주세요.' }, 400);
+    if (account.length > 60) return c.json({ field: 'account', error: '60자까지 쓸 수 있습니다.' }, 400);
+  } else {
+    try {
+      const r = await cancel(o.tid, o.id, reason);
+      if (!r.ok) return c.json({ error: `결제 취소에 실패했습니다: ${r.msg}` }, 502);
+    } catch (e) {
+      await alertError('환불(결제 취소)', e);
+      return c.json({ error: '결제사 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 502);
+    }
   }
-  o.refund = { at: today(), reason };
+  o.refund = { at: today(), reason, account };
   o.hold = undefined;
-  logTo(o, `전액 환불 · ${reason}`, c.var.user!.email);
+  logTo(o, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}`, c.var.user!.email);
   // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 180일 뒤 자동 파기)
   if (!o.info && o.upload) {
     await files.delPrefix(`uploads/${o.id}`);

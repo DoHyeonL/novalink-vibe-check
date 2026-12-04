@@ -7,7 +7,7 @@ export const TOOLS=['Lovable','Bolt','Replit','Cursor','Claude·Claude Code','Ch
 export const STAGES=['아직 공개 전','지인끼리 사용','누구나 가입 가능','유료 판매 중'];
 /** 진단 신청 3번 가장 걱정되는 점 */
 export const WORRIES=['해킹·개인정보 유출','AI·서버 요금 폭탄','사용자가 늘면 멈춤','잦은 오류·버그','이대로 공개·판매해도 되는지'];
-export const ST: Record<Status, [string, string]> ={paid:['결제완료','s-paid'],prep:['보고서 준비중','s-prep'],done:['보고서 전달완료','s-done']};
+export const ST: Record<Status, [string, string]> ={wait:['입금 대기','s-wait'],paid:['결제완료','s-paid'],prep:['보고서 준비중','s-prep'],done:['보고서 전달완료','s-done']};
 export const AREAS: [string, string, string, string[]][] = [
 ['보안','API 키, 관리자 페이지','비밀 키와 관리자 기능이 밖으로 새는 경우가 많습니다',['API 키가 화면 코드에 그대로 있으면, 누군가 내 키로 쓴 요금이 고스란히 청구됩니다','관리자 페이지 주소만 알면, 누구나 들어와 데이터를 바꾸고 지울 수 있습니다','입력값 검증이 없으면, 악성 코드 한 줄로 서비스가 통째로 뚫릴 수 있습니다']],
 ['로그인·회원','회원가입, 개인정보','개인정보보호법 등의 법적 의무를 빠뜨리는 경우가 많습니다',['비밀번호를 암호화 없이 저장하면, 개인정보보호법상 안전조치 의무 위반이 될 수 있습니다','필수 동의 절차 없이 개인정보를 모으면, 그 자체로 위법한 수집이 될 수 있습니다','탈퇴한 회원의 정보를 그대로 두면, 파기 의무 위반이 될 수 있습니다']],
@@ -73,7 +73,20 @@ export const REFUND_REASONS = [
 /** 지금 상태에서 고를 수 있는 환불 사유 (환불 규정·약관 제7조 기준. 서버도 같은 함수로 다시 검사)
     자료 대기: 제출 전 고객 요청·회사 사정·이용 제한 / 진단 중: 기한 초과·회사 사정·이용 제한·(보완 요청 7일 지나면) 보완 없음
     전달완료: 기한을 넘겨 전달했거나 약속한 내용과 다르게 진단한 경우(전자상거래법 제17조 3항) */
-export function refundReasonsFor(status: 'paid' | 'prep' | 'done' | 'pending', holdExpired: boolean): string[] {
+/* ───── 무통장입금 (회사 계좌로 직접. 가상계좌·에스크로 없음) ───── */
+/** 입금 기한: 신청한 시각부터 5일(분 단위까지). 지나면 신청 자동 취소 */
+export const BANK_DAYS = 5;
+/** 기한 "2026.12.09 14:32" → "2026년 12월 9일 14:32" (화면·메일 공통) */
+export const bankDueText = (due: string): string => { const [y, m, d] = due.slice(0, 10).split('.'); return `${+y}년 ${+m}월 ${+d}일 ${due.slice(11)}`; };
+/** 무통장입금 받을 회사 계좌. 진짜 계좌를 받으면 이 세 값만 바꾸면 화면·메일에 함께 들어가요 (지금은 가린 예시) */
+export const BANK = { bank: '○○은행', account: '***-******-**-***', holder: '노바링크' };
+/** 화면·메일에 쓰는 한 줄: ○○은행 123-456 (예금주 노바링크) */
+export const bankLine = (): string => `${BANK.bank} ${BANK.account} (예금주 ${BANK.holder})`;
+/** 입금 전 취소 사유 (처리 기록·화면 공통) */
+export const CANCEL_BY_USER = '고객이 입금 전에 신청 취소';
+export const CANCEL_EXPIRED = '입금 기한이 지나 자동 취소';
+
+export function refundReasonsFor(status: 'wait' | 'paid' | 'prep' | 'done' | 'pending', holdExpired: boolean): string[] {
   const R = REFUND_REASONS;
   if (status === 'paid') return [R[0], R[2], R[5]];
   if (status === 'prep') return holdExpired ? [R[3], R[1], R[2], R[5]] : [R[1], R[2], R[5]];

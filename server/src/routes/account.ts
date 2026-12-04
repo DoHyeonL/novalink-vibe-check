@@ -160,7 +160,7 @@ account.post('/withdraw', needUser, async c => {
   if (b.agree !== true) return c.json(bad('agree', '안내를 확인하고 체크해 주세요.'), 400);
   if (!allow('withdraw:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (!(await checkPassword(String(b.password ?? '').slice(0, 64), u.pw))) return c.json(bad('password', '비밀번호가 맞지 않습니다.'), 400);
-  const open = (await db.all('orders')).filter(o => o.email === u.email && !o.refund && (o.status === 'paid' || o.status === 'prep'));
+  const open = (await db.all('orders')).filter(o => o.email === u.email && !o.refund && !o.cancel && (o.status === 'wait' || o.status === 'paid' || o.status === 'prep'));
   if (open.length) return c.json({ error: '진행 중인 진단이 있어 탈퇴할 수 없습니다.', open: open.map(o => ({ id: o.id, name: o.name })) }, 409);
   await db.del('users', u.email);
   await db.del('codes', u.email);

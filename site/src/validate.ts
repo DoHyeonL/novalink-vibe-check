@@ -34,6 +34,8 @@ export function phoneDigits(input: string): string {
     d = d.slice(2);
     if (!d.startsWith('0')) d = '0' + d; // +82 10-… → 010-…  (+82 010-…처럼 0이 겹친 경우는 그대로)
   }
+  // 자동완성이 +82만 떼고 앞의 0 없이 넣는 경우: 10-1234-5678 → 010-1234-5678
+  if (/^1[016789]\d{7,8}$/.test(d)) d = '0' + d;
   return d;
 }
 
@@ -170,6 +172,19 @@ const SECRET = /(sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-
 // Firebase 규칙의 비교(resource.data.secret == 'x')·필드 이름(request.auth.token.password)은 막지 않음
 export const looksSecret = (s: string): boolean => SECRET.test(s);
 export const SECRET_MSG = '비밀번호나 API 키로 보이는 내용이 있어요. 지우고 다시 적어 주세요.';
+
+/* ───── 사업자등록번호 (세금계산서 발급용) ─────
+   10자리 + 국세청 검증 숫자(마지막 자리). 하이픈·공백은 빼고 받아 000-00-00000 모양으로 정리 */
+export function checkBizNo(input: string): Check {
+  const d = String(input).replace(/[\s-]/g, '');
+  if (!d) return { ok: false, msg: '사업자등록번호를 입력해 주세요.' };
+  if (!/^\d{10}$/.test(d)) return { ok: false, msg: '사업자등록번호 10자리를 입력해 주세요.' };
+  const w = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+  let sum = w.reduce((s, x, i) => s + x * +d[i], 0);
+  sum += Math.floor((+d[8] * 5) / 10);
+  if ((10 - (sum % 10)) % 10 !== +d[9]) return { ok: false, msg: '사업자등록번호를 다시 확인해 주세요.' };
+  return { ok: true, value: `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` };
+}
 
 /* ───── 서비스 주소 · GitHub 저장소 주소 (진단 신청·자료 보내기 공통, 서버도 같은 함수) ─────
    앞에 https:// 가 없으면 붙여서 정리해요(예: myapp.vercel.app → https://myapp.vercel.app).

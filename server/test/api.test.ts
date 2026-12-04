@@ -112,7 +112,7 @@ test('진단 신청: 금액은 서버가 정함, 목록 밖 값은 버림, 비�
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries');
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], svcUrl: 'sf' })).json.field, 'svcUrl'); // 주소 모양 아님 // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
   const r = await alice('POST', '/api/orders', {
-    name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '계좌이체',
+    name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '비트코인',
     svcUrl: 'https://cafe.app', desc: '카페 주문', stage: '유료 판매 중', worries: ['해킹·개인정보 유출', '아무거나'], note: '결제가 걱정돼요', deploy: '배포함',
   });
   assert.equal(r.status, 201);
@@ -400,6 +400,72 @@ test('환불 사유는 상태별로만, 자료 내기 전 환불하면 올려 �
   const o = (await db.get('orders', id))!;
   assert.equal(o.upload, undefined);
   assert.equal(await files.size(up.fields.key), null);
+});
+
+test('무통장입금: 입금자명·증빙 검사, 입금 대기로 바로 보임, 안내 메일, 입금 전엔 자료 못 냄, 고객 취소, 관리자 입금 확인, 기한 지나면 자동 취소, 계좌 환불', async () => {
+  const cu = browser();
+  await signup(cu, 'bank@example.com');
+  const base = { name: '커뮤니티', agree: true, tools: ['Bolt'], worries: ['잦은 오류·버그'], method: '계좌이체' };
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '' })).json.field, 'dep');
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '현금영수증', taxInfo: { phone: '02-123-4567' } })).json.field, 'txp');
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '세금계산서', taxInfo: { bizName: '가게', bizNo: '510-22-64561', ceo: '김', email: 'a@b.co' } })).json.field, 'txb');
+  // 개인(발급 안 함)은 입금자명만 있으면 됨
+  const mails = outbox.length;
+  const r = await cu('POST', '/api/orders', { ...base, depositor: '김고객', amount: 1, taxInfo: { bizName: '무시됨' } });
+  assert.equal(r.status, 201);
+  assert.equal(r.json.bank, true);
+  const id = r.json.id;
+  let o = (await db.get('orders', id))!;
+  assert.equal(o.status, 'wait');
+  assert.equal(o.amount, 121000);
+  assert.equal(o.tax, '없음');
+  assert.equal(o.taxInfo, undefined);
+  assert.match(o.bank!.due, /^\d{4}\.\d\d\.\d\d \d\d:\d\d$/); // 분 단위까지
+  assert.ok(Math.abs(Date.parse(o.bank!.due.replace(/\./g, '-').replace(' ', 'T') + ':00+09:00') - (Date.now() + 5 * 86400_000)) < 120_000); // 신청 시각 + 5일
+  assert.ok(outbox.slice(mails).some(m => m.subject.includes('입금 안내') && m.text.includes('김고객') && m.text.includes('121,000원')));
+  assert.equal((await cu('GET', '/api/orders')).json.orders.length, 1); // 결제창 대기(pending)와 달리 바로 보임
+  assert.equal((await cu('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 4 })).status, 409); // 입금 전엔 자료 못 냄
+  // 사업자: 세금계산서 정보는 정리된 값으로
+  const biz = await cu('POST', '/api/orders', { ...base, depositor: '(주)가게', tax: '세금계산서', taxInfo: { bizName: '가게', bizNo: '5102264560', ceo: '김대표', email: 'TAX@Shop.co.kr' } });
+  assert.deepEqual((await db.get('orders', biz.json.id))!.taxInfo, { bizName: '가게', bizNo: '510-22-64560', ceo: '김대표', email: 'tax@shop.co.kr' });
+  // 고객 취소 (입금 전만)
+  assert.equal((await cu('POST', `/api/orders/${biz.json.id}/cancel`)).status, 200);
+  assert.equal((await cu('POST', `/api/orders/${biz.json.id}/cancel`)).status, 409);
+  // 관리자 입금 확인 → 결제완료 + 결제 완료 메일
+  const ad = browser();
+  await ad('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  assert.equal((await cu('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 403);
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, {})).json.field, 'confirm');
+  const m2 = outbox.length;
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 200);
+  o = (await db.get('orders', id))!;
+  assert.equal(o.status, 'paid');
+  assert.equal(o.tid, undefined);
+  assert.ok(o.log.some(l => l.what === '입금 확인 → 결제 완료' && l.by === 'boss@novalink.kr'));
+  assert.ok(outbox.slice(m2).some(m => m.text.includes('입금이 확인되었습니다')));
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 409);
+  // 계좌 환불: 돌려줄 계좌 필수, 결제사 취소 없이 기록
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' })).json.field, 'account');
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)', account: '국민 123-45 김고객' })).status, 200);
+  assert.equal((await db.get('orders', id))!.refund!.account, '국민 123-45 김고객');
+  // 기한이 지나면 자동 취소 + 메일, 늦게 입금하면 관리자가 확인할 수 있음
+  // 사업자 지출증빙용 현금영수증: 사업자등록번호로
+  const cashBiz = await cu('POST', '/api/orders', { ...base, depositor: '가게', tax: '현금영수증', taxInfo: { bizNo: '510-22-64561' } });
+  assert.equal(cashBiz.json.field, 'txq');
+  const cb = (await cu('POST', '/api/orders', { ...base, depositor: '가게', tax: '현금영수증', taxInfo: { bizNo: '5102264560' } })).json.id;
+  assert.deepEqual((await db.get('orders', cb))!.taxInfo, { bizNo: '510-22-64560' });
+  const late = (await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '현금영수증', taxInfo: { phone: '+82 10-1234-5678' } })).json.id;
+  assert.equal((await db.get('orders', late))!.taxInfo!.phone, '010-1234-5678');
+  await runPurge(Date.now() + 5 * 86400_000 - 120_000);
+  assert.equal((await db.get('orders', late))!.cancel, undefined); // 기한 직전은 그대로
+  const m3 = outbox.length;
+  await runPurge(Date.now() + 5 * 86400_000 + 120_000);
+  assert.equal((await db.get('orders', late))!.cancel!.why, '입금 기한이 지나 자동 취소');
+  assert.ok(outbox.slice(m3).some(m => m.subject.includes('입금 기한')));
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/tax-issued`)).status, 409); // 입금 전엔 발급 표시 안 됨
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/deposit`, { confirm: true })).status, 200);
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/tax-issued`)).status, 200);
+  assert.equal((await db.get('orders', late))!.taxIssued, today());
 });
 
 test('비밀번호 바꾸기: 지금 비밀번호 확인, 규칙 검사, 다른 기기 로그인 끊고 이 기기는 유지', async () => {

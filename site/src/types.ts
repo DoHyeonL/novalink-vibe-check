@@ -1,7 +1,24 @@
 // 데모 데이터 모양. 실서비스로 갈 때 서버 응답 타입의 기준이 돼요.
 
-/** 진행 상태: 결제완료 → 보고서 준비중 → 보고서 전달완료 */
-export type Status = 'paid' | 'prep' | 'done';
+/** 진행 상태: (무통장입금이면 입금 대기 →) 결제완료 → 보고서 준비중 → 보고서 전달완료 */
+export type Status = 'wait' | 'paid' | 'prep' | 'done';
+
+/** 무통장입금 신청 (회사 계좌로 직접 입금. 가상계좌·에스크로 없음) */
+export interface BankPay {
+  /** 입금자명 (통장에 찍힐 이름) */
+  depositor: string;
+  /** 입금 기한 (이날 자정까지, 지나면 신청 자동 취소) */
+  due: string;
+}
+
+/** 현금 증빙 발급 정보 (무통장입금일 때만). 현금영수증: 휴대폰 번호 / 세금계산서: 사업자 정보 */
+export interface TaxInfo {
+  phone?: string;
+  bizName?: string;
+  bizNo?: string;
+  ceo?: string;
+  email?: string;
+}
 
 export interface User {
   email: string;
@@ -31,11 +48,19 @@ export interface Project {
   id: string;
   name: string;
   status: Status;
+  /** 결제일 (무통장입금은 입금 대기 동안 신청일, 입금 확인 때 확인일로 바뀜) */
   paid: string;
   prep?: string;
   done?: string;
   method: string;
   tax?: string;
+  /** 무통장입금 신청 정보 */
+  bank?: BankPay;
+  /** 현금영수증·세금계산서 발급 정보와 발급일 (관리자가 홈택스에서 발급한 뒤 표시) */
+  taxInfo?: TaxInfo;
+  taxIssued?: string;
+  /** 입금 전 취소 (고객 취소 또는 입금 기한 지남) */
+  cancel?: { at: string; why: string };
   tools?: string[];
   /** 진단 신청 때 받은 서비스 정보 (서비스 주소·설명·따로 알려 줄 점은 진단 자료와 함께 파기) */
   svcUrl?: string;
@@ -56,7 +81,8 @@ export interface Project {
   /** 진단 자료 파기일 (보고서 전달 후 180일) */
   purged?: string;
   /** 환불 처리 */
-  refund?: { at: string; reason: string };
+  /** 환불 처리 (무통장입금은 관리자가 직접 이체한 환불 계좌도 남김) */
+  refund?: { at: string; reason: string; account?: string };
   /** 처리 기록: 누가 언제 무엇을 (분쟁·파기 증빙용) */
   log?: { at: string; by: string; what: string }[];
 }

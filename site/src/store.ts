@@ -1,12 +1,16 @@
 // 데모 데이터 저장소 (브라우저 localStorage)
 // 실서비스에서는 이 파일이 서버 API 호출로 바뀌어요. 회원 정보·세션을 localStorage에 두면 안 돼요.
 import type { DemoState, Project, User } from './types';
-import { parseDay, fmtDay, today } from './util';
+import { parseDay, fmtDay, today, stampAt } from './util';
+import { CANCEL_EXPIRED } from './data';
 
-const KEY = 'novalink-demo-v6'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
+const KEY = 'novalink-demo-v7'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
 /** 처리 기록 문구 (결제·자료 제출은 고객 쪽 화면에서도 같은 문구로 남김) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
+/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 */
+export const BANK_APPLY = (due: string, depositor: string) => `무통장입금 신청 (입금자명 ${depositor}, 입금 기한 ${due}, 환불 규정·진단 시작 후 환불 불가 안내에 동의)`;
+export const BANK_OK = '입금 확인 → 결제 완료';
 export const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
 const D = 'demo@novalink.kr';
 const L = (at: string, by: string, what: string) => ({ at, by, what });
@@ -19,6 +23,9 @@ const seed = (): DemoState => ({
   session: null,
   projects: {
     'demo@novalink.kr': [
+      // 무통장입금 신청 샘플: 입금 기한은 샘플을 만든 날부터 3일 (지나면 자동 취소)
+      { id: 'NL-1204-04', name: '중고 거래 커뮤니티', status: 'wait', paid: today(), method: '계좌이체', tax: '현금영수증', taxInfo: { phone: '010-1234-5678' }, bank: { depositor: '김데모', due: stampAt(Date.now() + 5 * 86400000) }, tools: ['Bolt'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출'],
+        log: [L(today() + ' 10:00', D, BANK_APPLY(stampAt(Date.now() + 5 * 86400000), '김데모'))] },
       { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'], stage: '지인끼리 사용', worries: ['해킹·개인정보 유출'], svcUrl: 'https://cafe-order.lovable.app',
         log: [L('2026.11.24 14:02', D, PAID)] },
       { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
@@ -84,6 +91,14 @@ export const purgeInfo = (p: Project): void => {
 export const autoPurge = (): void => {
   const t = today();
   let changed = false;
+  // 입금 기한(그날 자정)이 지난 무통장입금 신청은 자동 취소 (실서비스: 서버가 한 시간마다)
+  for (const ps of Object.values(S.projects))
+    for (const p of ps)
+      if (p.status === 'wait' && !p.cancel && p.bank && p.bank.due < stampAt()) {
+        p.cancel = { at: t, why: CANCEL_EXPIRED };
+        logTo(p, CANCEL_EXPIRED + ` (기한 ${p.bank.due})`, '시스템');
+        changed = true;
+      }
   for (const ps of Object.values(S.projects))
     for (const p of ps)
       if (p.status === 'done' && !p.purged && !p.refund && purgeDue(p) <= t) {
