@@ -78,8 +78,8 @@ export const REFUND_REASONS = [
 export const BANK_DAYS = 5;
 /** 기한 "2026.12.09 14:32" → "2026년 12월 9일 14:32" (화면·메일 공통) */
 export const bankDueText = (due: string): string => { const [y, m, d] = due.slice(0, 10).split('.'); return `${+y}년 ${+m}월 ${+d}일 ${due.slice(11)}`; };
-/** 무통장입금 받을 회사 계좌. 진짜 계좌를 받으면 이 세 값만 바꾸면 화면·메일에 함께 들어가요 (지금은 가린 예시) */
-export const BANK = { bank: '○○은행', account: '***-******-**-***', holder: '노바링크' };
+/** 무통장입금 받을 회사 계좌. 바꿀 때는 이 세 값만 고치면 화면·메일에 함께 들어가요 (나이스페이 정산 계좌와 같은 통장) */
+export const BANK = { bank: '신한은행', account: '110-545-200858', holder: '김형우(노바링크)' };
 /** 화면·메일에 쓰는 한 줄: ○○은행 123-456 (예금주 노바링크) */
 export const bankLine = (): string => `${BANK.bank} ${BANK.account} (예금주 ${BANK.holder})`;
 /** 입금 전 취소 사유 (처리 기록·화면 공통) */
