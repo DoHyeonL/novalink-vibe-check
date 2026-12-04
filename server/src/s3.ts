@@ -46,14 +46,14 @@ export function s3Client(c: S3Conf) {
   const origin = `https://${host}`;
   const keyPath = (key: string) => '/' + enc(key, true);
 
-  async function call(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, type?: string) {
+  async function call(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, type?: string, extra: Record<string, string> = {}) {
     const date = amzDate();
     const headers: Record<string, string> = { host, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD', 'x-amz-date': date };
     if (type) headers['content-type'] = type;
     const auth = authorization({ method, path: keyPath(key), query, headers, payloadHash: 'UNSIGNED-PAYLOAD', date, region: c.region, service: 's3', keyId: c.keyId, secret: c.secret });
     const qs = canonicalQuery(query);
     const { host: _h, ...send } = headers;
-    const res = await fetch(origin + keyPath(key) + (qs ? '?' + qs : ''), { method, headers: { ...send, Authorization: auth }, body });
+    const res = await fetch(origin + keyPath(key) + (qs ? '?' + qs : ''), { method, headers: { ...send, ...extra, Authorization: auth }, body });
     if (!res.ok && res.status !== 404) throw new Error(`S3 ${method} ${key}: ${res.status} ${(await res.text()).slice(0, 300)}`);
     return res;
   }
@@ -66,6 +66,11 @@ export function s3Client(c: S3Conf) {
     async get(key: string): Promise<Buffer | null> {
       const r = await call('GET', key);
       return r.status === 404 ? null : Buffer.from(await r.arrayBuffer());
+    },
+    /** 파일 앞부분 n 바이트만 받기 (없으면 null) — 올라간 ZIP 이 진짜 zip 인지 확인할 때. 1GB 를 다 받지 않음 */
+    async head(key: string, n: number): Promise<Buffer | null> {
+      const r = await call('GET', key, {}, undefined, undefined, { range: `bytes=0-${n - 1}` });
+      return r.status === 404 ? null : Buffer.from(await r.arrayBuffer()).subarray(0, n);
     },
     /** 파일 크기 (없으면 null) */
     async size(key: string): Promise<number | null> {

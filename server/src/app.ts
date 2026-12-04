@@ -10,7 +10,7 @@ import { config, isTest } from './config.ts';
 import { alertError } from './mail.ts';
 import { db } from './db.ts';
 import { files } from './files.ts';
-import { ZIP_MAX_MB } from '../../site/src/data.ts';
+import { ZIP_MAX_MB, ZIP_MAX_TEXT } from '../../site/src/data.ts';
 import { type Vars, loadUser } from './auth.ts';
 import { account } from './routes/account.ts';
 import { orders } from './routes/orders.ts';
@@ -82,7 +82,7 @@ app.route('/api/admin', admin);
 /* 개발·테스트 전용: S3 대신 우리 서버가 업로드 양식을 받아 로컬 폴더에 저장 (S3 를 쓰면 이 주소는 없음).
    서버가 서명한 양식만 받고, 파일 위치·최대 크기도 양식 그대로 → 화면 코드는 S3 와 똑같이 씀 */
 if (!files.s3Origin) {
-  const tooBig = { error: `${ZIP_MAX_MB}MB까지 올릴 수 있습니다.` };
+  const tooBig = { error: `${ZIP_MAX_TEXT}까지 올릴 수 있습니다.` };
   app.post('/api/files/local-upload', bodyLimit({ maxSize: (ZIP_MAX_MB + 1) * 1048576, onError: c => c.json(tooBig, 413) }), async c => {
     const f = await c.req.parseBody();
     const form = files.checkLocalForm({ key: String(f.key ?? ''), max: String(f.max ?? ''), exp: String(f.exp ?? ''), sig: String(f.sig ?? '') });

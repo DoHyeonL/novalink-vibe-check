@@ -165,6 +165,53 @@ export function checkPassword(input: string): Check {
    진단 신청·자료 보내기 칸에 API 키·비밀번호를 실수로 적으면 막아요. 서버도 저장 직전에 같은 함수로 다시 검사.
    점검용 계정 칸은 비밀번호를 받는 칸이라 검사하지 않아요.
    service_role 이라는 낱말만으로는 막지 않아요: Supabase 구조 결과(policies의 roles)에 정상적으로 나옴. 키 값(eyJ…·sb_secret_…)을 막음 */
-const SECRET = /(sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|-----BEGIN|AKIA[0-9A-Z]{16}|(api[_-]?key|secret|password)\s*[:=]\s*\S{6,})/i;
+const SECRET = /(sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|-----BEGIN|AKIA[0-9A-Z]{16}|(?<![.a-z0-9])(api[_-]?key|secret|password)["']?\s*(?::|=(?!=))\s*["']?(?![\s"'=]|(?:string|number|boolean|text|varchar|null|true|false)\b)[^\s"',;)]{6,})/i;
+// 마지막 묶음: api_key=… · secret: … · "password": "…" 처럼 값을 넣은 줄만.
+// Firebase 규칙의 비교(resource.data.secret == 'x')·필드 이름(request.auth.token.password)은 막지 않음
 export const looksSecret = (s: string): boolean => SECRET.test(s);
 export const SECRET_MSG = '비밀번호나 API 키로 보이는 내용이 있어요. 지우고 다시 적어 주세요.';
+
+/* ───── 서비스 주소 · GitHub 저장소 주소 (진단 신청·자료 보내기 공통, 서버도 같은 함수) ─────
+   앞에 https:// 가 없으면 붙여서 정리해요(예: myapp.vercel.app → https://myapp.vercel.app).
+   점(.)이 있는 도메인(한글 도메인 포함) 또는 공인 IP 주소만 받아요. localhost·내부망 주소(192.168… 등)는 밖에서 진단할 수 없어 받지 않아요 */
+export const URL_MAX = 500;
+const HOST = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})$/i;
+const IP4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const URL_MSG = '주소를 정확히 입력해 주세요. 예: https://myapp.vercel.app';
+
+/** 밖에서 열 수 있는 IP 주소인지 (내 컴퓨터·내부망·잘못된 숫자는 아님) */
+function publicIp(h: string): boolean {
+  const m = IP4.exec(h);
+  if (!m || m.slice(1).some(x => +x > 255)) return false;
+  const a = +m[1], b = +m[2];
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127));
+}
+
+export function checkUrl(input: string): Check {
+  let s = half(input).trim();
+  if (!s) return fail('서비스 주소를 입력해 주세요.');
+  if (s.length > URL_MAX) return tooLong('주소는', URL_MAX);
+  if (/\s/.test(s)) return fail(URL_MSG);
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return fail(URL_MSG);
+  }
+  if (/^(localhost|.+\.local|.+\.localhost)$/i.test(u.hostname) || (IP4.test(u.hostname) && !publicIp(u.hostname)))
+    return fail('내 컴퓨터나 회사 안에서만 열리는 주소는 진단할 수 없어요. 인터넷에 공개된 주소를 입력해 주세요.');
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || !(HOST.test(u.hostname) || publicIp(u.hostname))) return fail(URL_MSG);
+  return { ok: true, value: s.replace(/\/$/, '') };
+}
+
+/** GitHub 저장소: github.com/아이디/저장소 (https://·끝의 .git·뒤의 /tree/…·?… 는 정리, git@github.com:아이디/저장소 도 받음) */
+export function checkRepo(input: string): Check {
+  const s = half(input).trim();
+  if (!s) return fail('GitHub 저장소 주소를 입력해 주세요.');
+  if (s.length > URL_MAX) return tooLong('주소는', URL_MAX);
+  if (/^(?:https?:\/\/)?(?:www\.)?(?:gitlab\.com|bitbucket\.org)(?:[/:]|$)/i.test(s)) return fail('GitHub 저장소만 받을 수 있어요. 다른 곳에 있는 코드는 ZIP 파일로 보내 주세요.');
+  const m = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(s);
+  if (!m || m[2] === '.' || m[2] === '..') return fail('GitHub 저장소 주소를 정확히 입력해 주세요. 예: github.com/아이디/저장소이름');
+  return { ok: true, value: `https://github.com/${m[1]}/${m[2]}` };
+}

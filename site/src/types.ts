@@ -14,11 +14,11 @@ export interface User {
 
 /** 고객이 마이페이지에서 제출한 진단 자료 (보고서 전달 후 30일에 통째로 파기) */
 export interface ProjectInfo {
-  /** 코드 보내는 방법: ZIP 올리기 / GitHub 주소 / 코드 없이 서비스 주소만 */
-  code: 'zip' | 'git' | 'none';
+  /* 코드: ZIP · GitHub 주소 · 서비스 주소 중 하나 이상 (여러 개 함께 보내도 됨) */
   zip?: { name: string; size: number };
+  /** GitHub 저장소 (https://github.com/아이디/저장소 로 정리된 값) */
   repo?: string;
-  /** 진단할 서비스 주소 (코드 없이 진단할 때 필수) */
+  /** 진단할 서비스 주소 (https:// 로 정리된 값) */
   url?: string;
   db: 'supabase' | 'firebase' | 'no';
   /** Supabase 쿼리 결과 또는 Firebase 규칙 */

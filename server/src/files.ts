@@ -35,6 +35,20 @@ const local = {
       return null;
     }
   },
+  async head(key: string, n: number): Promise<Buffer | null> {
+    try {
+      const h = await fs.open(at(key));
+      try {
+        const b = Buffer.alloc(n);
+        const { bytesRead } = await h.read(b, 0, n, 0);
+        return b.subarray(0, bytesRead);
+      } finally {
+        await h.close();
+      }
+    } catch {
+      return null;
+    }
+  },
   async size(key: string): Promise<number | null> {
     try {
       return (await fs.stat(at(key))).size;
@@ -52,6 +66,8 @@ export const files = {
   s3Origin: s3?.origin,
   put: (key: string, data: Uint8Array, type?: string) => (s3 ? s3.put(key, data, type) : local.put(key, data)),
   get: (key: string) => (s3 ? s3.get(key) : local.get(key)),
+  /** 파일 앞부분 n 바이트 (없으면 null) */
+  head: (key: string, n: number) => (s3 ? s3.head(key, n) : local.head(key, n)),
   /** 파일 크기 (없으면 null) — 고객이 올렸다는 파일이 정말 있는지 확인할 때 */
   size: (key: string) => (s3 ? s3.size(key) : local.size(key)),
   /** 폴더째 지우기 (진단 자료 파기: uploads/<주문번호>/) */

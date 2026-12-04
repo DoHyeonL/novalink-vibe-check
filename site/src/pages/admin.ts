@@ -147,8 +147,9 @@ function detail(r: Row): string {
     ])}</section>
     <section><h2>제출 자료</h2>${p.purged ? `<p class="mut">${esc(p.purged)}에 파기했습니다.</p>` : info ? kv([
       ['자료 제출일', esc(p.prep || '-')],
-      ['코드', info.code === 'zip' ? `${esc(info.zip?.name || '')} (${fsize(info.zip?.size || 0)}) <a class="ad-dl" id="zipdl" href="/api/admin/orders/${encodeURIComponent(p.id)}/zip">ZIP 받기</a>` : info.code === 'git' ? link(info.repo) : '코드 없이 주소만'],
-      ['진단할 주소', link(info.url)],
+      ['코드 ZIP', info.zip ? `${esc(info.zip.name)} (${fsize(info.zip.size)}) <a class="ad-dl" id="zipdl" href="/api/admin/orders/${encodeURIComponent(p.id)}/zip">ZIP 받기</a>` : '-'],
+      ['GitHub 저장소', link(info.repo)],
+      ['서비스 주소', link(info.url)],
       ['DB', esc({ supabase: 'Supabase', firebase: 'Firebase', no: '없음·모름' }[info.db])],
     ]) + (info.dbText ? `<details class="ad-raw"><summary>DB 구조 보기</summary><pre>${esc(info.dbText)}</pre></details>` : '')
       + (info.accounts ? `<details class="ad-raw"><summary>점검용 계정 보기</summary><pre>${esc(info.accounts)}</pre></details>` : '') : '<p class="mut">아직 제출하지 않았습니다.</p>'}</section>

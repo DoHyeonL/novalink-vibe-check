@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ZIP_MAX_MB } from '../../site/src/data.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'vibe-check-test-'));
 process.env.NODE_ENV = 'test';
@@ -108,7 +109,8 @@ test('진단 신청: 금액은 서버가 정함, 목록 밖 값은 버림, 비�
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['<script>'] })).json.field, 'tools');
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], note: 'api_key=sk-abcdefghijklmnopqrstuv' })).status, 400);
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: false, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).json.field, 'agree');
-  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries'); // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries');
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], svcUrl: 'sf' })).json.field, 'svcUrl'); // 주소 모양 아님 // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
   const r = await alice('POST', '/api/orders', {
     name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '계좌이체',
     svcUrl: 'https://cafe.app', desc: '카페 주문', stage: '유료 판매 중', worries: ['해킹·개인정보 유출', '아무거나'], note: '결제가 걱정돼요', deploy: '배포함',
@@ -163,30 +165,38 @@ test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', a
   assert.equal(r.json.orders[0].member, true);
 });
 
-test('자료 제출: 방법별 필수 칸, ZIP은 올린 파일 없으면 거부, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
-  const sub = (b: Record<string, unknown>) => alice('POST', `/api/orders/${orderId}/submit`, { agree: true, ...b });
-  assert.equal((await sub({})).status, 400); // 방법 안 고름
-  assert.equal((await sub({ code: 'git', repo: '' })).status, 400);
-  assert.equal((await sub({ code: 'zip' })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: '.env', size: 10 } })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: 'a.rar', size: 10 } })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: 'a.zip', size: 101 * 1048576 } })).status, 400);
+test('자료 제출: ZIP·GitHub·서비스 주소 중 하나 이상(여러 개 가능), 주소 형식, ZIP은 올린 파일 없으면 거부, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
+  const sub = (b: Record<string, unknown>) => alice('POST', `/api/orders/${orderId}/submit`, { agree: true, db: 'no', ...b });
+  assert.equal((await sub({ repo: 'github.com/a/b', db: '' })).status, 400); // DB 안 고름
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase' })).status, 400); // Supabase 골랐는데 결과 없음
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'firebase', dbText: '  ' })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase', dbText: '안녕하세요' })).status, 400); // 결과 모양 아님
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'firebase', dbText: '규칙 없음' })).status, 400);
+  assert.equal((await sub({})).status, 400); // 아무것도 안 보냄
+  assert.equal((await sub({ repo: '', url: '' })).status, 400);
+  assert.equal((await sub({ zip: true })).status, 400); // 올린 파일 없음
+  assert.equal((await sub({ repo: 'sf' })).status, 400); // GitHub 주소 모양 아님
+  assert.equal((await sub({ repo: 'gitlab.com/a/b' })).status, 400);
+  assert.equal((await sub({ url: 'sf' })).status, 400); // 주소 모양 아님
+  assert.equal((await sub({ url: 'http://localhost:3000' })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', url: 'sf' })).status, 400); // 둘 다 보내면 둘 다 맞아야
   const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0';
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b', db: 'supabase', dbText: `key: ${jwt}` })).status, 400);
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b', agree: false })).json.field, 'agree');
-  // 정상 구조 결과의 service_role 낱말은 통과(64KB 넘는 붙여넣기도), 진단할 주소는 신청 때 값으로, 점검용 계정 비밀번호는 검사 안 함
-  const dbText = JSON.stringify({ policies: [{ roles: '{service_role}', qual: "(auth.role() = 'service_role'::text)" }] }) + ' '.repeat(100000);
-  const r = await sub({ code: 'git', repo: 'github.com/a/b', db: 'supabase', dbText, accounts: '계정1: t1@a.app / password: test1234' });
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase', dbText: `{"tables": [], "key": "${jwt}"}` })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', agree: false })).json.field, 'agree');
+  // 정상 구조 결과의 service_role 낱말은 통과(64KB 넘는 붙여넣기도), 주소는 https:// 로 정리, 점검용 계정 비밀번호는 검사 안 함
+  const dbText = JSON.stringify({ tables: [], policies: [{ roles: '{service_role}', qual: "(auth.role() = 'service_role'::text)" }] }) + ' '.repeat(100000);
+  const r = await sub({ repo: 'github.com/a/b.git', url: 'cafe.app/', db: 'supabase', dbText, accounts: '계정1: t1@a.app / password: test1234' });
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'prep');
   assert.ok(r.json.order.due);
   const o = await db.get('orders', orderId);
   assert.equal(o!.info!.url, 'https://cafe.app');
+  assert.equal(o!.info!.repo, 'https://github.com/a/b');
   assert.equal(o!.info!.zip, undefined);
   const mail = outbox.find(m => /자료 제출/.test(m.subject))!;
   assert.match(mail.text, /github\.com\/a\/b/);
   assert.doesNotMatch(mail.text, /test1234|service_role/); // 계정·DB 구조 내용은 메일에 안 실음
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b' })).status, 409);
+  assert.equal((await sub({ repo: 'github.com/a/b' })).status, 409);
 });
 
 test('탈퇴: 진행 중인 진단이 있으면 막음', async () => {
@@ -327,11 +337,11 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   const up = (b: Record<string, unknown>) => bob('POST', `/api/orders/${id}/upload`, b);
   assert.equal((await up({ name: '.env', size: 10 })).status, 400);
   assert.equal((await up({ name: 'a.rar', size: 10 })).status, 400);
-  assert.equal((await up({ name: 'a.zip', size: 101 * 1048576 })).status, 400);
+  assert.equal((await up({ name: 'a.zip', size: (ZIP_MAX_MB + 1) * 1048576 })).status, 400);
   const eve = browser();
   await signup(eve, 'eve@example.com');
   assert.equal((await eve('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 10 })).status, 404); // 남의 주문
-  const sub = () => bob('POST', `/api/orders/${id}/submit`, { code: 'zip', agree: true });
+  const sub = () => bob('POST', `/api/orders/${id}/submit`, { zip: true, repo: 'github.com/bob/app', db: 'no', agree: true });
   assert.equal((await sub()).status, 400); // 올릴 곳도 안 받음
   const r = await up({ name: 'my app.zip', size: 4 });
   assert.equal(r.status, 200);
@@ -345,10 +355,14 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   };
   assert.equal((await send({ ...r.json.fields, key: `uploads/${orderId}/x.zip` })).status, 403); // 위치를 바꾸면 서명이 안 맞음
   assert.equal((await send({ ...r.json.fields, max: '999999999' })).status, 403); // 한도를 바꿔도
+  assert.equal((await send(r.json.fields, 'NOPE')).status, 204);
+  assert.equal((await sub()).status, 400); // 이름만 .zip 인 파일 (앞이 PK 아님)
+  assert.equal((await up({ name: 'a'.repeat(200) + '.zip', size: 4 })).status, 400); // 이름이 너무 김
   assert.equal((await send(r.json.fields)).status, 204);
   const s = await sub();
   assert.equal(s.status, 200);
   assert.deepEqual(s.json.order.info.zip, { name: 'my app.zip', size: 4 });
+  assert.equal(s.json.order.info.repo, 'https://github.com/bob/app'); // ZIP 과 GitHub 주소 함께
   assert.equal(s.json.order.upload, undefined); // 저장 위치는 고객에게 안 보냄
   // 관리자만 받기, 받으면 처리 기록
   assert.equal((await bob('GET', `/api/admin/orders/${id}/zip`)).status, 403);

@@ -6,7 +6,7 @@ import { TOOLS, STAGES, WORRIES } from '../data';
 import { me, myProjects, save, logTo, PAID } from '../store';
 import { view, modal, ui, need, go } from '../router';
 import { esc, today, $ } from '../util';
-import { looksSecret, SECRET_MSG } from '../validate';
+import { checkUrl, looksSecret, SECRET_MSG } from '../validate';
 import { fieldErr, goToError } from '../form';
 
 // 첫 번째 칩에 id(tool0 등)를 달아 오류 문구(e-tool0)와 이동 위치로 씀
@@ -39,7 +39,7 @@ export function checkout(): void {
   <div class="box"><h2 style="font-size:18px">프로젝트 간단 정보</h2>
   <div class="qg"><h3 class="qn"><i>1</i>프로젝트 정보</h3>
    <label for="pn">프로젝트 이름${req}</label><input id="pn" type="text" placeholder="예: 동네 카페 주문 웹" aria-required="true">${err('pn')}
-   <label for="c1">서비스 주소 <span class="opt">선택</span></label><input id="c1" type="url" inputmode="url" placeholder="예: https://myapp.vercel.app">${err('c1')}
+   <label for="c1">서비스 주소 <span class="opt">선택</span></label><input id="c1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="예: https://myapp.vercel.app">${err('c1')}
    <label for="c2">어떤 서비스인가요? <span class="opt">선택</span></label><textarea id="c2" placeholder="예: 동네 미용실 예약을 받는 웹입니다."></textarea>${err('c2')}
    <label>현재 상태${req}</label>${chips('stage', STAGES, 'radio')}</div>
   <div class="qg"><h3 class="qn"><i>2</i>사용한 AI 도구${req} <span class="opt">여러 개 선택 가능</span></h3>
@@ -49,7 +49,7 @@ export function checkout(): void {
    <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>${err('c3')}
    <p class="co-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><b>코드와 DB 구조</b>는 결제 후 마이페이지에서, 고른 도구에 맞는 방법으로 안내해 드립니다.</span></p></div></div>
   <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="간편결제">간편결제</label><label><input type="radio" name="pay" value="계좌이체">계좌이체</label></div>
-  <label>증빙</label><div class="chips"><label><input type="radio" name="tax" value="없음" checked>필요 없음</label><label><input type="radio" name="tax" value="현금영수증">현금영수증</label><label><input type="radio" name="tax" value="세금계산서">세금계산서</label></div></div>
+  <div class="co-tax"><label>증빙</label><div class="chips"><label><input type="radio" name="tax" value="없음" checked>필요 없음</label><label><input type="radio" name="tax" value="현금영수증">현금영수증</label><label><input type="radio" name="tax" value="세금계산서">세금계산서</label></div></div></div>
   </div>
   <aside style="flex:1 1 300px;margin-top:0" class="box co-sum"><h2 style="font-size:18px;margin-bottom:12px">주문 요약</h2>
   <p style="font-weight:600">바이브코딩 출시 전 전문 진단</p><p style="font-size:14px;color:var(--mut);margin-bottom:12px">실무 개발자 검토 · 7개 영역 진단 보고서<br>자료를 보낸 날부터 7영업일 안에 전달</p>
@@ -77,7 +77,7 @@ export function checkout(): void {
   };
   const checks: [HTMLElement, () => string][] = [
     [pn, () => text(pn, 60, '프로젝트 이름', true)],
-    [c1, () => text(c1, 500, '서비스 주소')],
+    [c1, () => { if (!c1.value.trim()) return ''; const r = checkUrl(c1.value); return r.ok ? text(c1, 500, '서비스 주소') : r.msg; }],
     [c2, () => text(c2, 1000, '서비스 설명')],
     [$('tool0'), () => (picked('tool') ? '' : '사용한 AI 도구를 하나 이상 골라 주세요.')],
     [$('worry0'), () => (picked('worry') ? '' : '가장 걱정되는 점을 하나 이상 골라 주세요.')],
@@ -109,8 +109,8 @@ export function checkout(): void {
       const id = 'NL-' + Date.now().toString().slice(-6);
       myProjects().unshift({
         id, name: pn.value.trim(), status: 'paid', paid: today(),
-        method: fd.get('pay') as string, tax: fd.get('tax') as string, tools: fd.getAll('tool') as string[],
-        svcUrl: c1.value.trim(), desc: c2.value.trim(), stage: fd.get('stage') as string, worries: fd.getAll('worry') as string[], note: c3.value.trim(),
+        method: fd.get('pay') as string, tax: fd.get('pay') === '계좌이체' ? (fd.get('tax') as string) : '없음', // 증빙은 계좌이체(현금)일 때만 tools: fd.getAll('tool') as string[],
+        svcUrl: c1.value.trim() && (checkUrl(c1.value) as { value: string }).value, desc: c2.value.trim(), stage: fd.get('stage') as string, worries: fd.getAll('worry') as string[], note: c3.value.trim(),
         // 신청 당시 연락처 (화면 칸이 아니라 회원 정보에서 가져옴 → 나중에 회원 정보를 바꿔도 남음)
         applicant: { name: u.name, email: u.email, phone: u.phone },
       });

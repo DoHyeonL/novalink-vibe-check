@@ -5,6 +5,7 @@
    LAYOUT: 1200px 콘텐츠, 섹션은 화면 끝까지, 600px 이하에서 한 줄로 쌓임. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111);--sf:light-dark(#F4F4F2,#1B1B1B);--card:light-dark(#fff,#202020);--ink:light-dark(#111,#F2F2EF);--mut:light-dark(#5E5E5E,#ABABA6);--ln:light-dark(#E2E2DE,#333);--lime:#2d6bff;--limeh:#1f4fe0;--limet:#8fb4ff;--grn:light-dark(#1f4fe0,#8fb4ff);--dark:#111;--red:light-dark(#B42318,#F97066);--amb:light-dark(#B54708,#FDB022);--blu:light-dark(#175CD3,#84CAFF)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important} /* hidden 속성이 .btn 같은 display 규칙에 덮이지 않게 */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Pretendard',system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
 html{scroll-padding-top:80px}
@@ -117,14 +118,18 @@ input[aria-invalid=true]{border-color:var(--red)}
 .s-paid{background:light-dark(#EEF0F3,#26282C);color:var(--ink)}.s-prep{background:color-mix(in srgb,var(--blu) 12%,transparent);color:var(--blu)}.s-done{background:color-mix(in srgb,var(--lime) 16%,transparent);color:light-dark(#1a3fb0,#cfe0ff)}
 .proj{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:20px;border:1px solid var(--ln);border-radius:14px;margin-bottom:12px;background:var(--card)}
 .proj .nm{flex:1 1 240px}.proj .nm b{font-size:18px}.proj .nm span{display:block;font-size:14px;color:var(--mut)}
-.step{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:28px 0}
-.step div{position:relative;padding-top:38px;text-align:center;font-size:14px;color:var(--mut)}
-.step div::before{content:'';position:absolute;top:13px;left:0;right:0;height:3px;background:var(--ln)}
-.step div:first-child::before{left:50%}.step div:last-child::before{right:50%}
-.step div.on::before{background:var(--ink)}.step div.half::before{background:linear-gradient(90deg,var(--ink) 50%,var(--ln) 50%)}
-.step i{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:26px;height:26px;border-radius:50%;background:var(--card);border:3px solid var(--ln)}
-.step .on i,.step .half i{background:var(--lime);border-color:var(--ink)}
-.step b{display:block;color:var(--ink);font-size:15px}
+/* 진행 단계 (마이페이지 상세): 얇은 막대 하나, 단계 이름은 막대 왼쪽·가운데·오른쪽 아래 */
+.step{margin:28px 0}
+.step-bar{height:6px;border-radius:999px;background:var(--ln);overflow:hidden}
+.step-bar i{display:block;height:100%;border-radius:inherit;background:var(--lime)}
+.step ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;padding:0;list-style:none}
+.step li{display:flex;flex-direction:column;gap:2px}
+.step li:nth-child(2){align-items:center;text-align:center}.step li:nth-child(3){align-items:flex-end;text-align:right}
+.step b{font-size:15px;font-weight:600;color:var(--mut)}
+.step .past b{color:var(--ink)}
+.step .now b{color:var(--lime);font-weight:700}
+.step span{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;min-height:1.5em}
+@media(max-width:600px){.step b{font-size:14px}.step span{font-size:12px}}
 .kv{display:grid;grid-template-columns:120px 1fr;gap:8px 16px;font-size:15px}.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
 .box{border:1px solid var(--ln);border-radius:14px;padding:22px;margin-top:16px;background:var(--card)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;z-index:50}
@@ -697,3 +702,53 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .co-next{display:flex;gap:8px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:12px;background:light-dark(#F2F6FF,color-mix(in srgb,var(--lime) 14%,transparent));color:light-dark(#1f4fe0,var(--limet));font-size:14px;line-height:1.6;word-break:keep-all}
 .co-next svg{flex:none;width:18px;height:18px;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .co-next b{font-weight:700}
+
+/* 자료 보내기: 보낼 코드 알약 (채운 것만, 누르면 그 탭으로, 모두 같은 색) */
+.att{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}.att:empty{display:none}
+.att-l{font-size:14px;color:var(--mut);margin-right:2px}
+.att-p{display:inline-flex;align-items:center;max-width:100%;padding:6px 14px;border-radius:999px;border:0;background:color-mix(in srgb,var(--lime) 12%,var(--card));color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#e-cm:empty,#e-db:empty{display:none}
+/* 자료 보내기 문항 제목: * 는 제목에 바로 붙이고, (선택)은 제목과 같은 크기로 */
+.qn .req{margin-left:2px}
+.qn .opt{font-size:inherit;font-weight:500;margin-left:2px}
+/* 도구별 내보내기 안내: 펼쳐져 있으면 −, 표시는 제목 줄 가운데에 */
+.gd summary{position:relative;padding-right:44px}
+.gd summary::after{top:50%;right:16px;transform:translateY(-50%);font-size:22px;line-height:1}
+.gd[open] summary::after{content:'−'}
+.co-next.mt-note{margin-top:10px}
+.co-next .mt-red{color:var(--red)}
+/* 자료 보내기: ZIP 상자 바로 아래 올리기 진행률 / 끊겼을 때 다시 올리기 */
+.zst{margin-top:10px}.zst[hidden]{display:none}
+.upl-bar{height:6px;border-radius:999px;background:var(--ln);overflow:hidden}
+.upl-bar i{display:block;height:100%;border-radius:inherit;background:var(--lime);transition:width .15s linear}
+.upl-s{margin-top:6px;font-size:14px;color:var(--mut);line-height:1.6;word-break:keep-all}.upl-s b{color:var(--ink);font-variant-numeric:tabular-nums}
+.zst.bad .btn{margin-top:2px}
+
+/* 키보드로 고를 때 선택지 둘레 표시 (안의 radio 는 투명), 긴 파일 이름 줄바꿈 */
+.chips label:has(input:focus-visible){outline:2px solid var(--lime);outline-offset:2px}
+.drop span{overflow-wrap:anywhere}
+
+/* 확인 창 (나가기 확인 등): 제목·설명·버튼 둘 */
+.ask>div{max-width:400px;padding:28px 24px 20px}
+.ask h3{font-size:19px;font-weight:700;letter-spacing:-.01em}
+.ask p{margin-top:8px;font-size:15px;line-height:1.6;color:var(--mut);word-break:keep-all}
+.ask-b{display:flex;gap:8px;margin-top:24px}.ask-b .btn{flex:1;justify-content:center}
+
+/* 자료 보내기: 묶음 제목·안내·칸 이름 크게 (읽기 쉽게) */
+.mf .qn{font-size:19px;gap:10px;margin-bottom:6px}
+.mf .qn i{width:26px;height:26px;font-size:14px}
+.mf .hint{font-size:15px;line-height:1.6;word-break:keep-all}
+.mf label{font-size:16px}
+.mf .chips label{font-size:15px}
+.mf .cb{font-size:15px}
+
+/* 회원가입 동의 내용 (목적·항목·보유 기간 + 거부할 권리) */
+button.cb-v{background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.pv{margin:-2px 0 10px 30px;padding:12px 14px;border-radius:10px;background:var(--sf);font-size:13.5px;line-height:1.6;word-break:keep-all}
+.pv[hidden]{display:none}
+.pv table{width:100%;border-collapse:collapse}.pv th{width:68px;padding:2px 8px 2px 0;text-align:left;font-weight:600;vertical-align:top;white-space:nowrap}.pv td{padding:2px 0}
+.pv p{margin-top:8px;color:var(--mut)}.pv a{text-decoration:underline}
+
+/* 진단 신청: 증빙(현금영수증·세금계산서)은 계좌이체를 골랐을 때만 */
+.co-tax{display:none}
+#f:has(input[name=pay][value=계좌이체]:checked) .co-tax{display:block}

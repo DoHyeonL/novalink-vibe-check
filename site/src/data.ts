@@ -49,8 +49,17 @@ export const SUPABASE_SQL = `select json_build_object(
                 where n.nspname = 'public')
 ) as result;`;
 
+/** 붙여 넣은 DB 구조가 그 DB의 결과처럼 보이는지 (엉뚱한 글 막기). 화면·서버 공통
+    Supabase: 위 쿼리 결과(JSON)에는 "tables" 가 들어 있음 / Firebase: Firestore·Storage 규칙(rules_version, match …) 또는 Realtime Database 규칙("rules") */
+export const DB_SHAPE = {
+  supabase: /"tables"\s*:/,
+  firebase: /rules_version|service\s+(cloud\.firestore|firebase\.storage)|match\s+\/|"rules"\s*:/,
+};
+
 /** 코드 ZIP 한도 (브라우저에서 먼저 검사). ⚠ 임시 값 — 서버·S3 정책 정할 때 확정 */
-export const ZIP_MAX_MB = 100;
+export const ZIP_MAX_MB = 1024;
+/** 화면·오류 문구에 쓰는 한도 표기 (1024 → 1GB) */
+export const ZIP_MAX_TEXT = ZIP_MAX_MB >= 1024 && ZIP_MAX_MB % 1024 === 0 ? `${ZIP_MAX_MB / 1024}GB` : `${ZIP_MAX_MB}MB`;
 
 /** 환불 사유 (관리자 화면·서버 공통, 순서 바꾸지 않기) */
 export const REFUND_REASONS = [
@@ -59,14 +68,15 @@ export const REFUND_REASONS = [
   '회사 사정으로 진단 불가',
   '보완 요청 후 7일 동안 보완 없음',
   '약속한 내용과 다르게 진단함',
+  '이용 제한으로 진단 거절·중단 (약관 제12조)',
 ];
 /** 지금 상태에서 고를 수 있는 환불 사유 (환불 규정·약관 제7조 기준. 서버도 같은 함수로 다시 검사)
-    자료 대기: 제출 전 고객 요청·회사 사정 / 진단 중: 기한 초과·회사 사정·(보완 요청 7일 지나면) 보완 없음
+    자료 대기: 제출 전 고객 요청·회사 사정·이용 제한 / 진단 중: 기한 초과·회사 사정·이용 제한·(보완 요청 7일 지나면) 보완 없음
     전달완료: 기한을 넘겨 전달했거나 약속한 내용과 다르게 진단한 경우(전자상거래법 제17조 3항) */
 export function refundReasonsFor(status: 'paid' | 'prep' | 'done' | 'pending', holdExpired: boolean): string[] {
   const R = REFUND_REASONS;
-  if (status === 'paid') return [R[0], R[2]];
-  if (status === 'prep') return holdExpired ? [R[3], R[1], R[2]] : [R[1], R[2]];
+  if (status === 'paid') return [R[0], R[2], R[5]];
+  if (status === 'prep') return holdExpired ? [R[3], R[1], R[2], R[5]] : [R[1], R[2], R[5]];
   if (status === 'done') return [R[4], R[1]];
   return [];
 }
