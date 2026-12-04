@@ -37,6 +37,9 @@ export const bizDaysBetween = (from: string, to: string): number => {
 /** 보고서 전달 기한: 자료 제출일로부터 7영업일 + 보완을 기다린 영업일 (약관 제7조. 서버 days.ts 와 같은 계산) */
 export const dueDay = (prep: string, paused = 0): string => addBizDays(prep, 7 + paused);
 
+/** 시각 "2026.12.04 14:32" (기본은 지금. 입금 기한 = 지금 + BANK_DAYS 일) */
+export const stampAt = (ms = Date.now()): string => { const d = new Date(ms); return `${fmtDay(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
 /** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있어요 (약관 제7조, 7일) */
 export const HOLD_DAYS = 7;
 export const holdEnd = (at: string): string => { const d = parseDay(at); d.setDate(d.getDate() + HOLD_DAYS); return fmtDay(d); };

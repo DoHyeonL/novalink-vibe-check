@@ -2,9 +2,9 @@
 // 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE } from '../../../site/src/data.ts';
-import { checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
-import type { ProjectInfo } from '../../../site/src/types.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER } from '../../../site/src/data.ts';
+import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
+import type { ProjectInfo, TaxInfo } from '../../../site/src/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
 import { files } from '../files.ts';
@@ -12,7 +12,7 @@ import { notifyStaff, alertError } from '../mail.ts';
 import { approve } from '../nicepay.ts';
 import { type Vars, needUser } from '../auth.ts';
 import { today, stamp, dueDay } from '../days.ts';
-import { newOrderId, logTo, toCustomer, markPaid, SUBMIT } from '../orders.ts';
+import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, BANK_APPLY, SUBMIT } from '../orders.ts';
 import type { OrderDoc } from '../types.ts';
 
 export const orders = new Hono<{ Variables: Vars }>();
@@ -49,16 +49,50 @@ orders.post('/', needUser, async c => {
   if ([name, urlIn, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
   // 화면의 필수 동의 5개를 모두 체크했을 때만 true 로 보냄
   if (b.agree !== true) return c.json({ field: 'agree', error: '필수 항목에 모두 동의해 주세요.' }, 400);
+  // 무통장입금(회사 계좌로 직접): 입금자명, 고른 증빙에 필요한 정보 (화면과 같은 규칙)
+  const bank = b.method === '계좌이체';
+  const tax = bank ? pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음') : '없음';
+  let depositor = '', taxInfo: TaxInfo | undefined;
+  if (bank) {
+    depositor = str(b.depositor, 20);
+    if (!depositor) return c.json({ field: 'dep', error: '입금자명을 입력해 주세요.' }, 400);
+    if (depositor.length > 20) return c.json({ field: 'dep', error: '입금자명은 20자까지 쓸 수 있습니다.' }, 400);
+    const t = b.taxInfo ?? {};
+    if (tax === '현금영수증' && t.bizNo !== undefined) {
+      // 사업자 지출증빙용: 사업자등록번호로
+      const no = checkBizNo(String(t.bizNo));
+      if (!no.ok) return c.json({ field: 'txq', error: no.msg }, 400);
+      taxInfo = { bizNo: no.value };
+    } else if (tax === '현금영수증') {
+      const p = checkPhone(String(t.phone ?? ''));
+      if (!p.ok) return c.json({ field: 'txp', error: p.msg }, 400);
+      taxInfo = { phone: p.value };
+    } else if (tax === '세금계산서') {
+      const bizName = str(t.bizName, 50), ceo = str(t.ceo, 30);
+      if (!bizName || bizName.length > 50) return c.json({ field: 'txn', error: '상호를 50자 안으로 입력해 주세요.' }, 400);
+      const no = checkBizNo(String(t.bizNo ?? ''));
+      if (!no.ok) return c.json({ field: 'txb', error: no.msg }, 400);
+      if (!ceo || ceo.length > 30) return c.json({ field: 'txc', error: '대표자 이름을 30자 안으로 입력해 주세요.' }, 400);
+      const em = checkEmail(String(t.email ?? ''));
+      if (!em.ok) return c.json({ field: 'txe', error: em.msg }, 400);
+      taxInfo = { bizName, bizNo: no.value, ceo, email: em.value };
+    }
+    if ([depositor, taxInfo?.bizName ?? '', taxInfo?.ceo ?? ''].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
+  }
   const u = c.var.user!;
   const o: OrderDoc = {
     id: newOrderId(),
     email: u.email,
     name,
-    status: 'pending',
+    // 카드·간편결제는 결제창을 거쳐야 해서 pending, 무통장입금은 바로 입금 대기(고객에게 보임)
+    status: bank ? 'wait' : 'pending',
     amount: config.price.total,
-    method: pick(b.method, ['카드', '간편결제'], '카드'),
-    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙 (지금 서버는 계좌이체를 받지 않음)
-    tax: b.method === '계좌이체' ? pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음') : '없음',
+    method: pick(b.method, ['카드', '간편결제', '계좌이체'], '카드'),
+    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙
+    tax,
+    taxInfo,
+    bank: bank ? { depositor, due: stamp(Date.now() + BANK_DAYS * 86400_000) } : undefined,
+    paid: bank ? today() : undefined,
     tools,
     svcUrl: svcUrl || undefined,
     desc: desc || undefined,
@@ -69,6 +103,12 @@ orders.post('/', needUser, async c => {
     applicant: { name: u.name, email: u.email, phone: u.phone },
     log: [],
   };
+  if (bank) {
+    logTo(o, BANK_APPLY(o.bank!.due, depositor), u.email);
+    await db.put('orders', o.id, o);
+    await sendBankInfo(o);
+    return c.json({ id: o.id, bank: true, order: toCustomer(o) }, 201);
+  }
   await db.put('orders', o.id, o);
   // 결제창에 넘길 값. clientId 는 공개 값, 비밀 키는 서버에만
   return c.json({ id: o.id, amount: o.amount, goodsName: config.goodsName, clientId: config.nicepay.clientId, mode: config.nicepay.mode }, 201);
@@ -104,6 +144,17 @@ orders.post('/:id/mock-pay', needUser, async c => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.email !== c.var.user!.email || o.status !== 'pending') return notFound(c);
   await markPaid(o, 'MOCK-' + o.id);
+  return c.json({ ok: true, order: toCustomer(o) });
+});
+
+/* 입금 전 신청 취소 (무통장입금, 고객 본인만). 입금 확인 뒤에는 환불 절차로 */
+orders.post('/:id/cancel', needUser, async c => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.email !== c.var.user!.email || o.status === 'pending') return notFound(c);
+  if (o.status !== 'wait' || o.cancel) return c.json({ error: '입금을 기다리는 신청만 취소할 수 있습니다. 이미 입금하셨다면 문의해 주세요.' }, 409);
+  o.cancel = { at: today(), why: CANCEL_BY_USER };
+  logTo(o, CANCEL_BY_USER, o.email);
+  await db.put('orders', o.id, o);
   return c.json({ ok: true, order: toCustomer(o) });
 });
 

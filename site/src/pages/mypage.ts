@@ -1,4 +1,6 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
+import { CANCEL_BY_USER, bankDueText } from '../data';
+import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
 import { S, me, myProjects, save, logTo, SUBMIT } from '../store';
 import { view, modal, ui, need, header, render, ask } from '../router';
@@ -12,8 +14,11 @@ import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, checkRepo,
 function board(ps: Project[]): string {
   const arrow = '<span class="barr" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg></span>';
   const cols = BCOL.map(([k, l, ic], i) => {
-    const its = ps.filter(p => p.status === k);
+    // 입금 대기(무통장입금)는 첫 칸(결제완료)에 함께 보여요
+    const its = ps.filter(p => p.status === k || (k === 'paid' && p.status === 'wait'));
     const cards = its.map(p => {
+      if (p.cancel) return `<div class="bcard"><b>${esc(p.name)}</b><small>${esc(p.cancel.at)} 신청 취소</small><button class="pill pk2" data-open="${esc(p.id)}">취소 내역 보기</button></div>`;
+      if (p.status === 'wait') return `<div class="bcard"><b>${esc(p.name)}</b><small>입금 기한 ${esc(p.bank?.due || '')}</small><button class="pill pk1" data-open="${esc(p.id)}">입금 안내 보기</button></div>`;
       const d = p.refund ? `${esc(p.refund.at)} 환불` : k === 'paid' ? `${esc(p.paid)} 결제` : k === 'prep' ? `${esc(p.prep || p.paid)} 진단 시작` : `${esc(p.done || '')} 전달`;
       const b = p.refund
         ? `<button class="pill pk2" data-open="${esc(p.id)}">환불 내역 보기</button>`
@@ -35,7 +40,7 @@ function board(ps: Project[]): string {
 /* 진행 단계: 막대 하나 + 아래 단계 이름 3개. 결제완료 0% → 보고서 준비중 50% → 보고서 전달완료 100% (애니메이션 없음) */
 function stepper(p: Project): string {
   const at = ({ paid: 0, prep: 1, done: 2 } as Record<string, number>)[p.status] ?? 0;
-  const steps: [string, string | undefined][] = [['결제완료', p.paid], ['보고서 준비중', p.prep], ['보고서 전달완료', p.done]];
+  const steps: [string, string | undefined][] = [[p.status === 'wait' ? '입금 대기' : '결제완료', p.status === 'wait' ? '' : p.paid], ['보고서 준비중', p.prep], ['보고서 전달완료', p.done]];
   return `<div class="step"><div class="step-bar" role="progressbar" aria-label="진행 단계" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${at * 50}"><i style="width:${at * 50}%"></i></div><ol>${steps.map(([name, day], k) =>
     `<li class="${k === at ? 'now' : k < at ? 'past' : 'next'}"${k === at ? ' aria-current="step"' : ''}><b>${name}</b><span>${esc(day || '')}</span></li>`).join('')}</ol></div>`;
 }
@@ -43,7 +48,9 @@ function stepper(p: Project): string {
 function detail(p: Project): string {
   const info = p.info;
   let act = '';
-  if (p.refund) act = `<div class="box"><h3 style="font-size:18px">환불했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${esc(p.refund.at)}에 결제를 취소했습니다. 카드사 사정에 따라 실제 반영까지 며칠 걸릴 수 있습니다.</p></div>`;
+  if (p.cancel) act = `<div class="box"><h3 style="font-size:18px">신청을 취소했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${esc(p.cancel.at)} · ${esc(p.cancel.why)}. 다시 진단받으려면 새로 신청해 주세요.</p></div>`;
+  else if (p.refund) act = `<div class="box"><h3 style="font-size:18px">환불했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${p.method === '계좌이체' ? `${esc(p.refund.at)}에 알려 주신 계좌로 121,000원을 돌려드렸습니다.` : `${esc(p.refund.at)}에 결제를 취소했습니다. 카드사 사정에 따라 실제 반영까지 며칠 걸릴 수 있습니다.`}</p></div>`;
+  else if (p.status === 'wait' && p.bank) act = `<div class="box wt"><h3>입금 대기 중</h3><p class="wt-d">${bankDueText(p.bank.due)}까지 입금해 주세요</p>${bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, false)}<button type="button" class="btn ghost sm" id="bcx" style="margin-top:16px">신청 취소</button></div>`;
   else if (p.status === 'paid') act = materialsForm(p);
   else if (p.hold) act = `<div class="box"><h3 style="font-size:18px">자료 보완을 기다리고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">담당 개발자가 전화로 요청드린 내용이에요: <b>${esc(p.hold.what)}</b></p><p style="color:var(--mut);font-size:15px;margin-top:4px">보완해 주시면 진단을 이어 가요. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있어요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
@@ -51,10 +58,10 @@ function detail(p: Project): string {
     <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>진단 결과 브리핑 전화가 갑니다</b><p>고객님의 프로젝트를 직접 진단한 실무 개발자가 <b>1:1로 진단 결과를 브리핑</b>해 드립니다. 보고서를 보며 궁금하셨던 기술적인 질문은 이때 편하게 물어봐 주세요.</p><p>브리핑은 보고서 전달 후 30일 안에 <b>1회 무료</b>로 진행되며, <b>070</b>으로 시작하는 번호로 연락드립니다. 꼭 받아 주세요.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
-  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span></div>
-  ${stepper(p)}${act}
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : ST[p.status][1]}">${p.cancel ? '신청 취소' : ST[p.status][0]}</span></div>
+  ${p.cancel ? '' : stepper(p)}${act}
   <div class="box"><h3 style="font-size:17px;margin-bottom:14px">주문 정보</h3><dl class="kv">${rows([
-    ['주문번호', p.id], ['결제일', p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method],
+    ['주문번호', p.id], [p.status === 'wait' ? '신청일' : '결제일', p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method],
     ['서비스 주소', p.svcUrl], ['서비스 상태', p.stage], ['사용 도구', (p.tools || []).join(', ') || '-'],
     ['걱정되는 점', [(p.worries || []).join(', '), p.note].filter(Boolean).join(' / ')],
   ])}</dl></div>
@@ -433,7 +440,7 @@ function inquiry(): string {
    결제·환불 기록은 전자상거래법에 따라 5년 따로 보관(그 밖의 용도로 안 씀), 남은 진단 자료가 있으면 파기 */
 
 /** 아직 끝나지 않은 진단 */
-const ongoing = (ps: Project[]) => ps.filter(p => !p.refund && p.status !== 'done');
+const ongoing = (ps: Project[]) => ps.filter(p => !p.refund && !p.cancel && p.status !== 'done');
 
 function withdraw(u: User, ps: Project[]): string {
   const open = ongoing(ps);
@@ -502,6 +509,15 @@ export function mypage(): void {
   const sel = ps.find(x => x.id === ui.sel);
   if (sel && document.getElementById('ff')) bindMaterials(sel);
   if (sel) bindReport(sel);
+  // 입금 전 신청 취소 (실서비스: POST /api/orders/:id/cancel)
+  const bcx = document.getElementById('bcx');
+  if (sel && bcx) bcx.onclick = async () => {
+    if (!(await ask('신청을 취소할까요?', '입금 전이라 바로 취소돼요. 이미 입금하셨다면 취소하지 말고 문의해 주세요.', '신청 취소', '돌아가기'))) return;
+    sel.cancel = { at: today(), why: CANCEL_BY_USER };
+    logTo(sel, CANCEL_BY_USER);
+    save();
+    render();
+  };
   if (ui.tab === 'withdraw') bindWithdraw(u);
 
   // 비밀번호 바꾸기: 지금 비밀번호 확인 → 가입과 같은 규칙 (실서비스: POST /api/auth/password, 다른 기기 로그인은 끊김)

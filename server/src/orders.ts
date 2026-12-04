@@ -6,9 +6,14 @@ import { files } from './files.ts';
 import { sendMail, notifyStaff } from './mail.ts';
 import { today, stamp, dueDay, purgeDay } from './days.ts';
 import type { OrderDoc } from './types.ts';
+import { bankLine } from '../../site/src/data.ts';
+import { CANCEL_EXPIRED, bankDueText } from '../../site/src/data.ts';
 
 /** 처리 기록 문구 (화면 store.ts 와 같은 문구) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
+/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 (화면 store.ts 와 같은 문구) */
+export const BANK_APPLY = (due: string, depositor: string) => `무통장입금 신청 (입금자명 ${depositor}, 입금 기한 ${due}, 환불 규정·진단 시작 후 환불 불가 안내에 동의)`;
+export const BANK_OK = '입금 확인 → 결제 완료';
 export const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
 
 /** 환불 사유·상태별 고를 수 있는 사유: 화면과 같은 목록 (site/src/data.ts) */
@@ -39,23 +44,45 @@ export function toAdmin(o: OrderDoc, member: boolean) {
   };
 }
 
-/* ───── 결제 확정 (나이스페이 승인 성공 뒤에만) ───── */
-export async function markPaid(o: OrderDoc, tid: string) {
+/* ───── 무통장입금 안내 메일 (신청 직후). 화면 checkout.ts bankInfo 와 같은 내용 ───── */
+export async function sendBankInfo(o: OrderDoc) {
+  await sendMail({
+    to: o.applicant.email,
+    subject: `[노바링크] 입금 안내 (${o.id})`,
+    text: [
+      `${o.applicant.name}님, 진단 신청이 접수되었습니다. 아래 계좌로 입금해 주세요.`,
+      '',
+      `입금 계좌: ${bankLine()}`,
+      `입금 금액: ${o.amount.toLocaleString('ko-KR')}원 (부가세 포함)`,
+      `입금자명: ${o.bank!.depositor}`,
+      `입금 기한: ${bankDueText(o.bank!.due)}까지`,
+      `주문번호: ${o.id} (프로젝트: ${o.name})`,
+      '',
+      '입금이 확인되면 결제완료로 바뀌고, 그때부터 마이페이지에서 프로젝트 자료를 보낼 수 있습니다. 기한까지 입금이 없으면 신청은 자동으로 취소됩니다.',
+      '',
+      '노바링크 · 070-7537-0823 · connect@novalink.co.kr',
+    ].join('\n'),
+  });
+  await notifyStaff(`새 무통장입금 신청 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})\n입금자명: ${o.bank!.depositor} · 기한 ${o.bank!.due}\n증빙: ${o.tax}`);
+}
+
+/* ───── 결제 확정 (나이스페이 승인 성공 뒤, 또는 관리자가 무통장입금을 확인한 뒤) ───── */
+export async function markPaid(o: OrderDoc, tid: string | undefined, by = o.email) {
   o.status = 'paid';
   o.paid = today();
   o.tid = tid;
-  logTo(o, PAID, o.email);
+  logTo(o, tid ? PAID : BANK_OK, by);
   await db.put('orders', o.id, o);
   // 계약 내용 안내 (전자상거래법 제13조: 계약 뒤 계약 내용을 문서로). 메일이 실패해도 결제는 그대로
   await sendMail({
     to: o.applicant.email,
     subject: `[노바링크] 진단 신청이 접수되었습니다 (${o.id})`,
     text: [
-      `${o.applicant.name}님, 결제가 완료되었습니다.`,
+      `${o.applicant.name}님, ${tid ? '결제가 완료되었습니다' : '입금이 확인되었습니다'}.`,
       '',
       `주문번호: ${o.id}`,
       `상품: ${config.goodsName} (프로젝트: ${o.name})`,
-      `결제 금액: ${o.amount.toLocaleString('ko-KR')}원 (부가세 포함)`,
+      `결제 금액: ${o.amount.toLocaleString('ko-KR')}원 (부가세 포함, ${tid ? o.method : '무통장입금'})`,
       `결제일: ${o.paid}`,
       '',
       '이제 마이페이지에서 프로젝트 자료를 보내 주세요. 자료를 보낸 날부터 7영업일 안에 보고서를 전달합니다.',
@@ -87,6 +114,18 @@ export async function runPurge(now = Date.now()) {
   const t = today(now);
   let n = 0;
   for (const o of await db.all('orders')) {
+    // 입금 기한(그날 자정)이 지난 무통장입금 신청은 자동 취소하고 메일로 알림
+    if (o.status === 'wait' && !o.cancel && o.bank && o.bank.due < stamp(now)) {
+      o.cancel = { at: t, why: CANCEL_EXPIRED };
+      logTo(o, `${CANCEL_EXPIRED} (기한 ${o.bank.due})`, '시스템');
+      await db.put('orders', o.id, o);
+      await sendMail({
+        to: o.applicant.email,
+        subject: `[노바링크] 입금 기한이 지나 신청이 취소되었습니다 (${o.id})`,
+        text: [`${o.applicant.name}님, ${bankDueText(o.bank.due)}까지 입금이 확인되지 않아 진단 신청(${o.name})이 취소되었습니다.`, '이미 입금하셨다면 연락 주세요. 확인 후 바로 처리해 드립니다.', '', '노바링크 · 070-7537-0823 · connect@novalink.co.kr'].join('\n'),
+      });
+      continue;
+    }
     const from = purgeFrom(o);
     if (!o.purged && from && purgeDay(from) <= t) {
       await purge(o, '시스템', `진단 자료 자동 파기 (기한 ${purgeDay(from)}, 받은 파일·접근 정보 삭제)`);
