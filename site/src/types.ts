@@ -12,7 +12,7 @@ export interface User {
   admin?: boolean;
 }
 
-/** 고객이 마이페이지에서 제출한 진단 자료 (보고서 전달 후 30일에 통째로 파기) */
+/** 고객이 마이페이지에서 제출한 진단 자료 (보고서 전달 후 180일에 통째로 파기) */
 export interface ProjectInfo {
   /* 코드: ZIP · GitHub 주소 · 서비스 주소 중 하나 이상 (여러 개 함께 보내도 됨) */
   zip?: { name: string; size: number };
@@ -53,7 +53,7 @@ export interface Project {
   applicant?: { name: string; email: string; phone: string };
   /** 올린 보고서 (데모는 파일 이름·크기만. 실서비스는 저장소 주소) */
   report?: { name: string; size: number; at: string };
-  /** 진단 자료 파기일 (보고서 전달 후 30일 안) */
+  /** 진단 자료 파기일 (보고서 전달 후 180일) */
   purged?: string;
   /** 환불 처리 */
   refund?: { at: string; reason: string };

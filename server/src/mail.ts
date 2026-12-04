@@ -23,7 +23,7 @@ export async function sendMail(m: Mail): Promise<boolean> {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.mail.resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: config.mail.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo }),
+      body: JSON.stringify({ from: config.mail.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo || config.mail.replyTo }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!r.ok) console.error('[메일] 발송 실패', r.status, await r.text());

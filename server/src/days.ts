@@ -49,6 +49,6 @@ export const dueDay = (prep: string, paused = 0) => addBizDays(prep, 7 + paused)
 export const HOLD_DAYS = 7;
 export const holdEnd = (at: string) => addDays(at, HOLD_DAYS);
 
-/** 진단 자료 파기일: 보고서 전달(또는 환불) 후 30일 (약관 제8조, 개인정보처리방침 2조) */
-export const PURGE_DAYS = 30;
+/** 진단 자료 파기일: 보고서 전달(또는 환불) 후 180일 (약관 제8조, 개인정보처리방침 2조) */
+export const PURGE_DAYS = 180;
 export const purgeDay = (from: string) => addDays(from, PURGE_DAYS);
