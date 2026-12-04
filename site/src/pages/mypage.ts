@@ -1,9 +1,11 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
 import { BCOL, ST, GUIDES, SUPABASE_SQL, ZIP_MAX_MB, guideKey } from '../data';
-import { S, me, myProjects, save, logTo, SUBMIT } from '../store';
-import { view, modal, ui, need, header, render } from '../router';
-import type { Project, ProjectInfo, User } from '../types';
-import { esc, $, dueDay, fsize, today } from '../util';
+import { S, be, me, myProjects, loadMe } from '../store';
+import type { Me } from '../backend';
+import { view, ui, need, header, render } from '../router';
+import type { Project, ProjectInfo } from '../types';
+import { esc, $, dueDay, fsize } from '../util';
+import { busy } from './auth';
 import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
 import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, looksSecret, SECRET_MSG } from '../validate';
 
@@ -46,7 +48,7 @@ function detail(p: Project): string {
   else if (p.hold) act = `<div class="box"><h3 style="font-size:18px">자료 보완을 기다리고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">담당 개발자가 전화로 요청드린 내용이에요: <b>${esc(p.hold.what)}</b></p><p style="color:var(--mut);font-size:15px;margin-top:4px">보완해 주시면 진단을 이어 가요. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있어요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
-    <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
+    <div class="cta" style="margin-top:18px">${p.report ? `<button class="btn" data-rpt>보고서 보기</button><button class="btn lm" data-rpt="dl">PDF 내려받기</button>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>진단 결과 브리핑 전화가 갑니다</b><p>고객님의 프로젝트를 직접 진단한 실무 개발자가 <b>1:1로 진단 결과를 브리핑</b>해 드립니다. 보고서를 보며 궁금하셨던 기술적인 질문은 이때 편하게 물어봐 주세요.</p><p>브리핑은 보고서 전달 후 30일 안에 <b>1회 무료</b>로 진행되며, <b>070</b>으로 시작하는 번호로 연락드립니다. 꼭 받아 주세요.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span></div>
@@ -157,7 +159,7 @@ function bindMaterials(p: Project): void {
   ff.addEventListener('input', () => { if (tried) validate(); });
   ff.addEventListener('change', e => { if (tried && e.target !== m4) validate(); });
 
-  ff.onsubmit = e => {
+  ff.onsubmit = async e => {
     e.preventDefault();
     tried = true;
     const bad = validate();
@@ -168,48 +170,33 @@ function bindMaterials(p: Project): void {
     const cm = f.get('cm') as ProjectInfo['code'], db = f.get('db') as ProjectInfo['db'];
     const dbText = db === 'supabase' ? v('m6') : db === 'firebase' ? v('m7') : '';
     const file = m4.files?.[0];
-    p.info = {
+    const info = {
       code: cm,
-      zip: cm === 'zip' && file ? { name: file.name, size: file.size } : undefined,
       repo: cm === 'git' ? v('m5') : undefined,
       url: v('m1') || p.svcUrl || undefined,
       db, dbText: dbText || undefined, accounts: v('m8') || undefined,
     };
-    p.status = 'prep';
-    p.prep = today();
-    logTo(p, SUBMIT);
-    save();
+    const btn = ff.querySelector<HTMLButtonElement>('button:not([type=button])')!, label = btn.textContent;
+    busy(ff, true);
+    const r = await be.submit(p.id, info, cm === 'zip' ? file : undefined, x => (btn.textContent = `파일 올리는 중 ${Math.round(x * 100)}%`));
+    busy(ff, false);
+    btn.textContent = label;
+    if (!r.ok) {
+      // 서버가 짚은 칸 아래에 (ZIP·동의 등). 칸을 모르면 제출 버튼 위 확인 칸 아래에
+      const el = r.field === 'zip' ? m4 : r.field === 'agree' ? $('fa') : $('fa');
+      fieldErr(el, r.error);
+      if (el === m4) (m4.closest('.drop') as HTMLElement).scrollIntoView({ block: 'center' });
+      else goToError(el);
+      return;
+    }
     render();
   };
 }
 
-/** 보고서 파일 주소 (서버 server/src/routes/orders.ts). 기본은 브라우저에서 열기, ?download=1 은 내려받기 */
-const reportUrl = (id: string): string => `/api/orders/${encodeURIComponent(id)}/report`;
-
-/* 데모(브라우저 안 저장)에는 실제 파일이 없어, 보고서 대신 한 쪽짜리 예시 PDF를 만들어 새 탭에서 열거나 내려받음.
-   화면을 서버에 연결하면 DEMO를 false로 → 링크가 그대로 서버의 보고서를 엶(새 탭의 브라우저 PDF 화면 오른쪽 위에 저장 버튼) */
-const DEMO = true;
-function demoPdf(): string {
-  const body = 'BT /F1 20 Tf 72 740 Td (Novalink demo report) Tj 0 -32 Td /F1 12 Tf (The real report PDF opens here.) Tj ET';
-  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>',
-    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', '<</Length ' + body.length + '>>stream\n' + body + '\nendstream'];
-  let pdf = '%PDF-1.4\n';
-  const at: number[] = [];
-  objs.forEach((o, i) => { at.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
-  const x = pdf.length;
-  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')
-    + 'trailer\n<</Size ' + (objs.length + 1) + '/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF';
-  return URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
-}
+/** 보고서 보기·내려받기 (서버: 주인·관리자만 열림. 체험판: 한 쪽짜리 예시 PDF) */
 function bindReport(p: Project): void {
-  if (!DEMO || !p.report) return;
-  view.querySelectorAll<HTMLAnchorElement>('[data-rpt]').forEach(a => (a.onclick = e => {
-    e.preventDefault();
-    const u = demoPdf();
-    if (a.dataset.rpt === 'dl') { const d = document.createElement('a'); d.href = u; d.download = p.report!.name; d.click(); }
-    else window.open(u, '_blank', 'noopener');
-  }));
+  if (!p.report) return;
+  view.querySelectorAll<HTMLElement>('[data-rpt]').forEach(a => (a.onclick = () => be.openReport(p, a.dataset.rpt === 'dl')));
 }
 
 /* ───── 문의하기 ───── */
@@ -234,7 +221,7 @@ function inquiry(): string {
 /** 아직 끝나지 않은 진단 */
 const ongoing = (ps: Project[]) => ps.filter(p => !p.refund && p.status !== 'done');
 
-function withdraw(u: User, ps: Project[]): string {
+function withdraw(u: Me, ps: Project[]): string {
   const open = ongoing(ps);
   const head = '<button class="lnk" data-tab="account" style="font-size:15px">← 회원 정보</button><h1 style="font-size:28px;margin-top:12px">회원 탈퇴</h1>';
   if (open.length) return `${head}<div class="box" style="max-width:560px"><h2 style="font-size:18px">진행 중인 진단이 있어 지금은 탈퇴할 수 없습니다</h2>
@@ -251,23 +238,32 @@ function withdraw(u: User, ps: Project[]): string {
     <button class="btn" style="margin-top:20px">탈퇴하기</button></form>`;
 }
 
-function bindWithdraw(u: User): void {
+function bindWithdraw(): void {
   const f = document.getElementById('wf') as HTMLFormElement | null;
   if (!f) return;
   limitTyping($<HTMLInputElement>('wp'), LIMITS.password);
-  f.onsubmit = e => {
+  f.onsubmit = async e => {
     e.preventDefault();
     const wp = $<HTMLInputElement>('wp'), wc = $<HTMLInputElement>('wc');
-    const m1 = !wp.value ? '비밀번호를 입력해 주세요.' : wp.value !== u.pw ? '비밀번호가 맞지 않습니다.' : '';
+    const m1 = !wp.value ? '비밀번호를 입력해 주세요.' : '';
     const m2 = wc.checked ? '' : '안내를 확인하고 체크해 주세요.';
     fieldErr(wp, m1);
     fieldErr(wc, m2);
     if (m1 || m2) { goToError(m1 ? wp : wc); return; }
-    // 데모: 회원 정보만 지우고, 신청·결제 기록(S.projects)은 관리자 화면의 보관 기록으로 남김
-    S.users = S.users.filter(x => x !== u);
-    S.session = null;
+    // 회원 정보만 지우고, 결제 기록은 전자상거래법에 따라 따로 보관 (서버가 처리)
+    busy(f, true);
+    const r = await be.withdraw(wp.value);
+    busy(f, false);
+    if (!r.ok) {
+      // 그사이 새 진단이 생겼으면 화면을 다시 그려 목록을 보여 줌
+      if ('open' in r && r.open?.length) { render(); return; }
+      fieldErr(wp, r.error);
+      goToError(wp);
+      return;
+    }
+    S.user = null;
+    S.projects = [];
     ui.tab = 'projects';
-    save();
     header();
     view.innerHTML = '<div class="auth" style="text-align:center"><h1>탈퇴했습니다</h1><p style="color:var(--mut);margin-top:8px">그동안 노바링크를 이용해 주셔서 감사합니다.</p><button class="btn full" style="margin-top:24px" data-route="home">홈으로</button></div>';
   };
@@ -291,7 +287,7 @@ export function mypage(): void {
   else if (ui.sel && ps.find(p => p.id === ui.sel)) body = detail(ps.find(p => p.id === ui.sel)!);
   else body = `<h1 style="font-size:28px">진단 프로젝트 내역</h1>
   ${board(ps)}
-  ${u.email === 'demo@novalink.kr' ? '<p class="fine">데모 계정의 프로젝트는 진행 상태를 보여 주기 위한 샘플입니다.</p>' : ''}`;
+  ${be.demo && u.email === 'demo@novalink.kr' ? '<p class="fine">데모 계정의 프로젝트는 진행 상태를 보여 주기 위한 샘플입니다.</p>' : ''}`;
   const tab = ui.tab;
   view.innerHTML = `<div class="wrap app"><nav class="side" aria-label="마이페이지 메뉴"><p style="font-size:14px;color:var(--mut);padding:0 14px 10px">${esc(u.name)}님</p>
   <button class="${tab === 'projects' ? 'on' : ''}" data-tab="projects">진단 프로젝트 내역</button><button class="${tab === 'account' || tab === 'withdraw' ? 'on' : ''}" data-tab="account">회원 정보</button><button class="${tab === 'inquiry' ? 'on' : ''}" data-tab="inquiry">문의하기</button><button data-buy>새 진단 신청</button><button data-act="logout">로그아웃</button></nav>
@@ -301,18 +297,18 @@ export function mypage(): void {
   const sel = ps.find(x => x.id === ui.sel);
   if (sel && document.getElementById('ff')) bindMaterials(sel);
   if (sel) bindReport(sel);
-  if (ui.tab === 'withdraw') bindWithdraw(u);
+  if (ui.tab === 'withdraw') bindWithdraw();
 
   // 비밀번호 바꾸기: 지금 비밀번호 확인 → 가입과 같은 규칙 (실서비스: POST /api/auth/password, 다른 기기 로그인은 끊김)
   const pf = document.getElementById('pf') as HTMLFormElement | null;
   if (pf) {
     const pc = $<HTMLInputElement>('pc'), p1 = $<HTMLInputElement>('pn1'), p2 = $<HTMLInputElement>('pn2');
     [pc, p1, p2].forEach(x => limitTyping(x, LIMITS.password));
-    pf.onsubmit = e => {
+    pf.onsubmit = async e => {
       e.preventDefault();
       const r = checkPassword(p1.value);
       const errs: [HTMLInputElement, string][] = [
-        [pc, !pc.value ? '지금 비밀번호를 입력해 주세요.' : pc.value !== u.pw ? '지금 비밀번호가 맞지 않습니다.' : ''],
+        [pc, !pc.value ? '지금 비밀번호를 입력해 주세요.' : ''],
         [p1, !r.ok ? r.msg : p1.value === pc.value ? '지금 비밀번호와 다른 비밀번호로 만들어 주세요.' : ''],
         [p2, !p2.value ? '새 비밀번호를 한 번 더 입력해 주세요.' : p1.value !== p2.value ? '비밀번호가 서로 다릅니다.' : ''],
       ];
@@ -320,8 +316,15 @@ export function mypage(): void {
       $('pm').innerHTML = '';
       const bad = errs.find(([, m]) => m);
       if (bad) { goToError(bad[0]); return; }
-      u.pw = p1.value;
-      save();
+      busy(pf, true);
+      const c = await be.changePassword(pc.value, p1.value);
+      busy(pf, false);
+      if (!c.ok) {
+        const el = c.field === 'password' ? p1 : pc;
+        fieldErr(el, c.error);
+        goToError(el);
+        return;
+      }
       pf.reset();
       $('pm').innerHTML = '<p class="ok">비밀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.</p>';
     };
@@ -333,7 +336,7 @@ export function mypage(): void {
     limitTyping($<HTMLInputElement>('an'), LIMITS.name);
     phoneOnly($<HTMLInputElement>('ap'));
   }
-  if (af) af.onsubmit = e => {
+  if (af) af.onsubmit = async e => {
     e.preventDefault();
     const an = $<HTMLInputElement>('an'), ap = $<HTMLInputElement>('ap');
     const rn = checkName(an.value), rp = checkPhone(ap.value);
@@ -344,9 +347,18 @@ export function mypage(): void {
       goToError(!rn.ok ? an : ap);
       return;
     }
-    an.value = u.name = rn.value;
-    ap.value = u.phone = rp.value;
-    save();
+    busy(af, true);
+    const r = await be.updateMe(rn.value, rp.value);
+    busy(af, false);
+    if (!r.ok) {
+      const el = r.field === 'phone' ? ap : an;
+      fieldErr(el, r.error);
+      goToError(el);
+      return;
+    }
+    await loadMe();
+    an.value = rn.value;
+    ap.value = rp.value;
     header();
     $('am').innerHTML = '<p class="ok">저장되었습니다.</p>';
   };

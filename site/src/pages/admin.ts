@@ -7,24 +7,22 @@
 // - 상태 변경·환불·파기는 서버 API에서 권한을 다시 확인하고, 처리 기록(log)도 서버가 남겨요
 // - 환불은 나이스페이 취소 API를 서버에서 호출한 뒤 성공했을 때만 기록
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 열 수 있는 짧은 만료 주소로 보여 줘요
-import { S, me, save, logTo, purgeDue, purgeInfo } from '../store';
+import { S, be, me } from '../store';
+import type { AdminOrder, Res } from '../backend';
 import { view, ui, need, render } from '../router';
-import type { Project, User } from '../types';
-import { esc, $, today, dueDay, fsize, parseDay, bizDaysBetween, holdEnd } from '../util';
+import type { Project } from '../types';
+import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
+import { busy } from './auth';
 import { refundReasonsFor } from '../data';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;
 const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
-/* 데모(브라우저 안 저장)에는 고객이 올린 실제 ZIP 이 없어 누르면 안내만. 서버에 연결하면 false → 서버가 S3 임시 주소로 보내 줌 */
-const DEMO = true;
+/** user: 지금도 회원이면 {} (탈퇴했으면 없음. 이름·연락처는 신청 당시 값 applicant 를 씀) */
+type Row = { email: string; p: AdminOrder; user?: { name?: string; phone?: string } };
 
-type Row = { email: string; p: Project; user?: User };
-
-const rows = (): Row[] =>
-  Object.entries(S.projects)
-    .flatMap(([email, ps]) => ps.map(p => ({ email, p, user: S.users.find(u => u.email === email) })))
-    .sort((a, b) => b.p.paid.localeCompare(a.p.paid));
+/** 목록은 서버가 최신순으로 줌 (화면을 그리기 전에 router.ts 가 받아 둠) */
+const rows = (): Row[] => S.admin.map(p => ({ email: p.email, p, user: p.member ? {} : undefined }));
 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
@@ -54,13 +52,13 @@ const holdTag = (h: NonNullable<Project['hold']>) => {
 };
 
 /** 목록 한 줄의 "다음 할 일" */
-function next(p: Project): string {
+function next(p: AdminOrder): string {
   if (p.refund) return `<span class="mut">${esc(p.refund.at)} 환불</span>`;
   if (p.status === 'paid') return '<span class="mut">고객 자료를 기다리는 중</span>';
   if (p.hold) return holdTag(p.hold);
   if (p.status === 'prep') return dday(dueDay(p.prep!, p.paused), '전달 기한');
   if (p.purged) return `<span class="mut">${esc(p.purged)} 자료 파기함</span>`;
-  return dday(purgeDue(p), '자동 파기');
+  return p.purgeDue ? dday(p.purgeDue, '자동 파기') : '';
 }
 
 const stateName = (p: Project) => (p.refund ? '환불' : { paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
@@ -114,7 +112,7 @@ function detail(r: Row): string {
   } else if (p.purged) {
     act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>${refundForm(p)}`;
   } else {
-    act = `<h2>진단 자료 자동 파기</h2><p>${dday(purgeDue(p), '파기 예정')}</p>
+    act = `<h2>진단 자료 자동 파기</h2><p>${(p.purgeDue ? dday(p.purgeDue, '파기 예정') : '')}</p>
     <p class="mut sm">기한이 되면 받은 파일과 접근 정보가 자동으로 지워집니다.</p>
     <details class="ad-rf"><summary>보고서 다시 올리기</summary>${reportForm('이 파일로 바꾸기')}<p class="mut sm">잘못 올린 파일을 바꿉니다. 전달일과 파기 기한은 그대로입니다.</p></details>
     <details class="ad-rf"><summary>기한 전에 지금 파기</summary><form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 내려받은 사본을 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
@@ -230,95 +228,79 @@ export function admin(): void {
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer?.files[0] || null); };
-    rpf.onsubmit = e => {
+    rpf.onsubmit = async e => {
       e.preventDefault();
       const f = check();
       if (!f) { drop.hidden = false; row.hidden = true; fi.focus(); return; }
-      if (p.status === 'done') {
-        logTo(p, `보고서 다시 올림 (${p.report?.name} → ${f.name}, ${fsize(f.size)})`);
-        p.report = { name: f.name, size: f.size, at: today() };
-      } else {
-        p.report = { name: f.name, size: f.size, at: today() }; // 데모: 파일 자체는 저장하지 않음
-        p.status = 'done';
-        p.done = today();
-        logTo(p, `보고서 전달 (${f.name}, ${fsize(f.size)})`);
-      }
-      save();
-      render();
+      await run(rpf, be.admin.report(p.id, f), $('e-rpfile'));
     };
   }
 
   // 고객 코드 ZIP 받기 (실서비스: 서버가 받을 때마다 처리 기록을 남기고 S3 5분 임시 주소로 보냄)
   const zipdl = document.getElementById('zipdl');
-  if (zipdl && DEMO) zipdl.onclick = e => {
+  if (zipdl) zipdl.onclick = async e => {
     e.preventDefault();
-    logTo(p, `코드 ZIP 내려받음 (${p.info?.zip?.name})`);
-    save();
-    alert('데모에는 실제 파일이 없습니다. 서버에 연결하면 고객이 올린 ZIP 파일이 내려받아집니다.');
-    render();
+    await be.admin.zip(p.id);
+    setTimeout(render, 800); // 처리 기록(내려받음)이 보이게 잠시 뒤 다시 받기
   };
 
   // 보완 요청: 요청일 기록, 전달 기한 멈춤
   const hdf = document.getElementById('hdf') as HTMLFormElement | null;
-  if (hdf) hdf.onsubmit = e => {
+  if (hdf) hdf.onsubmit = async e => {
     e.preventDefault();
     const what = $<HTMLInputElement>('hdw').value.trim();
     $('e-hdw').textContent = what ? '' : '무엇을 보완해 달라고 했는지 적어 주세요.';
     if (!what) return $('hdw').focus();
-    p.hold = { at: today(), what };
-    logTo(p, `보완 요청 · ${what} (전달 기한 멈춤, 보완이 없으면 ${holdEnd(p.hold.at)}부터 계약 해지·환불 가능)`);
-    save();
-    render();
+    await run(hdf, be.admin.hold(p.id, what), $('e-hdw'));
   };
 
   // 보완 받음: 멈춘 영업일만큼 기한을 미룸
   const rsf = document.getElementById('rsf') as HTMLFormElement | null;
-  if (rsf) rsf.onsubmit = e => {
+  if (rsf) rsf.onsubmit = async e => {
     e.preventDefault();
-    const n = bizDaysBetween(p.hold!.at, today());
-    p.paused = (p.paused || 0) + n;
-    p.hold = undefined;
-    logTo(p, `보완 받음 → 진단 다시 시작 (멈춘 영업일 ${n}일, 새 전달 기한 ${dueDay(p.prep!, p.paused)})`);
-    save();
-    render();
+    await run(rsf, be.admin.resume(p.id));
   };
 
   // 메모 (전화 등). 처리 기록에 남음
   const ntf = document.getElementById('ntf') as HTMLFormElement | null;
-  if (ntf) ntf.onsubmit = e => {
+  if (ntf) ntf.onsubmit = async e => {
     e.preventDefault();
     const text = $<HTMLInputElement>('ntt').value.trim();
     $('e-ntt').textContent = text ? '' : '메모를 적어 주세요.';
     if (!text) return $('ntt').focus();
-    logTo(p, `메모 · ${text}`);
-    save();
-    render();
+    await run(ntf, be.admin.note(p.id, text), $('e-ntt'));
   };
 
   // 진단 자료 파기
   const pgf = document.getElementById('pgf') as HTMLFormElement | null;
-  if (pgf) pgf.onsubmit = e => {
+  if (pgf) pgf.onsubmit = async e => {
     e.preventDefault();
     const c = $<HTMLInputElement>('pgc');
     $('e-pgc').textContent = c.checked ? '' : '권한 반납과 사본 삭제를 마친 뒤 체크해 주세요.';
     if (!c.checked) return;
-    purgeInfo(p);
-    p.purged = today();
-    logTo(p, '진단 자료 파기 (기한 전 직접 처리: 저장소 권한 반납, 받은 파일·접근 정보 삭제)');
-    save();
-    render();
+    await run(pgf, be.admin.purge(p.id), $('e-pgc'));
   };
 
   // 환불
   const rff = document.getElementById('rff') as HTMLFormElement | null;
-  if (rff) rff.onsubmit = e => {
+  if (rff) rff.onsubmit = async e => {
     e.preventDefault();
     const reason = $<HTMLSelectElement>('rfr').value;
     if (!confirm(`${p.name} 결제 121,000원을 전액 환불할까요? 되돌릴 수 없습니다.`)) return;
-    p.refund = { at: today(), reason };
-    p.hold = undefined;
-    logTo(p, `전액 환불 · ${reason}`);
-    save();
-    render();
+    await run(rff, be.admin.refund(p.id, reason));
   };
+}
+
+/** 처리 하나 보내기: 버튼 막기 → 성공하면 목록을 다시 받아 그림, 실패하면 문구 (칸이 없으면 폼 끝에) */
+async function run(f: HTMLFormElement, job: Promise<Res>, errEl?: HTMLElement): Promise<void> {
+  busy(f, true);
+  const r = await job;
+  busy(f, false);
+  if (r.ok) return render();
+  let el = errEl;
+  if (!el) {
+    el = f.querySelector<HTMLElement>('.err.run') || f.appendChild(Object.assign(document.createElement('p'), { className: 'err run' }));
+    el.setAttribute('role', 'alert');
+  }
+  el.textContent = r.error;
 }
