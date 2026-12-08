@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "seed": "tsx src/seed.ts",
+    "dev": "tsx watch src/dev.ts",
+    "seed": "tsx src/dev.ts seed",
     "test": "tsx --test test/api.test.ts",
     "typecheck": "tsc",
     "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.js",

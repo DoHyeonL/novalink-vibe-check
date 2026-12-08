@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "../site/src/validate.ts", "../site/src/data.ts", "../site/src/types.ts"]
+  "include": ["src", "test", "../shared"]
 }

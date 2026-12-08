@@ -50,6 +50,8 @@ export function s3Client(c: S3Conf) {
     const date = amzDate();
     const headers: Record<string, string> = { host, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD', 'x-amz-date': date };
     if (type) headers['content-type'] = type;
+    // x-amz- 로 시작하는 헤더는 S3 가 서명에 들어 있기를 요구해요 (예: 복사할 원본 x-amz-copy-source)
+    for (const [k, v] of Object.entries(extra)) if (k.startsWith('x-amz-')) headers[k] = v;
     const auth = authorization({ method, path: keyPath(key), query, headers, payloadHash: 'UNSIGNED-PAYLOAD', date, region: c.region, service: 's3', keyId: c.keyId, secret: c.secret });
     const qs = canonicalQuery(query);
     const { host: _h, ...send } = headers;
@@ -79,6 +81,12 @@ export function s3Client(c: S3Conf) {
     },
     async del(key: string) {
       await call('DELETE', key);
+    },
+    /** 버킷 안에서 복사 (파일을 우리 서버로 받지 않음). 실패하면 200 이어도 본문에 Error 가 와서 그것까지 확인 */
+    async copy(from: string, to: string) {
+      const r = await call('PUT', to, {}, undefined, undefined, { 'x-amz-copy-source': `/${c.bucket}/${enc(from, true)}` });
+      const xml = await r.text();
+      if (r.status === 404 || !xml.includes('<CopyObjectResult')) throw new Error(`S3 복사 실패 ${from} → ${to}: ${r.status} ${xml.slice(0, 300)}`);
     },
     /** 접두어로 시작하는 파일 모두 지우기 (진단 자료 파기: uploads/<주문번호>/) */
     async delPrefix(prefix: string) {

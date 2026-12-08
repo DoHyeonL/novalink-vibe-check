@@ -59,7 +59,7 @@ export async function endSession(c: Context) {
 
 /** 한 회원의 모든 로그인 끊기 (비밀번호 변경·탈퇴) */
 export async function endAllSessions(email: string) {
-  for (const s of await db.all("sessions")) if (s.email === email) await db.del("sessions", s.id);
+  for (const s of await db.where('sessions', 'email', email)) await db.del('sessions', s.id);
 }
 
 export type Vars = { user: (UserDoc & { admin: boolean }) | null };
@@ -108,6 +108,19 @@ export function allow(key: string, max: number, windowMs: number): boolean {
   return h.n <= max;
 }
 export const clearHits = (key: string) => hits.delete(key);
+/** 이 글자로 시작하는 기록 모두 비우기 (예: 한 이메일의 IP 별 로그인 기록 전부) */
+export const clearHitsStartingWith = (prefix: string) => {
+  for (const k of hits.keys()) if (k.startsWith(prefix)) hits.delete(k);
+};
+
+/* ───── 만료된 로그인·인증번호 지우기 (하루 한 번) ─────
+   세션은 만료돼도 그 쿠키로 다시 오기 전엔 안 지워져서 쌓여요. 쌓이면 "모든 로그인 끊기"가 읽는 양(Firestore 읽기 한도)이 늘어요 */
+export async function cleanExpired(now = Date.now()) {
+  let n = 0;
+  for (const s of await db.all('sessions')) if (s.exp < now) (await db.del('sessions', s.id), n++);
+  for (const d of await db.all('codes')) if (Math.max(d.exp, d.reset?.exp ?? 0) < now) (await db.del('codes', d.email), n++);
+  return n;
+}
 
 export function clientIp(c: Context): string {
   if (config.trustProxy) {

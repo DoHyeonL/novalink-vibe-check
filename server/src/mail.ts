@@ -1,5 +1,6 @@
 // 이메일 발송 (Resend, 월 3,000통 무료). 키가 없으면(개발·테스트) 보내지 않고 outbox 에 쌓아 화면 대신 콘솔에 보여 줘요.
-// 메일은 꼭 필요한 것만: 비밀번호 찾기 인증번호, 결제 완료(계약 내용), 운영자 알림(새 결제·자료 제출·문의), 서버 오류.
+// 메일은 꼭 필요한 것만: 비밀번호 찾기 인증번호, 결제 완료(계약 내용), 입금 안내·기한 취소, 운영자 알림(새 결제·자료 제출), 서버 오류.
+// 고객 메일 양식(HTML)은 mailHtml.ts 한 곳에 모아 둠.
 // 보고서 전달·보완 요청은 담당자가 전화로 해요.
 import { config, isTest } from './config.ts';
 
@@ -7,6 +8,8 @@ export interface Mail {
   to: string;
   subject: string;
   text: string;
+  /** 고객 메일은 디자인한 HTML(mailHtml.ts)도 함께. HTML 을 못 여는 메일 프로그램은 text 를 보여 줘요 */
+  html?: string;
   replyTo?: string;
 }
 
@@ -23,7 +26,7 @@ export async function sendMail(m: Mail): Promise<boolean> {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.mail.resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: config.mail.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo || config.mail.replyTo }),
+      body: JSON.stringify({ from: config.mail.from, to: [m.to], subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}), reply_to: m.replyTo || config.mail.replyTo }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!r.ok) console.error('[메일] 발송 실패', r.status, await r.text());
@@ -34,9 +37,13 @@ export async function sendMail(m: Mail): Promise<boolean> {
   }
 }
 
-/** 운영자에게 알림 (실패해도 고객 요청은 그대로 진행) */
+/** 기다리지 않고 보내기: 고객 응답이 메일 서버 속도(1통 최대 10초)에 묶이지 않게.
+    sendMail 은 실패해도 오류를 내지 않아요(기록만). 개발·테스트의 outbox 에는 부르는 즉시 쌓여요 */
+export const sendLater = (m: Mail) => void sendMail(m);
+
+/** 운영자에게 알림 (기다리지 않음. 실패해도 고객 요청은 그대로 진행) */
 export const notifyStaff = (subject: string, text: string, replyTo?: string) =>
-  sendMail({ to: config.mail.staff, subject: `[진단] ${subject}`, text, replyTo });
+  sendLater({ to: config.mail.staff, subject: `[진단] ${subject}`, text, replyTo });
 
 /* 서버 오류 알림: 같은 오류는 10분에 한 번만 (메일 폭탄 방지). 고객 화면에는 내부 내용을 보여 주지 않아요 */
 const lastAlert = new Map<string, number>();
@@ -46,6 +53,8 @@ export async function alertError(where: string, err: unknown) {
   const key = where + msg;
   const now = Date.now();
   if ((lastAlert.get(key) || 0) > now - 600_000) return;
+  // 10분 지난 기록은 지움 (오류 문구에 주문번호 등이 들어가 키가 계속 새로 생겨도 메모리가 쌓이지 않게)
+  for (const [k, at] of lastAlert) if (at <= now - 600_000) lastAlert.delete(k);
   lastAlert.set(key, now);
   await sendMail({
     to: config.mail.alert,

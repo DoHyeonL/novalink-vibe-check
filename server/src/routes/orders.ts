@@ -2,17 +2,17 @@
 // 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER } from '../../../site/src/data.ts';
-import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
-import type { ProjectInfo, TaxInfo } from '../../../site/src/types.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER } from '../../../shared/data.ts';
+import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
+import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
 import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
-import { approve } from '../nicepay.ts';
-import { type Vars, needUser } from '../auth.ts';
+import { approve, cancel } from '../nicepay.ts';
+import { type Vars, needUser, allow } from '../auth.ts';
 import { today, stamp, dueDay } from '../days.ts';
-import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, BANK_APPLY, SUBMIT } from '../orders.ts';
+import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, oneAtATime, BANK_APPLY, SUBMIT } from '../orders.ts';
 import type { OrderDoc } from '../types.ts';
 
 export const orders = new Hono<{ Variables: Vars }>();
@@ -80,6 +80,9 @@ orders.post('/', needUser, async c => {
     if ([depositor, taxInfo?.bizName ?? '', taxInfo?.ceo ?? ''].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
   }
   const u = c.var.user!;
+  // 한 회원이 신청을 끝없이 만들지 못하게 (무통장입금은 신청마다 고객·운영자 메일 2통 → 메일 한도·스팸, 결제창 신청은 DB 에 쌓임).
+  // 가입 이메일은 인증하지 않아서, 남의 이메일로 가입해 입금 안내 메일을 계속 보내는 것도 이걸로 막아요
+  if (!allow('order:' + u.email, 10, 3600_000)) return c.json({ error: '신청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
   const o: OrderDoc = {
     id: newOrderId(),
     email: u.email,
@@ -92,7 +95,6 @@ orders.post('/', needUser, async c => {
     tax,
     taxInfo,
     bank: bank ? { depositor, due: stamp(Date.now() + BANK_DAYS * 86400_000) } : undefined,
-    paid: bank ? today() : undefined,
     tools,
     svcUrl: svcUrl || undefined,
     desc: desc || undefined,
@@ -106,7 +108,7 @@ orders.post('/', needUser, async c => {
   if (bank) {
     logTo(o, BANK_APPLY(o.bank!.due, depositor), u.email);
     await db.put('orders', o.id, o);
-    await sendBankInfo(o);
+    sendBankInfo(o);
     return c.json({ id: o.id, bank: true, order: toCustomer(o) }, 201);
   }
   await db.put('orders', o.id, o);
@@ -115,40 +117,65 @@ orders.post('/', needUser, async c => {
 });
 
 /* 나이스페이 결제창이 인증 결과를 보내는 곳 (다른 사이트에서 오는 폼 전송이라 Origin 검사에서 빠짐).
-   승인 API 로 금액·주문번호를 확인한 뒤에만 결제완료. 끝나면 결과 화면으로 돌려보냄 */
+   승인 API 로 금액·주문번호를 확인한 뒤에만 결제완료. 끝나면 결과 화면으로 돌려보냄.
+   같은 결과가 두 번 와도(새로고침·두 번 누르기) 주문마다 줄을 세워, 두 번째는 첫 번째가 끝난 뒤 "이미 결제됨"으로 성공 화면 */
 orders.post('/pay/return', async c => {
   const f = await c.req.parseBody();
   const orderId = String(f.orderId ?? ''), tid = String(f.tid ?? '');
   const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}#${ok ? 'pay-done' : 'pay-fail'}`, 303);
-  const o = orderId ? await db.get('orders', orderId) : null;
-  if (!o) return back(false);
-  if (o.status !== 'pending') return back(o.tid === tid); // 새로고침 등으로 두 번 온 경우
-  if (String(f.authResultCode) !== '0000' || Number(f.amount) !== o.amount || !tid) return back(false);
-  try {
-    const r = await approve(tid, o.id, o.amount);
-    if (!r.ok) {
-      console.warn('[결제] 승인 실패', o.id, r.msg);
-      return back(false);
-    }
-    await markPaid(o, tid);
-    return back(true);
-  } catch (e) {
-    await alertError('결제 승인', e); // 승인 중 오류: 돈은 빠졌는데 주문이 안 바뀌었을 수 있어 운영자가 바로 확인
-    return back(false);
-  }
+  if (!orderId) return back(false);
+  return back(await oneAtATime(orderId, () => payReturn(orderId, tid, String(f.authResultCode), Number(f.amount))));
 });
 
+/** 결제 결과 처리. 결제완료가 됐으면 true */
+async function payReturn(orderId: string, tid: string, authCode: string, amount: number): Promise<boolean> {
+  const o = await db.get('orders', orderId);
+  if (!o) return false;
+  if (o.status !== 'pending') return !!tid && o.tid === tid; // 이미 처리한 결과가 다시 온 경우
+  if (authCode !== '0000' || amount !== o.amount || !tid) return false;
+  let r;
+  try {
+    r = await approve(tid, o.id, o.amount);
+  } catch (e) {
+    // 승인 요청이 끊김(시간 초과 등): 나이스페이에서는 승인됐을 수 있어 취소를 걸어 둠 (승인 안 됐으면 취소도 그냥 실패)
+    await cancelAfterFailure(o.id, tid, '승인 요청 오류', e);
+    return false;
+  }
+  if (!r.ok) {
+    console.warn('[결제] 승인 실패', o.id, r.msg);
+    if (r.msg.startsWith('주문 정보 불일치')) void alertError('결제 승인(주문 정보 불일치)', new Error(`${o.id} tid ${tid}: ${r.msg}`));
+    return false;
+  }
+  try {
+    await markPaid(o, tid);
+    return true;
+  } catch (e) {
+    // 돈은 빠졌는데 저장이 안 됐을 수 있음. 실제로 저장됐는지 다시 보고, 안 됐으면 결제를 취소해 "돈만 빠진" 상태를 남기지 않음
+    const now = await db.get('orders', o.id).catch(() => null);
+    if (now?.status === 'paid' && now.tid === tid) return true;
+    await cancelAfterFailure(o.id, tid, '결제완료 저장 실패', e);
+    return false;
+  }
+}
+
+/** 승인 뒤 처리가 실패했을 때 결제 취소 + 운영자에게 결과 메일 */
+async function cancelAfterFailure(orderId: string, tid: string, why: string, err: unknown) {
+  const c = await cancel(tid, orderId, `${why}로 자동 취소`).catch(e => ({ ok: false as const, msg: String(e) }));
+  const msg = err instanceof Error ? err.message : String(err);
+  void alertError(`결제 승인(${why})`, new Error(`${orderId} tid ${tid}: ${msg} → 자동 취소 ${c.ok ? '성공' : `실패(${c.msg}) — 나이스페이 관리자에서 직접 확인·취소해 주세요`}`));
+}
+
 /* 개발 전용: 결제창 없이 결제완료로 (실서비스에서는 config.ts 가 mock 을 막음) */
-orders.post('/:id/mock-pay', needUser, async c => {
+orders.post('/:id/mock-pay', needUser, c => oneAtATime(c.req.param('id'), async () => {
   if (config.nicepay.mode !== 'mock') return notFound(c);
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.email !== c.var.user!.email || o.status !== 'pending') return notFound(c);
   await markPaid(o, 'MOCK-' + o.id);
   return c.json({ ok: true, order: toCustomer(o) });
-});
+}));
 
 /* 입금 전 신청 취소 (무통장입금, 고객 본인만). 입금 확인 뒤에는 환불 절차로 */
-orders.post('/:id/cancel', needUser, async c => {
+orders.post('/:id/cancel', needUser, c => oneAtATime(c.req.param('id'), async () => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.email !== c.var.user!.email || o.status === 'pending') return notFound(c);
   if (o.status !== 'wait' || o.cancel) return c.json({ error: '입금을 기다리는 신청만 취소할 수 있습니다. 이미 입금하셨다면 문의해 주세요.' }, 409);
@@ -156,12 +183,12 @@ orders.post('/:id/cancel', needUser, async c => {
   logTo(o, CANCEL_BY_USER, o.email);
   await db.put('orders', o.id, o);
   return c.json({ ok: true, order: toCustomer(o) });
-});
+}));
 
 /* 내 주문 목록 (결제 대기는 빼고 최신순) */
 orders.get('/', needUser, async c => {
-  const list = (await db.all('orders'))
-    .filter(o => o.email === c.var.user!.email && o.status !== 'pending')
+  const list = (await db.where('orders', 'email', c.var.user!.email))
+    .filter(o => o.status !== 'pending')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return c.json({ orders: list.map(toCustomer) });
 });
@@ -185,7 +212,7 @@ function zipError(name: string, size: number): string | null {
 /* 코드 ZIP 올릴 곳 받기: 브라우저는 받은 양식(url + fields)에 파일을 붙여 S3로 바로 올려요(우리 서버를 거치지 않음).
    위치는 이 주문 폴더(uploads/<주문번호>/) 안으로 서버가 정하고, 최대 크기도 서명에 들어가 S3가 큰 파일을 직접 거절해요.
    다시 고르면 새 위치를 받고, 예전 파일은 자료 파기 때 폴더째 지워져요 */
-orders.post('/:id/upload', needUser, async c => {
+orders.post('/:id/upload', needUser, c => oneAtATime(c.req.param('id'), async () => {
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
@@ -197,10 +224,10 @@ orders.post('/:id/upload', needUser, async c => {
   o.upload = { key, name };
   await db.put('orders', o.id, o);
   return c.json({ ...files.uploadForm(key, ZIP_MAX_MB * 1048576), maxBytes: ZIP_MAX_MB * 1048576 });
-});
+}));
 
 /* 자료 제출 = 진단 시작 (이후 환불 불가 → 확인 체크 필수, 기록 남김) */
-orders.post('/:id/submit', needUser, async c => {
+orders.post('/:id/submit', needUser, c => oneAtATime(c.req.param('id'), async () => {
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
@@ -217,6 +244,12 @@ orders.post('/:id/submit', needUser, async c => {
     // 빈 파일·이름만 .zip 인 파일 막기 (zip 은 앞 두 글자가 PK) — 화면과 같은 규칙
     const head = size > 0 ? await files.head(o.upload.key, 2) : null;
     if (!head || head[0] !== 0x50 || head[1] !== 0x4b) return c.json({ error: '압축(zip) 파일이 아닌 것 같아요. 폴더를 오른쪽 클릭해 다시 압축해 주세요.' }, 400);
+    // 확정 위치로 복사: 고객이 받아 둔 업로드 양식은 1시간 동안 같은 위치에 다시 올릴 수 있어서,
+    // 그대로 두면 제출(진단 시작) 뒤에 코드 파일을 바꿔치기할 수 있어요. 확정 위치에는 올릴 양식을 내주지 않아요
+    const final = `uploads/${o.id}/submitted.zip`;
+    await files.copy(o.upload.key, final);
+    await files.del(o.upload.key);
+    o.upload = { key: final, name: o.upload.name };
     info.zip = { name: o.upload.name, size };
   }
   o.info = info;
@@ -224,7 +257,7 @@ orders.post('/:id/submit', needUser, async c => {
   o.prep = today();
   logTo(o, SUBMIT, o.email);
   await db.put('orders', o.id, o);
-  await notifyStaff(
+  notifyStaff(
     `자료 제출 ${o.id} · 전달 기한 ${dueDay(o.prep)}`,
     [
       `${o.applicant.name} (${o.applicant.phone})`,
@@ -236,7 +269,7 @@ orders.post('/:id/submit', needUser, async c => {
 
   );
   return c.json({ ok: true, order: toCustomer(o) });
-});
+}));
 
 /** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구
     코드는 ZIP(zip: true, 파일은 /upload 로 먼저 올림)·GitHub 주소·서비스 주소 중 하나 이상, 여러 개 함께 가능 */

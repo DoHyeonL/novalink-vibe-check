@@ -1,13 +1,16 @@
 // 회원: 가입·로그인·로그아웃·내 정보·비밀번호 찾기·탈퇴
 import { Hono } from 'hono';
 import { randomInt } from 'node:crypto';
-import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone } from '../../../site/src/validate.ts';
+import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone } from '../../../shared/validate.ts';
 import { db } from '../db.ts';
-import { sendMail } from '../mail.ts';
+import { sendLater } from '../mail.ts';
+import { resetCodeMail } from '../mailHtml.ts';
+import { config } from '../config.ts';
 import {
   type Vars, hashPassword, checkPassword, burnTime, startSession, endSession, endAllSessions,
-  needUser, allow, clearHits, clientIp, sha256, token,
+  needUser, allow, clearHits, clearHitsStartingWith, clientIp, sha256, token,
 } from '../auth.ts';
+import { oneAtATime, logTo } from '../orders.ts';
 import { stamp } from '../days.ts';
 
 export const account = new Hono<{ Variables: Vars }>();
@@ -28,27 +31,31 @@ account.post('/signup', async c => {
     return c.json(bad('agree', '필수 항목에 모두 동의해 주세요.'), 400);
   if (!allow('signup:' + clientIp(c), 10, 3600_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (await db.get('users', re.value)) return c.json(bad('email', '이미 가입된 이메일입니다.'), 409);
-  await db.put('users', re.value, {
+  // 없을 때만 만들기: 같은 이메일로 거의 동시에 가입해도 먼저 온 하나만 (뒤의 것이 앞 계정을 덮어쓰지 않게)
+  const made = await db.create('users', re.value, {
     email: re.value, name: rn.value, phone: rp.value, pw: await hashPassword(rw.value),
     marketing: b.marketing === true, createdAt: stamp(),
   });
+  if (!made) return c.json(bad('email', '이미 가입된 이메일입니다.'), 409);
   await startSession(c, re.value);
   return c.json({ ok: true }, 201);
 });
 
-/* 로그인: 같은 이메일 5번 / 같은 IP 30번 틀리면 15분 쉬기. 없는 이메일·틀린 비밀번호는 같은 문구 */
+/* 로그인: 같은 이메일을 같은 IP 에서 5번 / 같은 IP 30번 / 같은 이메일을 모든 곳에서 합쳐 50번 틀리면 15분 쉬기.
+   이메일만으로 5번에 잠그면, 남이 아무 고객 이메일로 일부러 틀려 그 고객을 계속 못 들어오게 할 수 있어요.
+   그래서 잠금은 시도한 IP 에만 걸고, 여러 IP 로 나눠 찍는 것은 이메일당 50번에서 막아요. 없는 이메일·틀린 비밀번호는 같은 문구 */
 account.post('/login', async c => {
   const b = await c.req.json().catch(() => ({}));
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 100);
   const pw = String(b.password ?? '').slice(0, 64);
   const ip = clientIp(c);
-  const keys = ['login:' + email, 'loginip:' + ip];
-  if (!allow(keys[0], 5, 900_000) || !allow(keys[1], 30, 900_000))
+  const mine = `login:${email}|${ip}`;
+  if (!allow(mine, 5, 900_000) || !allow('loginip:' + ip, 30, 900_000) || !allow('loginall:' + email, 50, 900_000))
     return c.json({ error: '로그인 시도가 많습니다. 15분 뒤에 다시 시도해 주세요.' }, 429);
   const u = email ? await db.get('users', email) : null;
   const ok = u ? await checkPassword(pw, u.pw) : (await burnTime(pw), false);
   if (!ok) return c.json({ error: '이메일 또는 비밀번호가 맞지 않습니다.' }, 401);
-  clearHits(keys[0]);
+  clearHits(mine);
   await startSession(c, u!.email);
   return c.json({ ok: true });
 });
@@ -103,14 +110,14 @@ account.post('/reset/send', async c => {
   if (!re.ok) return c.json(bad('email', re.msg), 400);
   if (!allow('reset:' + re.value, 3, 600_000) || !allow('resetip:' + clientIp(c), 20, 3600_000))
     return c.json({ error: '인증번호 요청이 많습니다. 10분 뒤에 다시 시도해 주세요.' }, 429);
+  // 하루 10번까지: 인증번호마다 5번씩 맞혀 볼 수 있어, 10분에 3번만 막으면 하루 400번 넘게 찍을 수 있음(여러 날 이어 가면 뚫릴 수 있음)
+  if (!allow('resetday:' + re.value, 10, 86400_000))
+    return c.json({ error: '오늘은 인증번호를 더 받을 수 없습니다. 내일 다시 시도하거나 고객센터(070-7537-0823)로 연락해 주세요.' }, 429);
   if (await db.get('users', re.value)) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await db.put('codes', re.value, { email: re.value, hash: sha256(code), exp: Date.now() + CODE_MS, tries: 0 });
-    await sendMail({
-      to: re.value,
-      subject: '[노바링크] 비밀번호 찾기 인증번호',
-      text: `인증번호: ${code}\n\n5분 안에 입력해 주세요. 요청하지 않았다면 이 메일은 무시하셔도 됩니다.`,
-    });
+    // 기다리지 않고 보냄: 회원일 때만 메일 시간만큼 느려지면, 응답 시간으로 가입 여부를 알아낼 수 있어요
+    sendLater({ to: re.value, ...resetCodeMail(code, config.publicUrl) });
   }
   return c.json(SENT);
 });
@@ -149,7 +156,8 @@ account.post('/reset/confirm', async c => {
   u.pw = await hashPassword(rw.value);
   await db.put('users', email, u);
   await endAllSessions(email); // 다른 곳의 로그인도 끊음
-  clearHits('login:' + email); // 본인 확인을 마쳤으니 로그인 잠금도 풀어 줌
+  clearHitsStartingWith(`login:${email}|`); // 본인 확인을 마쳤으니 로그인 잠금도 풀어 줌
+  clearHits('loginall:' + email);
   return c.json({ ok: true });
 });
 
@@ -160,8 +168,24 @@ account.post('/withdraw', needUser, async c => {
   if (b.agree !== true) return c.json(bad('agree', '안내를 확인하고 체크해 주세요.'), 400);
   if (!allow('withdraw:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (!(await checkPassword(String(b.password ?? '').slice(0, 64), u.pw))) return c.json(bad('password', '비밀번호가 맞지 않습니다.'), 400);
-  const open = (await db.all('orders')).filter(o => o.email === u.email && !o.refund && !o.cancel && (o.status === 'wait' || o.status === 'paid' || o.status === 'prep'));
+  const owned = await db.where('orders', 'email', u.email);
+  const open = owned.filter(o => !o.refund && !o.cancel && (o.status === 'wait' || o.status === 'paid' || o.status === 'prep'));
   if (open.length) return c.json({ error: '진행 중인 진단이 있어 탈퇴할 수 없습니다.', open: open.map(o => ({ id: o.id, name: o.name })) }, 409);
+  /* 남기는 주문은 계정과 연결을 끊어요(email 을 비움). 주문은 이메일로 주인을 찾기 때문에,
+     그대로 두면 나중에 누가 같은 이메일로 새로 가입했을 때 예전 주문·연락처·진단 보고서가 그 사람에게 보여요.
+     신청 당시 연락처(applicant)는 결제 기록과 함께 5년 보관 */
+  for (const listed of owned) {
+    await oneAtATime(listed.id, async () => {
+      const o = await db.get('orders', listed.id);
+      if (!o || o.email !== u.email) return;
+      // 결제창만 연 신청(pending)은 지움: 탈퇴 뒤에 결제가 끝나도 주문이 없으니 승인하지 않고 실패로 끝나요(돈이 안 빠짐).
+      // 남겨 두면 어느 계정에도 연결되지 않은 결제가 생겨요
+      if (o.status === 'pending') return db.del('orders', o.id);
+      o.email = '';
+      logTo(o, '회원 탈퇴 → 계정과 연결 끊음 (결제 기록·신청 당시 연락처는 보관)', '시스템');
+      await db.put('orders', o.id, o);
+    });
+  }
   await db.del('users', u.email);
   await db.del('codes', u.email);
   await endAllSessions(u.email);
