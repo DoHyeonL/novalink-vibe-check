@@ -1,5 +1,5 @@
 // 화면 전환 (해시 라우팅: #login, #mypage …) 과 상단 계정 영역
-import { me } from './store';
+import { S, be, me } from './store';
 import { esc, $ } from './util';
 import { home } from './pages/home';
 import { login, signup, find } from './pages/auth';
@@ -83,8 +83,19 @@ const admin = () => { import('./pages/admin').then(m => m.admin()); };
 
 const PAGES: Record<string, () => void> = { home, login, signup, find, checkout, 'pay-done': payDone, 'pay-fail': payFail, mypage, admin };
 
-export function render(): void {
+/** 화면마다 그리기 전에 받아 둘 데이터 (홈·약관은 없음 → 바로 그림) */
+async function load(r: string): Promise<void> {
+  if (!S.user) return;
+  if (r === 'mypage' || r === 'checkout' || r === 'pay-done') S.projects = await be.myOrders();
+  else if (r === 'admin' && S.user.admin) S.admin = await be.admin.list();
+}
+
+let seq = 0;
+export async function render(): Promise<void> {
   const r = location.hash.slice(1) || 'home';
+  const n = ++seq;
+  await load(r);
+  if (n !== seq) return; // 받는 동안 다른 화면으로 넘어갔으면 그리지 않음
   modal.innerHTML = '';
   header();
   if (POLICY[r]) policy(r);

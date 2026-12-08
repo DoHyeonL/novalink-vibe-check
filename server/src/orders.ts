@@ -49,7 +49,7 @@ export function oneAtATime<T>(id: string, work: () => Promise<T>): Promise<T> {
 export function toCustomer(o: OrderDoc) {
   const { tid: _t, email: _e, createdAt: _c, upload: _u, log: _l, report, ...rest } = o;
   // 보완을 기다리는 동안은 전달 기한이 멈춰 있어 날짜를 보내지 않음 (화면은 hold 로 안내)
-  return { ...rest, report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
+  return { ...rest, applied: o.createdAt.slice(0, 10), report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
 }
 
 /** 관리자에게 보낼 모양 */

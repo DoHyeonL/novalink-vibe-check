@@ -426,6 +426,7 @@ test('무통장입금: 입금자명·증빙 검사, 입금 대기로 바로 보�
   assert.equal(o.tax, '없음');
   assert.equal(o.taxInfo, undefined);
   assert.equal(o.paid, undefined); // 결제일은 실제로 입금을 확인했을 때만
+  assert.equal(r.json.order.applied, today()); // 화면에는 결제일 대신 신청일
   assert.match(o.bank!.due, /^\d{4}\.\d\d\.\d\d \d\d:\d\d$/); // 분 단위까지
   assert.ok(Math.abs(Date.parse(o.bank!.due.replace(/\./g, '-').replace(' ', 'T') + ':00+09:00') - (Date.now() + 5 * 86400_000)) < 120_000); // 신청 시각 + 5일
   assert.ok(outbox.slice(mails).some(m => m.subject.includes('입금 안내') && m.text.includes('김고객') && m.text.includes('121,000원')));

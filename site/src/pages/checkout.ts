@@ -1,14 +1,13 @@
-// 진단 신청·결제(#checkout). 데모라 실제 결제는 없음
-// 실서비스: 금액은 서버에서 정하고, PG 결제 결과를 서버에서 검증한 뒤 주문 생성
+// 진단 신청·결제(#checkout). 체험판(demo.ts)은 실제 결제 없이 바로 결제완료
+// 실서비스(http.ts): 금액은 서버가 정하고, 나이스페이 결제 결과를 서버가 승인 API 로 확인한 뒤에만 결제완료
 // 신청자 정보는 회원 정보를 그대로 보여 주기만 함(칸만 회색, 고칠 수 없음). 연락처는 마이페이지 회원 정보에서만 바꿈
 // 프로젝트 간단 정보: 디자인 초안(2026.12.02)의 번호 묶음 배치 + 기존 칸 이름(프로젝트 이름, 사용한 AI 도구 등)
-import { TOOLS, STAGES, WORRIES, BANK_DAYS, bankDueText } from '../data';
-import { me, myProjects, save, logTo, PAID, BANK_APPLY } from '../store';
+import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../data';
+import { be, me, myProjects } from '../store';
 import { view, modal, ui, need, go } from '../router';
-import { esc, today, $, stampAt } from '../util';
+import { esc, $ } from '../util';
 import { checkUrl, checkBizNo, checkEmail, checkPhone, looksSecret, SECRET_MSG } from '../validate';
 import { fieldErr, goToError, phoneOnly, isBulkInput } from '../form';
-import { bankLine } from '../data';
 import type { TaxInfo } from '../types';
 
 // 첫 번째 칩에 id(tool0 등)를 달아 오류 문구(e-tool0)와 이동 위치로 씀
@@ -138,36 +137,40 @@ export function checkout(): void {
   f.addEventListener('input', () => { if (tried) validate(); });
   f.addEventListener('change', () => { if (tried) validate(); });
 
-  f.onsubmit = e => {
+  const payErr = document.createElement('p');
+  payErr.className = 'err';
+  payErr.setAttribute('role', 'alert');
+  f.querySelector('aside')!.appendChild(payErr);
+
+  f.onsubmit = async e => {
     e.preventDefault();
     tried = true;
+    payErr.textContent = '';
     const bad = validate();
     if (bad) { goToError(bad); return; }
     const fd = new FormData(f);
     const bank = isBank(), tx = tax();
-    // 증빙 발급 정보: 고른 증빙에 필요한 칸만, 검사를 통과한 정리된 값으로
+    // 증빙 발급 정보: 고른 증빙에 필요한 칸만, 검사를 통과한 정리된 값으로 (서버가 같은 규칙으로 다시 검사)
     const taxInfo: TaxInfo | undefined = tx === '현금영수증' ? (cashBiz() ? { bizNo: (checkBizNo(txq.value) as { value: string }).value } : { phone: (checkPhone(txp.value) as { value: string }).value })
       : tx === '세금계산서' ? { bizName: txn.value.trim(), bizNo: (checkBizNo(txb.value) as { value: string }).value, ceo: txc.value.trim(), email: (checkEmail(txe.value) as { value: string }).value }
       : undefined;
     modal.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${bank ? '신청 접수' : '결제 진행'}"><div style="text-align:center"><div class="spin"></div><p style="font-weight:600">${bank ? '신청을 접수하고 있습니다' : '결제를 진행하고 있습니다'}</p></div></div>`;
-    setTimeout(() => {
-      const id = 'NL-' + Date.now().toString().slice(-6);
-      const due = stampAt(Date.now() + BANK_DAYS * 86400000);
-      myProjects().unshift({
-        id, name: pn.value.trim(), status: bank ? 'wait' : 'paid', paid: today(),
-        method: fd.get('pay') as string, tax: tx, taxInfo, // 증빙은 계좌이체(현금)일 때만
-        bank: bank ? { depositor: dep.value.trim(), due } : undefined,
-        tools: fd.getAll('tool') as string[],
-        svcUrl: c1.value.trim() && (checkUrl(c1.value) as { value: string }).value, desc: c2.value.trim(), stage: fd.get('stage') as string, worries: fd.getAll('worry') as string[], note: c3.value.trim(),
-        // 신청 당시 연락처 (화면 칸이 아니라 회원 정보에서 가져옴 → 나중에 회원 정보를 바꿔도 남음)
-        applicant: { name: u.name, email: u.email, phone: u.phone },
-      });
-      logTo(myProjects()[0], bank ? BANK_APPLY(due, dep.value.trim()) : PAID);
-      save();
-      ui.sel = id;
-      modal.innerHTML = '';
-      go('pay-done');
-    }, 1100);
+    // 신청 당시 연락처는 화면 칸이 아니라 회원 정보에서 (서버가 복사해 둠). 금액도 서버가 정함
+    const r = await be.order({
+      name: pn.value.trim(), svcUrl: c1.value.trim(), desc: c2.value.trim(), note: c3.value.trim(),
+      stage: fd.get('stage') as string, tools: fd.getAll('tool') as string[], worries: fd.getAll('worry') as string[],
+      method: fd.get('pay') as string, tax: tx, taxInfo, depositor: bank ? dep.value.trim() : undefined, agree: true,
+    });
+    modal.innerHTML = '';
+    if (!r.ok) {
+      // 서버가 짚은 칸이 있으면 그 칸 아래, 아니면 결제 버튼 아래
+      const el = ({ name: pn, svcUrl: c1, tools: $('tool0'), worries: $('worry0'), agree: $('ag0'), dep, txp, txq, txn, txb, txc, txe } as Record<string, HTMLElement>)[r.field || ''];
+      if (el) { fieldErr(el, r.error); goToError(el); } else payErr.textContent = r.error;
+      return;
+    }
+    // 무통장입금은 바로 입금 안내 화면(pay-done 이 입금 대기면 계좌를 보여 줌), 카드는 결제 완료 화면
+    ui.sel = r.id;
+    go('pay-done');
   };
 }
 
@@ -175,9 +178,14 @@ export function checkout(): void {
    실서비스: 나이스페이 결제창 → 돌아오는 주소(서버) → 서버가 승인 API로 금액·주문을 확인한 뒤에만 주문을 만들고
    성공이면 #pay-done, 실패·취소면 #pay-fail 로 보냄. 화면은 서버가 확인한 결과만 보여 줌 */
 
-/** 결제 완료 (데모: 방금 결제한 신청) */
+/** 결제 완료: 방금 결제한 신청. 나이스페이에서 돌아오면 서버가 /?order=주문번호#pay-done 으로 보냄 */
 export function payDone(): void {
   if (!need('mypage')) return;
+  const q = new URLSearchParams(location.search).get('order');
+  if (q) {
+    ui.sel = q;
+    history.replaceState(null, '', location.pathname + location.hash); // 새로고침해도 주소에 주문번호가 남지 않게
+  }
   const p = myProjects().find(x => x.id === ui.sel);
   if (!p) { go('mypage'); return; }
   if (p.status === 'wait' && p.bank) { view.innerHTML = bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, true); return; }

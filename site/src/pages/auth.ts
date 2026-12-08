@@ -1,12 +1,18 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
-import { S, save, me } from '../store';
+import { be, me, loadMe } from '../store';
 import { view, ui, go } from '../router';
 import { $, esc } from '../util';
 import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../form';
 import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../validate';
 
+/** 누르는 동안 버튼을 막아 두 번 보내지 않게 (끝나면 풀기) */
+export const busy = (f: HTMLFormElement, on: boolean): void => {
+  f.querySelectorAll<HTMLButtonElement>('button:not([type=button])').forEach(b => (b.disabled = on));
+};
+
 /** 로그인·가입 후 원래 가려던 화면(없으면 마이페이지)으로 */
-const back = () => {
+const back = async () => {
+  await loadMe();
   const r = ui.after || (me()?.admin ? 'admin' : 'mypage');
   ui.after = null;
   go(r);
@@ -19,20 +25,22 @@ export function login(): void {
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
   <p style="text-align:center;margin-top:12px"><button class="lnk" data-route="find" style="font-size:15px;color:var(--mut)">비밀번호를 잊으셨나요?</button></p>
   <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
-  <p class="demo">체험 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)</p></div>`;
+  ${be.demo ? '<p class="demo">체험 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)</p>' : ''}</div>`;
   const em = $<HTMLInputElement>('em'), pw = $<HTMLInputElement>('pw');
   limitTyping(em, LIMITS.email);
   limitTyping(pw, LIMITS.password);
-  $<HTMLFormElement>('f').onsubmit = e => {
+  const f = $<HTMLFormElement>('f');
+  f.onsubmit = async e => {
     e.preventDefault();
-    const u = S.users.find(x => x.email === em.value.trim().toLowerCase() && x.pw === pw.value);
-    if (!u) {
-      $('er').textContent = '이메일 또는 비밀번호가 맞지 않습니다.';
+    $('er').textContent = '';
+    busy(f, true);
+    const r = await be.login(em.value, pw.value);
+    busy(f, false);
+    if (!r.ok) {
+      $('er').textContent = r.error;
       return;
     }
-    S.session = u.email;
-    save();
-    back();
+    await back();
   };
 }
 
@@ -89,7 +97,7 @@ export function signup(): void {
     [nm, () => tidy(nm, checkName(nm.value))],
     [em, () => {
       const m = tidy(em, checkEmail(em.value));
-      return m || (S.users.some(u => u.email === em.value) ? '이미 가입된 이메일입니다.' : '');
+      return m;
     }],
     [ph, () => tidy(ph, checkPhone(ph.value))],
     [pw, () => { const r = checkPassword(pw.value); return r.ok ? '' : r.msg; }],
@@ -112,7 +120,8 @@ export function signup(): void {
     });
   }
 
-  $<HTMLFormElement>('f').onsubmit = e => {
+  const form = $<HTMLFormElement>('f');
+  form.onsubmit = async e => {
     e.preventDefault();
     submitted = true;
     const bad = rules.filter(([el, rule]) => run(el, rule)).map(([el]) => el);
@@ -123,10 +132,17 @@ export function signup(): void {
       goToError(bad[0]);
       return;
     }
-    S.users.push({ email: em.value, pw: pw.value, name: nm.value, phone: ph.value });
-    S.session = em.value;
-    save();
-    back();
+    busy(form, true);
+    const r = await be.signup({ name: nm.value, email: em.value, phone: ph.value, password: pw.value, marketing: ags[3].checked });
+    busy(form, false);
+    if (!r.ok) {
+      // 서버가 알려 준 칸 아래에 (이미 가입된 이메일 등), 칸이 없으면 동의 칸 아래에
+      const el = ({ name: nm, email: em, phone: ph, password: pw } as Record<string, HTMLInputElement>)[r.field || ''] || reqAgs[0];
+      fieldErr(el, r.error);
+      goToError(el);
+      return;
+    }
+    await back();
   };
 }
 
@@ -138,10 +154,9 @@ export function signup(): void {
    - 인증번호는 서버가 만든 6자리 난수, 5분 유효, 한 번만 사용, 5번 틀리면 새로 받기, 같은 이메일·IP 요청 횟수 제한
    - 바꾸면 다른 기기의 로그인을 모두 끊고, 바꿨다는 알림 메일 보내기 */
 const CODE_MIN = 5;
-const CODE_TRIES = 5;
 
 export function find(): void {
-  let email = '', code = '', tries = 0, sentAt = 0;
+  let email = '', token = '';
   view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
   <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
   <form id="f2" novalidate hidden><p class="ok" role="status" id="sent"></p>
@@ -159,20 +174,20 @@ export function find(): void {
   cd.addEventListener('input', () => { cd.value = cd.value.replace(/\D/g, '').slice(0, 6); });
 
   // 1단계: 인증번호 보내기 (다시 누르면 새 번호)
-  f1.onsubmit = e => {
+  f1.onsubmit = async e => {
     e.preventDefault();
     const r = checkEmail(em.value);
     fieldErr(em, r.ok ? '' : r.msg);
     if (!r.ok) { goToError(em); return; }
     email = em.value = r.value;
-    // 데모: 가입된 이메일일 때만 번호를 만들어 화면에 보여 줌 (실서비스는 메일로만)
-    const has = S.users.some(u => u.email === email);
-    code = has ? String(Math.floor(100000 + Math.random() * 900000)) : '';
-    tries = 0;
-    sentAt = Date.now();
+    busy(f1, true);
+    const s = await be.resetSend(email);
+    busy(f1, false);
+    if (!s.ok) { fieldErr(em, s.error); goToError(em); return; }
     $('send').textContent = '다시 받기';
     $('sent').innerHTML = `${esc(email)} 주소로 가입되어 있다면 인증번호를 보냈습니다. ${CODE_MIN}분 안에 입력해 주세요. 메일이 보이지 않으면 스팸함도 확인해 주세요.`;
-    $('demo').innerHTML = has ? `<p class="demo">데모: 실제 메일은 보내지 않습니다. 인증번호 <b>${code}</b></p>` : '';
+    // 데모: 실제 메일 대신 화면에 번호를 보여 줌 (실서비스는 메일로만)
+    $('demo').innerHTML = s.demoCode ? `<p class="demo">데모: 실제 메일은 보내지 않습니다. 인증번호 <b>${s.demoCode}</b></p>` : '';
     fieldErr(cd, '');
     cd.value = '';
     f2.hidden = false;
@@ -180,16 +195,19 @@ export function find(): void {
   };
 
   // 2단계: 인증번호 확인
-  f2.onsubmit = e => {
+  f2.onsubmit = async e => {
     e.preventDefault();
-    let m = '';
-    if (!/^\d{6}$/.test(cd.value)) m = '인증번호 6자리를 입력해 주세요.';
-    else if (Date.now() - sentAt > CODE_MIN * 60000) m = '인증번호 유효 시간이 지났습니다. 다시 받아 주세요.';
-    else if (tries >= CODE_TRIES) m = `${CODE_TRIES}번 틀려서 이 번호는 더 쓸 수 없습니다. 다시 받아 주세요.`;
-    else if (!code || cd.value !== code) { tries++; m = '인증번호가 맞지 않습니다.'; }
+    // 유효 시간(5분)·틀린 횟수(5번)·한 번만 쓰기는 서버(데모는 demo.ts)가 확인
+    let m = /^\d{6}$/.test(cd.value) ? '' : '인증번호 6자리를 입력해 주세요.';
+    if (!m) {
+      busy(f2, true);
+      const v = await be.resetVerify(email, cd.value);
+      busy(f2, false);
+      if (v.ok) token = v.resetToken;
+      else m = v.error;
+    }
     fieldErr(cd, m);
     if (m) { cd.focus(); return; }
-    code = ''; // 한 번만
     em.readOnly = true;
     $('send').style.display = 'none'; // 인증 끝나면 다시 받기 숨김
     f2.hidden = true;
@@ -199,19 +217,19 @@ export function find(): void {
   };
 
   // 3단계: 새 비밀번호
-  f3.onsubmit = e => {
+  f3.onsubmit = async e => {
     e.preventDefault();
-    const u = S.users.find(x => x.email === email);
     const r = checkPassword(pw.value);
     const m1 = r.ok ? '' : r.msg;
     const m2 = !pw2.value ? '비밀번호를 한 번 더 입력해 주세요.' : pw.value !== pw2.value ? '비밀번호가 서로 다릅니다.' : '';
     fieldErr(pw, m1);
     fieldErr(pw2, m2);
     if (m1 || m2) { goToError(m1 ? pw : pw2); return; }
-    if (!u) return;
-    u.pw = pw.value;
-    if (S.session === u.email) S.session = null; // 다른 곳의 로그인도 끊음
-    save();
+    busy(f3, true);
+    const c = await be.resetConfirm(email, token, pw.value);
+    busy(f3, false);
+    if (!c.ok) { fieldErr(c.field === 'password' ? pw : pw2, c.error); goToError(c.field === 'password' ? pw : pw2); return; }
+    await loadMe(); // 이 기기의 로그인도 끊겼을 수 있음
     view.innerHTML = '<div class="auth" style="text-align:center"><h1>비밀번호를 바꿨습니다</h1><p style="color:var(--mut);margin-top:8px">새 비밀번호로 로그인해 주세요.</p><button class="btn full" style="margin-top:24px" data-route="login">로그인</button></div>';
   };
 }

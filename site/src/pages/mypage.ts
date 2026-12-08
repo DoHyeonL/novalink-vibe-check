@@ -1,11 +1,13 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
-import { CANCEL_BY_USER, bankDueText } from '../data';
+import { bankDueText } from '../data';
 import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
-import { S, me, myProjects, save, logTo, SUBMIT } from '../store';
+import { S, be, me, myProjects, loadMe } from '../store';
+import type { Me } from '../backend';
 import { view, modal, ui, need, header, render, ask } from '../router';
-import type { Project, ProjectInfo, User } from '../types';
-import { esc, $, dueDay, fsize, today } from '../util';
+import type { Project, ProjectInfo } from '../types';
+import { esc, $, dueDay, fsize } from '../util';
+import { busy } from './auth';
 import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
 import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../validate';
 
@@ -61,7 +63,7 @@ function detail(p: Project): string {
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : ST[p.status][1]}">${p.cancel ? '신청 취소' : ST[p.status][0]}</span></div>
   ${p.cancel ? '' : stepper(p)}${act}
   <div class="box"><h3 style="font-size:17px;margin-bottom:14px">주문 정보</h3><dl class="kv">${rows([
-    ['주문번호', p.id], [p.status === 'wait' ? '신청일' : '결제일', p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method],
+    ['주문번호', p.id], [p.status === 'wait' ? '신청일' : '결제일', p.status === 'wait' ? p.applied : p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method],
     ['서비스 주소', p.svcUrl], ['서비스 상태', p.stage], ['사용 도구', (p.tools || []).join(', ') || '-'],
     ['걱정되는 점', [(p.worries || []).join(', '), p.note].filter(Boolean).join(' / ')],
   ])}</dl></div>
@@ -284,7 +286,7 @@ function bindMaterials(p: Project): void {
   ff.addEventListener('change', e => { if (tried && e.target !== m4) validate(); });
 
   let sending = false;
-  ff.onsubmit = e => {
+  ff.onsubmit = async e => {
     e.preventDefault();
     if (sending) return;
     tried = true;
@@ -305,15 +307,18 @@ function bindMaterials(p: Project): void {
     const repo = v(m5) ? (checkRepo(v(m5)) as { value: string }).value : undefined;
     const url = v(m1) ? (checkUrl(v(m1)) as { value: string }).value : undefined;
     sending = true;
-    p.info = {
-      zip: zip ? { name: zip.name, size: zip.size } : undefined,
-      repo, url,
-      db, dbText: dbText || undefined, accounts: v($<HTMLTextAreaElement>('m8')) || undefined,
-    };
-    p.status = 'prep';
-    p.prep = today();
-    logTo(p, SUBMIT);
-    save();
+    busy(ff, true);
+    const r = await be.submit(p.id, { repo, url, db, dbText: dbText || undefined, accounts: v($<HTMLTextAreaElement>('m8')) || undefined },
+      zip ? { name: zip.name, size: zip.size } : undefined);
+    busy(ff, false);
+    sending = false;
+    if (!r.ok) {
+      // 서버가 짚은 칸 아래에 (ZIP·동의 등). 칸을 모르면 제출 버튼 위 확인 칸 아래에
+      const el = r.field === 'zip' ? m4 : $('fa');
+      fieldErr(el, r.error);
+      goToError(el);
+      return;
+    }
     delete ff.dataset.dirty;
     render();
     window.scrollTo(0, 0); // 제출하면 바뀐 상태(보고서 준비중)가 보이게 맨 위로
@@ -352,7 +357,7 @@ addEventListener('beforeunload', e => { if (uploading || document.querySelector(
    데모: 서버가 없어 같은 화면을 흉내만 냄(초당 약 40MB). 인터넷이 끊기면(navigator.onLine) 실패로 보여 줌
    onProgress 는 0~1 (올라간 비율) */
 function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { done: Promise<void>; abort: () => void } {
-  if (DEMO) {
+  if (be.demo) {
     let t = 0, stop = () => {};
     const done = new Promise<void>((ok, fail) => {
       const total = f.size, step = Math.max(total / 40, 40 * 1048576 / 10);
@@ -394,29 +399,12 @@ function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { d
 /** 보고서 파일 주소 (서버 server/src/routes/orders.ts). 기본은 브라우저에서 열기, ?download=1 은 내려받기 */
 const reportUrl = (id: string): string => `/api/orders/${encodeURIComponent(id)}/report`;
 
-/* 데모(브라우저 안 저장)에는 실제 파일이 없어, 보고서 대신 한 쪽짜리 예시 PDF를 만들어 새 탭에서 열거나 내려받음.
-   화면을 서버에 연결하면 DEMO를 false로 → 링크가 그대로 서버의 보고서를 엶(새 탭의 브라우저 PDF 화면 오른쪽 위에 저장 버튼) */
-const DEMO = true;
-function demoPdf(): string {
-  const body = 'BT /F1 20 Tf 72 740 Td (Novalink demo report) Tj 0 -32 Td /F1 12 Tf (The real report PDF opens here.) Tj ET';
-  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>',
-    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', '<</Length ' + body.length + '>>stream\n' + body + '\nendstream'];
-  let pdf = '%PDF-1.4\n';
-  const at: number[] = [];
-  objs.forEach((o, i) => { at.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
-  const x = pdf.length;
-  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')
-    + 'trailer\n<</Size ' + (objs.length + 1) + '/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF';
-  return URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
-}
+/** 보고서 보기·내려받기 (서버: 주인·관리자만 열림. 체험판: 한 쪽짜리 예시 PDF) */
 function bindReport(p: Project): void {
-  if (!DEMO || !p.report) return;
+  if (!p.report) return;
   view.querySelectorAll<HTMLAnchorElement>('[data-rpt]').forEach(a => (a.onclick = e => {
     e.preventDefault();
-    const u = demoPdf();
-    if (a.dataset.rpt === 'dl') { const d = document.createElement('a'); d.href = u; d.download = p.report!.name; d.click(); }
-    else window.open(u, '_blank', 'noopener');
+    be.openReport(p, a.dataset.rpt === 'dl');
   }));
 }
 
@@ -442,7 +430,7 @@ function inquiry(): string {
 /** 아직 끝나지 않은 진단 */
 const ongoing = (ps: Project[]) => ps.filter(p => !p.refund && !p.cancel && p.status !== 'done');
 
-function withdraw(u: User, ps: Project[]): string {
+function withdraw(u: Me, ps: Project[]): string {
   const open = ongoing(ps);
   const head = '<button class="lnk" data-tab="account" style="font-size:15px">← 회원 정보</button><h1 style="font-size:28px;margin-top:12px">회원 탈퇴</h1>';
   if (open.length) return `${head}<div class="box" style="max-width:560px"><h2 style="font-size:18px">진행 중인 진단이 있어 지금은 탈퇴할 수 없습니다</h2>
@@ -459,23 +447,32 @@ function withdraw(u: User, ps: Project[]): string {
     <button class="btn" style="margin-top:20px">탈퇴하기</button></form>`;
 }
 
-function bindWithdraw(u: User): void {
+function bindWithdraw(): void {
   const f = document.getElementById('wf') as HTMLFormElement | null;
   if (!f) return;
   limitTyping($<HTMLInputElement>('wp'), LIMITS.password);
-  f.onsubmit = e => {
+  f.onsubmit = async e => {
     e.preventDefault();
     const wp = $<HTMLInputElement>('wp'), wc = $<HTMLInputElement>('wc');
-    const m1 = !wp.value ? '비밀번호를 입력해 주세요.' : wp.value !== u.pw ? '비밀번호가 맞지 않습니다.' : '';
+    const m1 = !wp.value ? '비밀번호를 입력해 주세요.' : '';
     const m2 = wc.checked ? '' : '안내를 확인하고 체크해 주세요.';
     fieldErr(wp, m1);
     fieldErr(wc, m2);
     if (m1 || m2) { goToError(m1 ? wp : wc); return; }
-    // 데모: 회원 정보만 지우고, 신청·결제 기록(S.projects)은 관리자 화면의 보관 기록으로 남김
-    S.users = S.users.filter(x => x !== u);
-    S.session = null;
+    // 회원 정보만 지우고, 결제 기록은 전자상거래법에 따라 따로 보관 (서버가 처리)
+    busy(f, true);
+    const r = await be.withdraw(wp.value);
+    busy(f, false);
+    if (!r.ok) {
+      // 그사이 새 진단이 생겼으면 화면을 다시 그려 목록을 보여 줌
+      if ('open' in r && r.open?.length) { void render(); return; }
+      fieldErr(wp, r.error);
+      goToError(wp);
+      return;
+    }
+    S.user = null;
+    S.projects = [];
     ui.tab = 'projects';
-    save();
     header();
     view.innerHTML = '<div class="auth" style="text-align:center"><h1>탈퇴했습니다</h1><p style="color:var(--mut);margin-top:8px">그동안 노바링크를 이용해 주셔서 감사합니다.</p><button class="btn full" style="margin-top:24px" data-route="home">홈으로</button></div>';
   };
@@ -499,7 +496,7 @@ export function mypage(): void {
   else if (ui.sel && ps.find(p => p.id === ui.sel)) body = detail(ps.find(p => p.id === ui.sel)!);
   else body = `<h1 style="font-size:28px">진단 프로젝트 내역</h1>
   ${board(ps)}
-  ${u.email === 'demo@novalink.kr' ? '<p class="fine">데모 계정의 프로젝트는 진행 상태를 보여 주기 위한 샘플입니다.</p>' : ''}`;
+  ${be.demo && u.email === 'demo@novalink.kr' ? '<p class="fine">데모 계정의 프로젝트는 진행 상태를 보여 주기 위한 샘플입니다.</p>' : ''}`;
   const tab = ui.tab;
   view.innerHTML = `<div class="wrap app"><nav class="side" aria-label="마이페이지 메뉴"><p style="font-size:14px;color:var(--mut);padding:0 14px 10px">${esc(u.name)}님</p>
   <button class="${tab === 'projects' ? 'on' : ''}" data-tab="projects">진단 프로젝트 내역</button><button class="${tab === 'account' || tab === 'withdraw' ? 'on' : ''}" data-tab="account">회원 정보</button><button class="${tab === 'inquiry' ? 'on' : ''}" data-tab="inquiry">문의하기</button><button data-buy>새 진단 신청</button><button data-act="logout">로그아웃</button></nav>
@@ -513,23 +510,26 @@ export function mypage(): void {
   const bcx = document.getElementById('bcx');
   if (sel && bcx) bcx.onclick = async () => {
     if (!(await ask('신청을 취소할까요?', '입금 전이라 바로 취소돼요. 이미 입금하셨다면 취소하지 말고 문의해 주세요.', '신청 취소', '돌아가기'))) return;
-    sel.cancel = { at: today(), why: CANCEL_BY_USER };
-    logTo(sel, CANCEL_BY_USER);
-    save();
-    render();
+    const r = await be.cancel(sel.id);
+    if (!r.ok) {
+      bcx.parentElement!.querySelector('.err')?.remove();
+      bcx.insertAdjacentHTML('afterend', `<p class="err" role="alert">${esc(r.error)}</p>`);
+      return;
+    }
+    void render();
   };
-  if (ui.tab === 'withdraw') bindWithdraw(u);
+  if (ui.tab === 'withdraw') bindWithdraw();
 
   // 비밀번호 바꾸기: 지금 비밀번호 확인 → 가입과 같은 규칙 (실서비스: POST /api/auth/password, 다른 기기 로그인은 끊김)
   const pf = document.getElementById('pf') as HTMLFormElement | null;
   if (pf) {
     const pc = $<HTMLInputElement>('pc'), p1 = $<HTMLInputElement>('pn1'), p2 = $<HTMLInputElement>('pn2');
     [pc, p1, p2].forEach(x => limitTyping(x, LIMITS.password));
-    pf.onsubmit = e => {
+    pf.onsubmit = async e => {
       e.preventDefault();
       const r = checkPassword(p1.value);
       const errs: [HTMLInputElement, string][] = [
-        [pc, !pc.value ? '지금 비밀번호를 입력해 주세요.' : pc.value !== u.pw ? '지금 비밀번호가 맞지 않습니다.' : ''],
+        [pc, !pc.value ? '지금 비밀번호를 입력해 주세요.' : ''],
         [p1, !r.ok ? r.msg : p1.value === pc.value ? '지금 비밀번호와 다른 비밀번호로 만들어 주세요.' : ''],
         [p2, !p2.value ? '새 비밀번호를 한 번 더 입력해 주세요.' : p1.value !== p2.value ? '비밀번호가 서로 다릅니다.' : ''],
       ];
@@ -537,8 +537,15 @@ export function mypage(): void {
       $('pm').innerHTML = '';
       const bad = errs.find(([, m]) => m);
       if (bad) { goToError(bad[0]); return; }
-      u.pw = p1.value;
-      save();
+      busy(pf, true);
+      const c = await be.changePassword(pc.value, p1.value);
+      busy(pf, false);
+      if (!c.ok) {
+        const el = c.field === 'password' ? p1 : pc;
+        fieldErr(el, c.error);
+        goToError(el);
+        return;
+      }
       pf.reset();
       $('pm').innerHTML = '<p class="ok">비밀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.</p>';
     };
@@ -550,7 +557,7 @@ export function mypage(): void {
     limitTyping($<HTMLInputElement>('an'), LIMITS.name);
     phoneOnly($<HTMLInputElement>('ap'));
   }
-  if (af) af.onsubmit = e => {
+  if (af) af.onsubmit = async e => {
     e.preventDefault();
     const an = $<HTMLInputElement>('an'), ap = $<HTMLInputElement>('ap');
     const rn = checkName(an.value), rp = checkPhone(ap.value);
@@ -561,9 +568,18 @@ export function mypage(): void {
       goToError(!rn.ok ? an : ap);
       return;
     }
-    an.value = u.name = rn.value;
-    ap.value = u.phone = rp.value;
-    save();
+    busy(af, true);
+    const r = await be.updateMe(rn.value, rp.value);
+    busy(af, false);
+    if (!r.ok) {
+      const el = r.field === 'phone' ? ap : an;
+      fieldErr(el, r.error);
+      goToError(el);
+      return;
+    }
+    await loadMe();
+    an.value = rn.value;
+    ap.value = rp.value;
     header();
     $('am').innerHTML = '<p class="ok">저장되었습니다.</p>';
   };

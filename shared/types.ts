@@ -48,7 +48,9 @@ export interface Project {
   id: string;
   name: string;
   status: Status;
-  /** 결제일 (무통장입금은 입금 대기 동안 신청일, 입금 확인 때 확인일로 바뀜) */
+  /** 신청일 (서버가 신청 시각에서 정함) */
+  applied?: string;
+  /** 결제일. 무통장입금은 입금을 확인한 날 (입금 대기·취소된 신청에는 없음) */
   paid: string;
   prep?: string;
   done?: string;
