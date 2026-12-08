@@ -64,6 +64,11 @@ if (config.nicepay.mode !== 'mock' && !(config.nicepay.clientId && config.nicepa
 if (isProd && !config.adminEmails.length) throw new Error('실서비스에서는 ADMIN_EMAILS(관리자 이메일)를 적어 주세요');
 if (isProd && !(config.s3.bucket && config.s3.keyId && config.s3.secret)) throw new Error('실서비스에서는 S3 설정(S3_BUCKET·S3_ACCESS_KEY_ID·S3_SECRET_ACCESS_KEY)이 필요해요');
 if (isProd && config.siteDist) throw new Error('실서비스 화면은 Apache 가 내보내요(CSP 도 거기서). SITE_DIST 는 개발에서만 써요');
+// 빠뜨려도 켜지면 조용히 잘못 돌아요: DB 가 서버 파일로, 결제 후 이동·메일 링크·로고가 localhost 로, 메일은 하나도 안 나감
+if (isProd && config.db !== 'firestore') throw new Error('실서비스에서는 DB=firestore 여야 해요');
+if (isProd && !(env.PUBLIC_URL || '').startsWith('https://')) throw new Error('실서비스에서는 PUBLIC_URL(https:// 로 시작하는 사이트 주소)이 필요해요');
+if (isProd && !env.SITE_ORIGIN) throw new Error('실서비스에서는 SITE_ORIGIN(요청을 받을 사이트 주소)이 필요해요');
+if (isProd && !config.mail.resendKey) throw new Error('실서비스에서는 RESEND_API_KEY(메일 발송 키)가 필요해요');
 if (isProd && !config.cookieSecure) throw new Error('실서비스에서는 COOKIE_SECURE=true 여야 해요');
 
 export const nicepayApi = () =>

@@ -7,6 +7,7 @@ import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, S
 import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
+import { body } from '../body.ts';
 import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
 import { approve, cancel } from '../nicepay.ts';
@@ -32,7 +33,7 @@ const notFound = (c: Context) => c.json({ error: '신청 내역을 찾을 수 �
 
 /* 진단 신청 → 결제 대기 주문. 금액은 서버가 정하고, 신청자 연락처는 화면 칸이 아니라 회원 정보에서 */
 orders.post('/', needUser, async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const name = str(b.name, 60);
   if (!name) return c.json({ field: 'name', error: '프로젝트 이름을 입력해 주세요.' }, 400);
   if (name.length > 60) return c.json({ field: 'name', error: '프로젝트 이름은 60자까지 입력할 수 있습니다.' }, 400);
@@ -216,7 +217,7 @@ orders.post('/:id/upload', needUser, c => oneAtATime(c.req.param('id'), async ()
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const name = str(b.name, 201), size = Number(b.size);
   const bad = zipError(name, size);
   if (bad) return c.json({ error: bad }, 400);
@@ -231,7 +232,7 @@ orders.post('/:id/submit', needUser, c => oneAtATime(c.req.param('id'), async ()
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const r = readInfo(b);
   if (typeof r === 'string') return c.json({ error: r }, 400);
   if (b.agree !== true) return c.json({ field: 'agree', error: '환불 안내를 확인하고 체크해 주세요.' }, 400);

@@ -1,8 +1,9 @@
 // 회원: 가입·로그인·로그아웃·내 정보·비밀번호 찾기·탈퇴
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { randomInt } from 'node:crypto';
 import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone } from '../../../shared/validate.ts';
 import { db } from '../db.ts';
+import { body } from '../body.ts';
 import { sendLater } from '../mail.ts';
 import { resetCodeMail } from '../mailHtml.ts';
 import { config } from '../config.ts';
@@ -20,7 +21,7 @@ const me = (u: NonNullable<Vars['user']>) => ({ email: u.email, name: u.name, ph
 
 /* 가입: 화면과 같은 규칙(validate.ts)으로 서버에서 다시 검사 → 통과한 정리된 값만 저장 */
 account.post('/signup', async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const rn = checkName(String(b.name ?? '')), re = checkEmail(String(b.email ?? '')), rp = checkPhone(String(b.phone ?? ''));
   const rw = checkPwRule(String(b.password ?? ''));
   if (!rn.ok) return c.json(bad('name', rn.msg), 400);
@@ -45,7 +46,7 @@ account.post('/signup', async c => {
    이메일만으로 5번에 잠그면, 남이 아무 고객 이메일로 일부러 틀려 그 고객을 계속 못 들어오게 할 수 있어요.
    그래서 잠금은 시도한 IP 에만 걸고, 여러 IP 로 나눠 찍는 것은 이메일당 50번에서 막아요. 없는 이메일·틀린 비밀번호는 같은 문구 */
 account.post('/login', async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 100);
   const pw = String(b.password ?? '').slice(0, 64);
   const ip = clientIp(c);
@@ -69,7 +70,7 @@ account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null }));
 
 /* 회원 정보 고치기 (이름·휴대폰·마케팅 수신). 이메일은 아이디라 못 바꿈 */
 account.put('/me', needUser, async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const rn = checkName(String(b.name ?? '')), rp = checkPhone(String(b.phone ?? ''));
   if (!rn.ok) return c.json(bad('name', rn.msg), 400);
   if (!rp.ok) return c.json(bad('phone', rp.msg), 400);
@@ -83,7 +84,7 @@ account.put('/me', needUser, async c => {
 
 /* 비밀번호 바꾸기 (로그인한 상태): 지금 비밀번호 확인 → 가입과 같은 규칙 → 다른 기기의 로그인은 끊고 지금 기기는 새로 로그인 */
 account.post('/password', needUser, async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const u = c.var.user!;
   if (!allow('pwchange:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (!(await checkPassword(String(b.current ?? '').slice(0, 64), u.pw))) return c.json(bad('current', '지금 비밀번호가 맞지 않습니다.'), 400);
@@ -105,7 +106,7 @@ const CODE_MS = 5 * 60_000;
 const SENT = { ok: true, msg: '가입한 이메일이면 인증번호를 보냈습니다. 5분 안에 입력해 주세요.' };
 
 account.post('/reset/send', async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const re = checkEmail(String(b.email ?? ''));
   if (!re.ok) return c.json(bad('email', re.msg), 400);
   if (!allow('reset:' + re.value, 3, 600_000) || !allow('resetip:' + clientIp(c), 20, 3600_000))
@@ -115,7 +116,8 @@ account.post('/reset/send', async c => {
     return c.json({ error: '오늘은 인증번호를 더 받을 수 없습니다. 내일 다시 시도하거나 고객센터(070-7537-0823)로 연락해 주세요.' }, 429);
   if (await db.get('users', re.value)) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await db.put('codes', re.value, { email: re.value, hash: sha256(code), exp: Date.now() + CODE_MS, tries: 0 });
+    // 확인(verify)과 같은 줄에서 저장: 확인 도중에 새 번호가 덮이지 않게
+    await oneAtATime('code:' + re.value, () => db.put('codes', re.value, { email: re.value, hash: sha256(code), exp: Date.now() + CODE_MS, tries: 0 }));
     // 기다리지 않고 보냄: 회원일 때만 메일 시간만큼 느려지면, 응답 시간으로 가입 여부를 알아낼 수 있어요
     sendLater({ to: re.value, ...resetCodeMail(code, config.publicUrl) });
   }
@@ -123,10 +125,16 @@ account.post('/reset/send', async c => {
 });
 
 account.post('/reset/verify', async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const email = String(b.email ?? '').trim().toLowerCase();
   const code = String(b.code ?? '');
-  const d = email ? await db.get('codes', email) : null;
+  if (!email) return c.json({ field: 'code', error: '인증번호가 만료되었습니다. 다시 받아 주세요.' }, 400);
+  // 같은 이메일의 확인은 하나씩: 한꺼번에 몰아 보내면 모두 "아직 0번 틀림"을 읽어 5번 제한을 넘겨 찍을 수 있었어요
+  return oneAtATime('code:' + email, () => verify(c, email, code));
+});
+
+async function verify(c: Context, email: string, code: string) {
+  const d = await db.get('codes', email);
   const fail = (error: string) => c.json({ field: 'code', error }, 400);
   if (!d || d.exp < Date.now()) return fail('인증번호가 만료되었습니다. 다시 받아 주세요.');
   if (d.tries >= 5) return fail('5번 틀렸습니다. 인증번호를 다시 받아 주세요.');
@@ -140,10 +148,10 @@ account.post('/reset/verify', async c => {
   d.reset = { hash: sha256(t), exp: Date.now() + 10 * 60_000 };
   await db.put('codes', email, d);
   return c.json({ ok: true, resetToken: t });
-});
+}
 
 account.post('/reset/confirm', async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const email = String(b.email ?? '').trim().toLowerCase();
   const d = email ? await db.get('codes', email) : null;
   if (!d?.reset || d.reset.exp < Date.now() || d.reset.hash !== sha256(String(b.resetToken ?? '')))
@@ -163,7 +171,7 @@ account.post('/reset/confirm', async c => {
 
 /* ───── 탈퇴: 진행 중인 진단이 있으면 막음(약관 제4조). 회원 정보는 지우고 결제 기록(주문)은 5년 보관 ───── */
 account.post('/withdraw', needUser, async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const u = c.var.user!;
   if (b.agree !== true) return c.json(bad('agree', '안내를 확인하고 체크해 주세요.'), 400);
   if (!allow('withdraw:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
