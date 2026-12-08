@@ -4,8 +4,10 @@ import path from 'node:path';
 const env = process.env;
 const list = (v: string | undefined) => (v || '').split(',').map(s => s.trim()).filter(Boolean);
 
-export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+/** 개발(npm run dev·seed 가 정함)·테스트가 아니면 전부 실서비스로 봐요.
+    NODE_ENV 를 빠뜨리고 켜도 mock 결제·기본 관리자 같은 개발용 설정이 열리지 않게 */
+export const isProd = !isTest && env.NODE_ENV !== 'development';
 
 export const config = {
   port: Number(env.PORT || 8787),
@@ -19,8 +21,10 @@ export const config = {
   publicUrl: env.PUBLIC_URL || 'http://localhost:5173',
   /** 로그인 쿠키를 HTTPS에서만 보냄 (실서비스는 반드시 true) */
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProd,
-  /** 프록시(Apache 등) 뒤에 있을 때 X-Forwarded-For 를 믿을지 */
-  trustProxy: env.TRUST_PROXY === 'true',
+  /** 프록시(Apache 등) 뒤에 있을 때 X-Forwarded-For 를 믿을지.
+      서버는 127.0.0.1 에만 열려(index.ts) 실서비스에선 늘 Apache 뒤라 기본 true. false 면 모든 손님이 127.0.0.1 로 보여
+      IP 별 시도 제한(로그인 30번 등)을 사이트 전체가 나눠 써서, 남이 몇 번 틀리면 모두가 로그인을 못 해요 */
+  trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : isProd,
   /** 관리자 이메일. 관리자 여부는 서버가 이 목록으로만 정해요 */
   adminEmails: list(env.ADMIN_EMAILS || (isProd ? '' : 'admin@novalink.kr')).map(s => s.toLowerCase()),
   /** 금액은 서버가 정해요. 화면에서 온 금액은 믿지 않아요 */
@@ -29,6 +33,8 @@ export const config = {
   mail: {
     resendKey: env.RESEND_API_KEY || '',
     from: env.MAIL_FROM || '노바링크 <no-reply@novalink.co.kr>',
+    /** 고객이 답장하면 받는 곳 (보내는 주소 no-reply 대신 회사 메일로) */
+    replyTo: env.MAIL_REPLY_TO || 'connect@novalink.co.kr',
     /** 문의·새 결제·자료 제출 알림을 받을 주소 */
     staff: env.STAFF_EMAIL || 'connect@novalink.co.kr',
     /** 서버 오류 알림을 받을 주소 */
@@ -52,7 +58,17 @@ export const config = {
 };
 
 if (isProd && config.nicepay.mode === 'mock') throw new Error('실서비스에서 NICEPAY_MODE=mock 은 쓸 수 없어요');
+if (isProd && !env.NICEPAY_MODE) throw new Error('실서비스에서는 NICEPAY_MODE(sandbox 또는 live)를 적어 주세요');
+if (!['mock', 'sandbox', 'live'].includes(config.nicepay.mode)) throw new Error('NICEPAY_MODE 는 mock·sandbox·live 중 하나예요');
+if (config.nicepay.mode !== 'mock' && !(config.nicepay.clientId && config.nicepay.secretKey)) throw new Error('NICEPAY_CLIENT_ID·NICEPAY_SECRET_KEY 가 필요해요');
+if (isProd && !config.adminEmails.length) throw new Error('실서비스에서는 ADMIN_EMAILS(관리자 이메일)를 적어 주세요');
 if (isProd && !(config.s3.bucket && config.s3.keyId && config.s3.secret)) throw new Error('실서비스에서는 S3 설정(S3_BUCKET·S3_ACCESS_KEY_ID·S3_SECRET_ACCESS_KEY)이 필요해요');
+if (isProd && config.siteDist) throw new Error('실서비스 화면은 Apache 가 내보내요(CSP 도 거기서). SITE_DIST 는 개발에서만 써요');
+// 빠뜨려도 켜지면 조용히 잘못 돌아요: DB 가 서버 파일로, 결제 후 이동·메일 링크·로고가 localhost 로, 메일은 하나도 안 나감
+if (isProd && config.db !== 'firestore') throw new Error('실서비스에서는 DB=firestore 여야 해요');
+if (isProd && !(env.PUBLIC_URL || '').startsWith('https://')) throw new Error('실서비스에서는 PUBLIC_URL(https:// 로 시작하는 사이트 주소)이 필요해요');
+if (isProd && !env.SITE_ORIGIN) throw new Error('실서비스에서는 SITE_ORIGIN(요청을 받을 사이트 주소)이 필요해요');
+if (isProd && !config.mail.resendKey) throw new Error('실서비스에서는 RESEND_API_KEY(메일 발송 키)가 필요해요');
 if (isProd && !config.cookieSecure) throw new Error('실서비스에서는 COOKIE_SECURE=true 여야 해요');
 
 export const nicepayApi = () =>

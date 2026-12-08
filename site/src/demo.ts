@@ -3,12 +3,15 @@
 // 데모라 비밀번호를 평문으로 브라우저에 둬요. 실서비스에서는 절대 이렇게 하지 않아요.
 import type { Backend, Me, Res, AdminOrder } from './backend';
 import type { DemoState, Project, User } from './types';
-import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay } from './util';
+import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from './util';
+import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED } from './data';
 
-const KEY = 'novalink-demo-v5'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
+const KEY = 'novalink-demo-v8'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
 /** 처리 기록 문구 (서버 server/src/orders.ts 와 같은 문구) */
 const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
+const BANK_APPLY = (due: string, depositor: string) => `무통장입금 신청 (입금자명 ${depositor}, 입금 기한 ${due}, 환불 규정·진단 시작 후 환불 불가 안내에 동의)`;
+const BANK_OK = '입금 확인 → 결제 완료';
 const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
 const D = 'demo@novalink.kr';
 const L = (at: string, by: string, what: string) => ({ at, by, what });
@@ -21,13 +24,16 @@ const seed = (): DemoState => ({
   session: null,
   projects: {
     'demo@novalink.kr': [
+      // 무통장입금 신청 샘플: 입금 기한은 샘플을 만든 날부터 (지나면 자동 취소)
+      { id: 'NL-1204-04', name: '중고 거래 커뮤니티', status: 'wait', applied: today(), paid: '', method: '계좌이체', tax: '현금영수증', taxInfo: { phone: '010-1234-5678' }, bank: { depositor: '김데모', due: stampAt(Date.now() + BANK_DAYS * 86400000) }, tools: ['Bolt'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출'],
+        log: [L(today() + ' 10:00', D, BANK_APPLY(stampAt(Date.now() + BANK_DAYS * 86400000), '김데모'))] },
       { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'], stage: '지인끼리 사용', worries: ['해킹·개인정보 유출'], svcUrl: 'https://cafe-order.lovable.app',
         log: [L('2026.11.24 14:02', D, PAID)] },
       { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
-        info: { code: 'git', repo: 'github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
+        info: { repo: 'https://github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
         log: [L('2026.11.18 21:40', D, PAID), L('2026.11.19 10:15', D, SUBMIT)] },
       { id: 'NL-1103-01', name: '예약 관리 SaaS', status: 'done', paid: '2026.11.03', prep: '2026.11.04', done: '2026.11.10', method: '카드', tools: ['Claude·Claude Code'], stage: '유료 판매 중', worries: ['사용자가 늘면 멈춤'], svcUrl: 'https://booking-demo.app',
-        info: { code: 'zip', zip: { name: 'booking.zip', size: 8388608 }, url: 'https://booking-demo.app', db: 'no' },
+        info: { zip: { name: 'booking.zip', size: 8388608 }, url: 'https://booking-demo.app', db: 'no' },
         report: { name: '예약관리SaaS_진단보고서.pdf', size: 2411724, at: '2026.11.10' },
         log: [L('2026.11.03 09:20', D, PAID), L('2026.11.04 11:05', D, SUBMIT), L('2026.11.10 17:30', 'admin@novalink.kr', '보고서 전달 (예약관리SaaS_진단보고서.pdf, 2.3MB)')] },
     ],
@@ -59,8 +65,8 @@ const logTo = (p: Project, what: string, by = S.session || '시스템'): void =>
   (p.log ||= []).push({ at: `${d.getFullYear()}.${n(d.getMonth() + 1)}.${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`, by, what });
 };
 
-/** 진단 자료 파기 기한: 보고서 전달 후 30일 (서버 days.ts 와 같음) */
-const PURGE_DAYS = 30;
+/** 진단 자료 파기 기한: 보고서 전달 후 180일 (서버 days.ts 와 같음) */
+const PURGE_DAYS = 180;
 const purgeDue = (p: Project): string => {
   const d = parseDay(p.done!);
   d.setDate(d.getDate() + PURGE_DAYS);
@@ -72,10 +78,17 @@ const purgeInfo = (p: Project): void => {
   p.svcUrl = p.desc = p.note = undefined;
 };
 
-// 자동 파기: 실서비스는 서버가 한 시간마다, 데모는 사이트를 열 때 한 번
+// 자동 처리: 실서비스는 서버가 한 시간마다(입금 기한)·하루 한 번(파기), 데모는 사이트를 열 때 한 번
 (() => {
   const t = today();
   let changed = false;
+  // 입금 기한이 지난 무통장입금 신청은 자동 취소
+  for (const [, p] of all())
+    if (p.status === 'wait' && !p.cancel && p.bank && p.bank.due < stampAt()) {
+      p.cancel = { at: t, why: CANCEL_EXPIRED };
+      logTo(p, CANCEL_EXPIRED + ` (기한 ${p.bank.due})`, '시스템');
+      changed = true;
+    }
   for (const [, p] of all())
     if (p.status === 'done' && !p.purged && !p.refund && purgeDue(p) <= t) {
       purgeInfo(p);
@@ -149,7 +162,7 @@ export const demo: Backend = {
   async withdraw(password) {
     const u = user()!;
     if (password !== u.pw) return fail('비밀번호가 맞지 않습니다.', 'password');
-    const open = (S.projects[u.email] || []).filter(p => !p.refund && p.status !== 'done');
+    const open = (S.projects[u.email] || []).filter(p => !p.refund && !p.cancel && p.status !== 'done');
     if (open.length) return { ...fail('진행 중인 진단이 있어 탈퇴할 수 없습니다.'), open: open.map(p => ({ id: p.id, name: p.name })) };
     // 회원 정보만 지우고, 신청·결제 기록은 관리자 화면의 보관 기록으로 남김
     S.users = S.users.filter(x => x !== u);
@@ -188,20 +201,31 @@ export const demo: Backend = {
   async order(d) {
     const u = user()!;
     const id = 'NL-' + Date.now().toString().slice(-6);
+    const bank = d.method === '계좌이체';
+    const due = stampAt(Date.now() + BANK_DAYS * 86400000);
     const p: Project = {
-      id, name: d.name, status: 'paid', paid: today(), method: d.method, tax: d.tax, tools: d.tools,
+      id, name: d.name, status: bank ? 'wait' : 'paid', applied: today(), paid: bank ? '' : today(), method: d.method,
+      tax: bank ? d.tax : '없음', taxInfo: bank ? d.taxInfo : undefined, // 증빙은 계좌이체(현금)일 때만
+      bank: bank ? { depositor: d.depositor || u.name, due } : undefined, tools: d.tools,
       svcUrl: d.svcUrl || undefined, desc: d.desc || undefined, stage: d.stage, worries: d.worries, note: d.note || undefined,
       applicant: { name: u.name, email: u.email, phone: u.phone },
     };
-    logTo(p, PAID);
+    logTo(p, bank ? BANK_APPLY(due, p.bank!.depositor) : PAID);
     (S.projects[u.email] ||= []).unshift(p);
     save();
-    return later({ ok: true as const, id }, 1100); // 결제창 대신 잠깐 기다림
+    return later({ ok: true as const, id }, bank ? 400 : 1100); // 결제창 대신 잠깐 기다림
+  },
+  async cancel(id) {
+    const p = (S.projects[S.session!] || []).find(x => x.id === id);
+    if (!p || p.status !== 'wait' || p.cancel) return fail('입금을 기다리는 신청만 취소할 수 있습니다. 이미 입금하셨다면 문의해 주세요.');
+    p.cancel = { at: today(), why: CANCEL_BY_USER };
+    logTo(p, CANCEL_BY_USER);
+    return later(done());
   },
   async submit(id, info, zip) {
     const p = (S.projects[S.session!] || []).find(x => x.id === id);
     if (!p || p.status !== 'paid' || p.refund) return fail('이미 자료를 제출했거나 진행할 수 없는 신청입니다.');
-    p.info = { ...info, zip: info.code === 'zip' && zip ? { name: zip.name, size: zip.size } : undefined, url: info.url || p.svcUrl || undefined };
+    p.info = { ...info, zip };
     p.status = 'prep';
     p.prep = today();
     logTo(p, SUBMIT);
@@ -224,7 +248,7 @@ export const demo: Backend = {
           ...copy(p), email, member: S.users.some(u => u.email === email),
           purgeDue: p.status === 'done' && !p.purged ? purgeDue(p) : undefined,
         }))
-        .sort((a, b) => b.paid.localeCompare(a.paid));
+        .sort((a, b) => (b.applied || b.paid).localeCompare(a.applied || a.paid));
     },
     async report(id, f) {
       const p = find(id)!;
@@ -271,12 +295,35 @@ export const demo: Backend = {
       logTo(p, '진단 자료 파기 (기한 전 직접 처리: 저장소 권한 반납, 받은 파일·접근 정보 삭제)');
       return done();
     },
-    async refund(id, reason) {
+    async refund(id, reason, account) {
       const p = find(id)!;
-      p.refund = { at: today(), reason };
+      p.refund = { at: today(), reason, account };
       p.hold = undefined;
-      logTo(p, `전액 환불 · ${reason}`);
+      logTo(p, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}`);
       return later(done(), 400);
+    },
+    async deposit(id) {
+      const p = find(id)!;
+      if (p.status !== 'wait') return fail('입금을 기다리는 신청이 아닙니다.');
+      if (p.cancel) logTo(p, `취소된 신청에 늦게 입금 → 취소 되돌림 (${p.cancel.why})`);
+      p.cancel = undefined;
+      p.status = 'paid';
+      p.paid = today();
+      logTo(p, BANK_OK);
+      return later(done());
+    },
+    async cancel(id) {
+      const p = find(id)!;
+      if (p.status !== 'wait' || p.cancel) return fail('입금을 기다리는 신청만 취소할 수 있습니다.');
+      p.cancel = { at: today(), why: CANCEL_BY_USER };
+      logTo(p, `${CANCEL_BY_USER} (관리자가 대신 처리)`);
+      return done();
+    },
+    async taxIssued(id) {
+      const p = find(id)!;
+      p.taxIssued = today();
+      logTo(p, `${p.tax} 발급 (홈택스)`);
+      return done();
     },
   },
 };

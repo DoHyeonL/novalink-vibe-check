@@ -32,7 +32,17 @@ DIST="$HERE/../site/dist"
 HASHES=$(node -e '
 const h=require("fs").readFileSync(process.argv[1],"utf8"),c=require("crypto");
 console.log([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"\x27sha256-"+c.createHash("sha256").update(m[1]).digest("base64")+"\x27").join(" "))' "$DIST/index.html")
-sed -e "s#__DOMAIN__#$DOMAIN#g" -e "s#__ROOT__#$ROOT#g" -e "s#__SCRIPT_HASHES__#$HASHES#g" "$HERE/apache-site.conf" > "$TMP/site.conf"
+# 고객 ZIP 을 브라우저가 S3 로 바로 올리는 주소 (CSP connect-src). 서버 .env 의 S3_BUCKET 과 같은 값을 넘겨요:
+#   S3_BUCKET=버킷이름 bash deploy/deploy-site.sh <도메인>
+# 비우면 S3 업로드가 CSP 에 막혀요(화면 데모만 올릴 때는 괜찮음)
+S3_ORIGIN=""
+if [[ -n "${S3_BUCKET:-}" ]]; then
+  [[ "$S3_BUCKET" =~ ^[a-z0-9.-]+$ ]] || { echo "S3_BUCKET 이름이 이상해요: $S3_BUCKET"; exit 1; }
+  S3_ORIGIN="https://$S3_BUCKET.s3.${S3_REGION:-ap-northeast-2}.amazonaws.com"
+else
+  echo "  ⚠ S3_BUCKET 이 없어 ZIP 업로드 주소를 CSP 에 넣지 않았어요 (진단 서버와 연결해 올릴 때는 꼭 넣기)"
+fi
+sed -e "s#__DOMAIN__#$DOMAIN#g" -e "s#__ROOT__#$ROOT#g" -e "s#__SCRIPT_HASHES__#$HASHES#g" -e "s#__S3_ORIGIN__#$S3_ORIGIN#g" "$HERE/apache-site.conf" > "$TMP/site.conf"
 tar -C "$DIST" -czf "$TMP/dist.tgz" .
 echo "  화면 $(du -sh "$DIST" | cut -f1), 압축 $(du -h "$TMP/dist.tgz" | cut -f1)"
 
@@ -58,16 +68,23 @@ rm -f "/tmp/vibe-check-$STAMP.tgz"
 # 설정: 처음이면 새로 넣고 켬. 이미 있으면 CSP 해시가 바뀐 경우에만 바꿈(인증서 줄은 certbot 이 따로 관리하는 -le-ssl.conf 에 있음)
 NEWCONF=/tmp/vibe-check-$STAMP.conf
 changed=0
+# 인증서가 있으면 HTTP → HTTPS 이동 줄을 넣음. certbot 이 처음 발급할 때 넣어 주는 줄인데,
+# 설정을 새로 덮어쓰면 사라져서(2026.12.08 확인: http:// 가 200) 매번 같은 줄을 다시 넣어요
+if [[ -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+  awk -v d="$DOMAIN" '{print} /ServerName/{print "    RewriteEngine on\n    RewriteCond %{SERVER_NAME} =" d "\n    RewriteRule ^ https://%{SERVER_NAME}%{REQUEST_URI} [END,NE,R=permanent]"}' "$NEWCONF" > "$NEWCONF.r"
+  mv "$NEWCONF.r" "$NEWCONF"
+fi
 if [[ ! -f "$CONF" ]] || ! cmp -s "$NEWCONF" "$CONF"; then
   [[ -f "$CONF" ]] && cp "$CONF" "$CONF.bak-$STAMP"
   cp "$NEWCONF" "$CONF"; changed=1
 fi
 SSLCONF=${CONF%.conf}-le-ssl.conf
 if [[ -f "$SSLCONF" && $changed == 1 ]]; then
-  # HTTPS 쪽 설정에도 같은 CSP 줄을 맞춤
-  CSP=$(grep -m1 'Content-Security-Policy' "$CONF")
+  # HTTPS 쪽 설정에도 같은 CSP 블록(# CSP-BEGIN ~ # CSP-END)을 맞춤.
+  # 예전 블록과 예전 방식의 CSP 한 줄은 지우고, DocumentRoot 다음에 새 블록을 넣음
+  CSP_BLOCK=$(awk '/# CSP-BEGIN/{f=1} f{print} /# CSP-END/{f=0}' "$CONF")
   cp "$SSLCONF" "$SSLCONF.bak-$STAMP"
-  grep -v 'Content-Security-Policy' "$SSLCONF.bak-$STAMP" | awk -v l="$CSP" '{print} /DocumentRoot/{print l}' > "$SSLCONF"
+  CSP_BLOCK="$CSP_BLOCK" awk '/# CSP-BEGIN/{skip=1} skip{if (/# CSP-END/) skip=0; next} /Content-Security-Policy/{next} {print} /DocumentRoot/{print ENVIRON["CSP_BLOCK"]}' "$SSLCONF.bak-$STAMP" > "$SSLCONF"
 fi
 rm -f "$NEWCONF"
 a2ensite -q "$(basename "$CONF")" >/dev/null

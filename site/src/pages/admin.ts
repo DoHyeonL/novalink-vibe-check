@@ -9,6 +9,7 @@
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 열 수 있는 짧은 만료 주소로 보여 줘요
 import { S, be, me } from '../store';
 import type { AdminOrder, Res } from '../backend';
+import { bankLine } from '../data';
 import { view, ui, need, render } from '../router';
 import type { Project } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
@@ -21,15 +22,17 @@ const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2
 /** user: 지금도 회원이면 {} (탈퇴했으면 없음. 이름·연락처는 신청 당시 값 applicant 를 씀) */
 type Row = { email: string; p: AdminOrder; user?: { name?: string; phone?: string } };
 
-/** 목록은 서버가 최신순으로 줌 (화면을 그리기 전에 router.ts 가 받아 둠) */
+/** 목록은 서버가 신청 최신순으로 줌 (화면을 그리기 전에 router.ts 가 받아 둠) */
 const rows = (): Row[] => S.admin.map(p => ({ email: p.email, p, user: p.member ? {} : undefined }));
 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
+  ['wait', '입금 대기', p => !p.cancel && p.status === 'wait'],
   ['paid', '자료 대기', p => !p.refund && p.status === 'paid'],
   ['prep', '진단 중', p => !p.refund && p.status === 'prep'],
   ['done', '전달완료', p => !p.refund && p.status === 'done'],
   ['refund', '환불', p => !!p.refund],
+  ['cancel', '신청 취소', p => !!p.cancel],
   ['all', '전체', () => true],
 ];
 
@@ -53,6 +56,8 @@ const holdTag = (h: NonNullable<Project['hold']>) => {
 
 /** 목록 한 줄의 "다음 할 일" */
 function next(p: AdminOrder): string {
+  if (p.cancel) return `<span class="mut">${esc(p.cancel.at)} 신청 취소</span>`;
+  if (p.status === 'wait') return dday(p.bank!.due.slice(0, 10), '입금 기한');
   if (p.refund) return `<span class="mut">${esc(p.refund.at)} 환불</span>`;
   if (p.status === 'paid') return '<span class="mut">고객 자료를 기다리는 중</span>';
   if (p.hold) return holdTag(p.hold);
@@ -61,7 +66,16 @@ function next(p: AdminOrder): string {
   return p.purgeDue ? dday(p.purgeDue, '자동 파기') : '';
 }
 
-const stateName = (p: Project) => (p.refund ? '환불' : { paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
+const stateName = (p: Project) => (p.cancel ? '신청 취소' : p.refund ? '환불' : { wait: '입금 대기', paid: '결제완료', prep: '보고서 준비중', done: '보고서 전달완료' }[p.status]);
+
+/** 증빙 표시: 종류 · 발급 정보 · 발급했는지 (무통장입금만. 발급은 홈택스에서 직접) */
+function taxCell(p: Project): string {
+  if (!p.tax || p.tax === '없음') return p.method === '계좌이체' ? '발급 안 함' : '카드 영수증';
+  const t = p.taxInfo || {};
+  const info = p.tax === '현금영수증' ? (t.bizNo ? `${esc(t.bizNo)} (지출증빙)` : esc(t.phone || '')) : [t.bizName, t.bizNo, t.ceo, t.email].filter(Boolean).map(esc).join(' · ');
+  const st = p.taxIssued ? `<span class="mut">${esc(p.taxIssued)} 발급함</span>` : p.status === 'wait' || p.cancel ? '<span class="mut">입금 확인 뒤 발급</span>' : '<button type="button" class="btn sm ghost" id="txi">홈택스에서 발급했어요</button>';
+  return `${esc(p.tax)}<br><span class="mut sm">${info}</span><br>${st}`;
+}
 
 function list(): string {
   const all = rows();
@@ -73,12 +87,12 @@ function list(): string {
         <td class="mono">${esc(p.id)}</td>
         <td><b>${esc(p.name)}</b></td>
         <td>${esc(p.applicant?.name || user?.name || '-')}<small>${esc(email)}${user ? '' : ' · 탈퇴'}</small></td>
-        <td>${esc(p.paid)}</td>
+        <td>${esc(p.applied || p.paid)}</td>
         <td>${next(p)}</td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">해당하는 신청이 없습니다.</td></tr>';
   return `<h1>신청 관리</h1>
   <nav class="ad-tabs" aria-label="상태별 보기">${tabs}</nav>
-  <div class="ad-table"><table><thead><tr><th>주문번호</th><th>프로젝트</th><th>고객</th><th>결제일</th><th>다음 할 일</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  <div class="ad-table"><table><thead><tr><th>주문번호</th><th>프로젝트</th><th>고객</th><th>신청일</th><th>다음 할 일</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function detail(r: Row): string {
@@ -92,8 +106,15 @@ function detail(r: Row): string {
 
   // 오른쪽: 지금 상태에서 할 일 하나
   let act: string;
-  if (p.refund) {
-    act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}</p>`;
+  if (p.cancel) {
+    act = `<h2>신청 취소</h2><p class="mut">${esc(p.cancel.at)} · ${esc(p.cancel.why)}</p>`;
+  } else if (p.status === 'wait') {
+    act = `<h2>입금을 기다리고 있습니다</h2><p class="mut">통장에서 입금자명 <b>${esc(p.bank!.depositor)}</b>, 121,000원이 들어왔는지 확인해 주세요. 기한 ${esc(p.bank!.due)}이 지나면 자동으로 취소됩니다.</p><p class="mut sm">${esc(bankLine())}</p>
+    <form id="dpf" novalidate><label class="cb" style="margin-top:16px"><input type="checkbox" id="dpc"><span>통장에서 입금자명과 금액을 확인했습니다.</span></label><p class="err" id="e-dpc"></p>
+    <button class="btn full" style="margin-top:12px">입금 확인, 결제완료로</button></form>
+    <details class="ad-rf"><summary>신청 취소</summary><form id="cxf" novalidate><p class="mut sm">고객이 전화 등으로 취소를 요청했을 때 씁니다. 이미 입금했다면 취소하지 말고 입금 확인 뒤 환불해 주세요.</p><button class="btn ghost full" style="margin-top:12px">신청 취소</button></form></details>`;
+  } else if (p.refund) {
+    act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}${p.refund.account ? `<br>환불 계좌 ${esc(p.refund.account)}` : ''}</p>`;
   } else if (p.status === 'paid') {
     act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm(p)}`;
   } else if (p.hold) {
@@ -112,7 +133,7 @@ function detail(r: Row): string {
   } else if (p.purged) {
     act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>${refundForm(p)}`;
   } else {
-    act = `<h2>진단 자료 자동 파기</h2><p>${(p.purgeDue ? dday(p.purgeDue, '파기 예정') : '')}</p>
+    act = `<h2>진단 자료 자동 파기</h2><p>${p.purgeDue ? dday(p.purgeDue, '파기 예정') : ''}</p>
     <p class="mut sm">기한이 되면 받은 파일과 접근 정보가 자동으로 지워집니다.</p>
     <details class="ad-rf"><summary>보고서 다시 올리기</summary>${reportForm('이 파일로 바꾸기')}<p class="mut sm">잘못 올린 파일을 바꿉니다. 전달일과 파기 기한은 그대로입니다.</p></details>
     <details class="ad-rf"><summary>기한 전에 지금 파기</summary><form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 내려받은 사본을 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
@@ -120,7 +141,7 @@ function detail(r: Row): string {
   }
 
   return `<button class="lnk back" data-adback>← 신청 목록</button>
-  <div class="ad-h"><h1>${esc(p.name)}</h1><span class="badge s-${p.refund ? 'paid' : p.status}">${stateName(p)}</span></div>
+  <div class="ad-h"><h1>${esc(p.name)}</h1><span class="badge s-${p.refund || p.cancel ? 'paid' : p.status}">${stateName(p)}</span></div>
   <div class="ad-grid"><div>
     <section><h2>고객</h2>${kv([
       ['이름', esc(a?.name || user?.name || '-')],
@@ -130,10 +151,12 @@ function detail(r: Row): string {
     ])}</section>
     <section><h2>주문</h2>${kv([
       ['주문번호', `<span class="mono">${esc(p.id)}</span>`],
-      ['결제일', esc(p.paid)],
+      ['신청일', esc(p.applied || p.paid)],
+      ...(p.status !== 'wait' && p.paid ? [['결제일', esc(p.paid)] as [string, string]] : []),
       ['결제 금액', '121,000원 (VAT 포함)'],
-      ['결제 수단', esc(p.method)],
-      ['증빙', esc(p.tax || '-')],
+      ['결제 수단', esc(p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method)],
+      ...(p.bank ? [['입금자명', esc(p.bank.depositor)] as [string, string]] : []),
+      ['증빙', taxCell(p)],
     ])}</section>
     <section><h2>서비스 정보</h2>${kv([
       ['서비스 주소', link(p.svcUrl)],
@@ -145,8 +168,9 @@ function detail(r: Row): string {
     ])}</section>
     <section><h2>제출 자료</h2>${p.purged ? `<p class="mut">${esc(p.purged)}에 파기했습니다.</p>` : info ? kv([
       ['자료 제출일', esc(p.prep || '-')],
-      ['코드', info.code === 'zip' ? `${esc(info.zip?.name || '')} (${fsize(info.zip?.size || 0)}) <a class="ad-dl" id="zipdl" href="/api/admin/orders/${encodeURIComponent(p.id)}/zip">ZIP 받기</a>` : info.code === 'git' ? link(info.repo) : '코드 없이 주소만'],
-      ['진단할 주소', link(info.url)],
+      ['코드 ZIP', info.zip ? `${esc(info.zip.name)} (${fsize(info.zip.size)}) <a class="ad-dl" id="zipdl" href="/api/admin/orders/${encodeURIComponent(p.id)}/zip">ZIP 받기</a>` : '-'],
+      ['GitHub 저장소', link(info.repo)],
+      ['서비스 주소', link(info.url)],
       ['DB', esc({ supabase: 'Supabase', firebase: 'Firebase', no: '없음·모름' }[info.db])],
     ]) + (info.dbText ? `<details class="ad-raw"><summary>DB 구조 보기</summary><pre>${esc(info.dbText)}</pre></details>` : '')
       + (info.accounts ? `<details class="ad-raw"><summary>점검용 계정 보기</summary><pre>${esc(info.accounts)}</pre></details>` : '') : '<p class="mut">아직 제출하지 않았습니다.</p>'}</section>
@@ -172,7 +196,7 @@ function refundForm(p: Project): string {
   const note = p.status === 'done' ? '<p class="mut sm">보고서를 전달한 뒤에는 약속한 내용과 다르게 진단했거나 기한을 넘겨 전달한 경우에만 환불합니다.</p>' : '';
   return `<details class="ad-rf"><summary>환불 처리</summary><form id="rff" novalidate>${note}
     <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-    <p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>
+    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
 
@@ -197,6 +221,31 @@ export function admin(): void {
   if (back) back.onclick = () => { ui.adSel = null; render(); };
   if (!r) return;
   const p = r.p;
+
+  // 무통장입금: 통장 확인 → 결제완료 (실서비스: POST /api/admin/orders/:id/deposit, 서버가 결제 완료 메일)
+  const dpf = document.getElementById('dpf') as HTMLFormElement | null;
+  if (dpf) dpf.onsubmit = async e => {
+    e.preventDefault();
+    const c = $<HTMLInputElement>('dpc');
+    $('e-dpc').textContent = c.checked ? '' : '통장에서 확인한 뒤 체크해 주세요.';
+    if (!c.checked) return;
+    await run(dpf, be.admin.deposit(p.id), $('e-dpc'));
+  };
+  const cxf = document.getElementById('cxf') as HTMLFormElement | null;
+  if (cxf) cxf.onsubmit = async e => {
+    e.preventDefault();
+    if (!confirm(`${p.name} 신청을 취소할까요?`)) return;
+    await run(cxf, be.admin.cancel(p.id));
+  };
+  // 증빙 발급 표시 (홈택스에서 발급한 뒤)
+  const txi = document.getElementById('txi') as HTMLButtonElement | null;
+  if (txi) txi.onclick = async () => {
+    txi.disabled = true;
+    const r = await be.admin.taxIssued(p.id);
+    txi.disabled = false;
+    if (r.ok) void render();
+    else alert(r.error);
+  };
 
   // 보고서 올리기: 브라우저에서 먼저 형식·크기 검사
   const rpf = document.getElementById('rpf') as HTMLFormElement | null;
@@ -286,8 +335,14 @@ export function admin(): void {
   if (rff) rff.onsubmit = async e => {
     e.preventDefault();
     const reason = $<HTMLSelectElement>('rfr').value;
+    const rfa = document.getElementById('rfa') as HTMLInputElement | null;
+    const account = rfa?.value.trim();
+    if (rfa) {
+      $('e-rfa').textContent = account ? '' : '돌려줄 계좌를 적어 주세요.';
+      if (!account) { rfa.focus(); return; }
+    }
     if (!confirm(`${p.name} 결제 121,000원을 전액 환불할까요? 되돌릴 수 없습니다.`)) return;
-    await run(rff, be.admin.refund(p.id, reason));
+    await run(rff, be.admin.refund(p.id, reason, account), rfa ? $('e-rfa') : undefined);
   };
 }
 

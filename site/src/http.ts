@@ -33,21 +33,6 @@ const download = (url: string) => {
   a.click();
 };
 
-/** 브라우저 → S3(또는 개발 서버)로 ZIP 바로 올리기. 진행률을 보여 주려고 fetch 대신 XHR */
-function upload(form: { url: string; fields: Record<string, string> }, file: File, onProgress?: (r: number) => void): Promise<boolean> {
-  return new Promise(resolve => {
-    const fd = new FormData();
-    for (const [k, v] of Object.entries(form.fields)) fd.append(k, v);
-    fd.append('file', file); // S3 는 file 이 마지막이어야 함
-    const x = new XMLHttpRequest();
-    x.open('POST', form.url);
-    x.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    x.onload = () => resolve(x.status >= 200 && x.status < 300);
-    x.onerror = () => resolve(false);
-    x.send(fd);
-  });
-}
-
 /* ───── 나이스페이 결제창 ─────
    서버가 주문(결제 대기)을 만들고 clientId·금액을 주면, 결제창을 열어요. 결제가 끝나면 나이스페이가 서버(/api/orders/pay/return)로
    결과를 보내고, 서버가 승인 API 로 금액을 확인한 뒤 /?order=주문번호#pay-done 으로 돌려보내요. 화면은 결과를 믿지 않아요.
@@ -91,8 +76,10 @@ export const http: Backend = {
     return r.ok ? r.orders : [];
   },
   async order(d) {
-    const r = await call<{ id: string; amount: number; goodsName: string; clientId: string; mode: string }>('POST', '/orders', d);
+    const r = await call<{ id: string; bank?: boolean; amount: number; goodsName: string; clientId: string; mode: string }>('POST', '/orders', d);
     if (!r.ok) return r;
+    // 무통장입금: 서버가 입금 대기로 만들고 입금 안내 메일을 보냄 → 결제창 없이 입금 안내 화면으로
+    if (r.bank) return { ok: true, id: r.id };
     // 개발(서버 NICEPAY_MODE=mock): 결제창 없이 결제완료
     if (r.mode === 'mock') {
       const m = await call('POST', `/orders/${encodeURIComponent(r.id)}/mock-pay`);
@@ -102,7 +89,8 @@ export const http: Backend = {
     return new Promise(resolve => {
       window.AUTHNICE!.requestPay({
         clientId: r.clientId,
-        method: 'card',
+        // 간편결제는 카드와 간편결제(카카오페이·네이버페이 등)를 함께 보여 주는 창. 어떤 간편결제가 보일지는 나이스페이 계약에 따름
+        method: d.method === '간편결제' ? 'cardAndEasyPay' : 'card',
         orderId: r.id,
         amount: r.amount,
         goodsName: r.goodsName,
@@ -113,16 +101,9 @@ export const http: Backend = {
       // 성공하면 나이스페이가 페이지를 서버로 보내므로 여기서는 끝나지 않음
     });
   },
-  async submit(id, info, zip, onProgress) {
-    const at = `/orders/${encodeURIComponent(id)}`;
-    if (info.code === 'zip') {
-      if (!zip) return { ok: false, error: '코드 .zip 파일을 골라 주세요.', field: 'zip' };
-      const f = await call<{ url: string; fields: Record<string, string> }>('POST', `${at}/upload`, { name: zip.name, size: zip.size });
-      if (!f.ok) return { ...f, field: 'zip' };
-      if (!(await upload(f, zip, onProgress))) return { ok: false, error: '파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', field: 'zip' };
-    }
-    return call('POST', `${at}/submit`, { ...info, agree: true });
-  },
+  cancel: id => call('POST', `/orders/${encodeURIComponent(id)}/cancel`),
+  // ZIP 은 고를 때 이미 올라가 있음 (서버가 저장소에서 실제 크기·형식을 다시 확인)
+  submit: (id, info, zip) => call('POST', `/orders/${encodeURIComponent(id)}/submit`, { ...info, zip: !!zip, agree: true }),
   openReport(p, dl) {
     const url = `/api/orders/${encodeURIComponent(p.id)}/report`;
     if (dl) download(url + '?download=1');
@@ -147,6 +128,9 @@ export const http: Backend = {
     resume: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/resume`),
     note: (id, text) => call('POST', `/admin/orders/${encodeURIComponent(id)}/note`, { text }),
     purge: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/purge`, { confirm: true }),
-    refund: (id, reason) => call('POST', `/admin/orders/${encodeURIComponent(id)}/refund`, { reason }),
+    refund: (id, reason, account) => call('POST', `/admin/orders/${encodeURIComponent(id)}/refund`, { reason, account }),
+    deposit: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/deposit`, { confirm: true }),
+    cancel: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`),
+    taxIssued: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/tax-issued`),
   },
 };

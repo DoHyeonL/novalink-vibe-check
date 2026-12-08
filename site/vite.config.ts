@@ -57,5 +57,6 @@ function prerender(site: string): Plugin {
 export default defineConfig(({ mode }) => {
   const site = (loadEnv(mode, process.cwd(), '').SITE_URL || '').replace(/\/+$/, '');
   if (site && !/^https:\/\//.test(site)) throw new Error('SITE_URL 은 https:// 로 시작해야 해요 (카톡·페이스북 미리보기)');
-  return { plugins: [prerender(site)] };
+  // 화면·서버 공통 파일(../shared)을 개발 서버가 내보낼 수 있게
+  return { plugins: [prerender(site)], server: { fs: { allow: ['.', '../shared'] } } };
 });

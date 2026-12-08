@@ -2,7 +2,7 @@
 //   - http.ts: 진짜 서버(server/) API 호출 → 실서비스.  VITE_API=1 npm run build (개발: VITE_API=1 npm run dev, 서버 8787 함께)
 //   - demo.ts: 브라우저 localStorage 안에서만 도는 체험판 → 서버 없이 화면만 올릴 때(PG 심사 등). 기본값
 // 화면(pages/)은 어느 쪽인지 모르고 이 모양으로만 불러요. 실패 문구는 서버와 같은 문장을 써요.
-import type { Project, ProjectInfo } from './types';
+import type { Project, ProjectInfo, TaxInfo } from './types';
 
 /** 로그인한 회원 (비밀번호는 화면에 오지 않음) */
 export interface Me {
@@ -33,7 +33,10 @@ export interface OrderForm {
   worries: string[];
   note: string;
   method: string;
+  /** 증빙·입금자명은 계좌이체(무통장입금)일 때만 */
   tax: string;
+  taxInfo?: TaxInfo;
+  depositor?: string;
   agree: true;
 }
 
@@ -57,10 +60,13 @@ export interface Backend {
   resetConfirm(email: string, resetToken: string, password: string): Promise<Res>;
 
   myOrders(): Promise<Project[]>;
-  /** 신청 → 결제. 성공하면 결제 완료된 주문번호 (실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴) */
+  /** 신청 → 결제. 성공하면 주문번호: 카드·간편결제는 결제 완료(실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴),
+   *  계좌이체는 입금 대기 (입금 안내 메일은 서버가 보냄) */
   order(d: OrderForm): Promise<Res<{ id: string }>>;
-  /** 자료 제출 = 진단 시작. onProgress: ZIP 올라간 비율(0~1) */
-  submit(id: string, info: InfoForm, zip: File | undefined, onProgress?: (r: number) => void): Promise<Res>;
+  /** 입금 전 신청 취소 (무통장입금, 본인) */
+  cancel(id: string): Promise<Res>;
+  /** 자료 제출 = 진단 시작. ZIP 은 고를 때 이미 올라가 있고(mypage.ts uploadZip), 여기서는 올렸는지만 알림 */
+  submit(id: string, info: InfoForm, zip?: { name: string; size: number }): Promise<Res>;
   /** 보고서 열기(download=false)·내려받기 */
   openReport(p: Project, download: boolean): void;
 
@@ -72,6 +78,13 @@ export interface Backend {
     resume(id: string): Promise<Res>;
     note(id: string, text: string): Promise<Res>;
     purge(id: string): Promise<Res>;
-    refund(id: string, reason: string): Promise<Res>;
+    /** 계좌이체는 관리자가 직접 이체한 계좌(account)를 적음. 카드·간편결제는 서버가 나이스페이 취소 */
+    refund(id: string, reason: string, account?: string): Promise<Res>;
+    /** 무통장입금: 통장에서 입금을 확인 → 결제완료 (결제 완료 메일은 서버가) */
+    deposit(id: string): Promise<Res>;
+    /** 입금 전 취소를 대신 (고객이 전화로 요청) */
+    cancel(id: string): Promise<Res>;
+    /** 현금영수증·세금계산서를 홈택스에서 발급했다고 표시 */
+    taxIssued(id: string): Promise<Res>;
   };
 }

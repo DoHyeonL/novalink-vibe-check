@@ -4,14 +4,22 @@ import { app } from './app.ts';
 import { config } from './config.ts';
 import { runPurge } from './orders.ts';
 import { alertError } from './mail.ts';
+import { cleanExpired } from './auth.ts';
 
-/* 진단 자료 자동 파기: 켜질 때 한 번 + 한 시간마다 (기한이 된 것만 지움) */
-const purgeNow = () =>
-  runPurge()
+/* 입금 기한 취소·자료 파기 (orders.ts runPurge)
+   켜질 때 + 하루마다: 전체를 읽어 자료 파기까지 / 한 시간마다: 입금 대기·결제창 신청만 골라 읽어 기한 취소 */
+const purgeNow = (daily: boolean) =>
+  runPurge(Date.now(), daily)
     .then(n => n && console.log(`[파기] 진단 자료 ${n}건 자동 파기`))
     .catch(e => alertError('자동 파기', e));
-purgeNow();
-setInterval(purgeNow, 3600_000).unref();
+purgeNow(true);
+setInterval(() => purgeNow(false), 3600_000).unref();
+setInterval(() => purgeNow(true), 86400_000).unref();
+
+/* 만료된 로그인·인증번호 정리: 켜질 때 한 번 + 하루마다 */
+const cleanNow = () => cleanExpired().catch(e => alertError('만료 세션 정리', e));
+cleanNow();
+setInterval(cleanNow, 86400_000).unref();
 
 process.on('unhandledRejection', e => alertError('처리되지 않은 오류', e));
 /* 서버가 죽을 만큼의 오류: 운영자에게 메일을 보낸 뒤 끝내요. 이상한 상태로 계속 돌지 않게 하고,

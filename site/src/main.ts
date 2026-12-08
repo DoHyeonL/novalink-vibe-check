@@ -5,6 +5,7 @@ import { modal, ui, go, render } from './router';
 import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
+import { leave, mustAsk } from './pages/mypage';
 
 initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
 
@@ -26,7 +27,11 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   back() { ui.sel = null; render(); },
   toProject() { ui.tab = 'projects'; go('mypage'); },
   close() { modal.innerHTML = ''; },
-  copySql(t) { navigator.clipboard?.writeText(SUPABASE_SQL).then(() => { t.textContent = '복사했어요'; setTimeout(() => (t.textContent = '복사'), 1600); }); },
+  copySql(t) {
+    const done = (m: string) => { t.textContent = m; setTimeout(() => (t.textContent = '복사'), 2000); };
+    // 복사가 막힌 브라우저면 직접 고를 수 있게 안내
+    (navigator.clipboard ? navigator.clipboard.writeText(SUPABASE_SQL) : Promise.reject()).then(() => done('복사했어요'), () => done('직접 선택해 복사해 주세요'));
+  },
 };
 
 function inquiryMsg(a: string): void {
@@ -41,6 +46,15 @@ document.addEventListener('click', e => {
   const t = (e.target as Element).closest<HTMLElement>('[data-route],[data-scroll],[data-buy],[data-act],[data-open],[data-tab]');
   if (!t) return;
   const d = t.dataset;
+  // 자료 보내기에 적던 내용이 있거나 ZIP 을 올리는 중이면 다른 화면으로 가기 전에 한 번 묻기 (폼 안의 버튼은 제외)
+  const leaves = d.route || d.scroll || t.hasAttribute('data-buy') || d.open || d.tab || d.act === 'back' || d.act === 'logout';
+  if (leaves && !t.closest('#ff') && mustAsk()) return leave(() => run(t));
+  run(t);
+});
+
+/** 버튼 동작 */
+function run(t: HTMLElement): void {
+  const d = t.dataset;
   if (d.route) {
     if (d.route === 'mypage') { ui.sel = null; ui.tab = 'projects'; }
     if (d.route === 'admin') ui.adSel = null; // 상단 "관리자님"을 누르면 목록으로
@@ -54,10 +68,23 @@ document.addEventListener('click', e => {
   else if (d.open) { ui.sel = d.open; render(); window.scrollTo(0, 0); }
   else if (d.tab) { ui.tab = d.tab; ui.sel = null; render(); }
   else ACTS[d.act!]?.(t);
-});
+}
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.innerHTML) modal.innerHTML = ''; });
 
-addEventListener('hashchange', () => void render());
+// 브라우저 뒤로 가기도 같은 확인. 머무르기로 하면 주소를 되돌림
+let here = location.hash, back = false;
+addEventListener('hashchange', () => {
+  if (back) { back = false; return; }
+  if (mustAsk()) {
+    const to = location.hash;
+    back = true;
+    location.hash = here; // 묻는 동안은 지금 화면 그대로
+    leave(() => (location.hash = to));
+    return;
+  }
+  here = location.hash;
+  void render();
+});
 // 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보)
 loadMe().then(render);

@@ -2,17 +2,18 @@
 // 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB } from '../../../site/src/data.ts';
-import { looksSecret, SECRET_MSG } from '../../../site/src/validate.ts';
-import type { ProjectInfo } from '../../../site/src/types.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER } from '../../../shared/data.ts';
+import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
+import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
+import { body } from '../body.ts';
 import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
-import { approve } from '../nicepay.ts';
-import { type Vars, needUser } from '../auth.ts';
+import { approve, cancel } from '../nicepay.ts';
+import { type Vars, needUser, allow } from '../auth.ts';
 import { today, stamp, dueDay } from '../days.ts';
-import { newOrderId, logTo, toCustomer, markPaid, SUBMIT } from '../orders.ts';
+import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, oneAtATime, BANK_APPLY, SUBMIT } from '../orders.ts';
 import type { OrderDoc } from '../types.ts';
 
 export const orders = new Hono<{ Variables: Vars }>();
@@ -32,29 +33,69 @@ const notFound = (c: Context) => c.json({ error: '신청 내역을 찾을 수 �
 
 /* 진단 신청 → 결제 대기 주문. 금액은 서버가 정하고, 신청자 연락처는 화면 칸이 아니라 회원 정보에서 */
 orders.post('/', needUser, async c => {
-  const b = await c.req.json().catch(() => ({}));
+  const b = await body(c);
   const name = str(b.name, 60);
   if (!name) return c.json({ field: 'name', error: '프로젝트 이름을 입력해 주세요.' }, 400);
   if (name.length > 60) return c.json({ field: 'name', error: '프로젝트 이름은 60자까지 입력할 수 있습니다.' }, 400);
-  const svcUrl = str(b.svcUrl, 500), desc = str(b.desc, 1000), note = str(b.note, 1000);
-  if (svcUrl.length > 500) return c.json({ field: 'svcUrl', error: '서비스 주소는 500자까지 쓸 수 있습니다.' }, 400);
+  const urlIn = str(b.svcUrl, 500), desc = str(b.desc, 1000), note = str(b.note, 1000);
+  // 서비스 주소는 선택. 적었으면 화면과 같은 규칙으로 검사하고 https:// 로 정리한 값을 저장
+  const su = urlIn ? checkUrl(urlIn) : null;
+  if (su && !su.ok) return c.json({ field: 'svcUrl', error: su.msg }, 400);
+  const svcUrl = su?.ok ? su.value : '';
   if (desc.length > 1000 || note.length > 1000) return c.json({ error: '설명과 알려 주고 싶은 점은 각각 1,000자까지 쓸 수 있습니다.' }, 400);
   const tools = only(b.tools, TOOLS);
   if (!tools.length) return c.json({ field: 'tools', error: '사용한 AI 도구를 하나 이상 골라 주세요.' }, 400);
   const worries = only(b.worries, WORRIES);
   if (!worries.length) return c.json({ field: 'worries', error: '가장 걱정되는 점을 하나 이상 골라 주세요.' }, 400);
-  if ([name, svcUrl, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
+  if ([name, urlIn, desc, note].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
   // 화면의 필수 동의 5개를 모두 체크했을 때만 true 로 보냄
   if (b.agree !== true) return c.json({ field: 'agree', error: '필수 항목에 모두 동의해 주세요.' }, 400);
+  // 무통장입금(회사 계좌로 직접): 입금자명, 고른 증빙에 필요한 정보 (화면과 같은 규칙)
+  const bank = b.method === '계좌이체';
+  const tax = bank ? pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음') : '없음';
+  let depositor = '', taxInfo: TaxInfo | undefined;
+  if (bank) {
+    depositor = str(b.depositor, 20);
+    if (!depositor) return c.json({ field: 'dep', error: '입금자명을 입력해 주세요.' }, 400);
+    if (depositor.length > 20) return c.json({ field: 'dep', error: '입금자명은 20자까지 쓸 수 있습니다.' }, 400);
+    const t = b.taxInfo ?? {};
+    if (tax === '현금영수증' && t.bizNo !== undefined) {
+      // 사업자 지출증빙용: 사업자등록번호로
+      const no = checkBizNo(String(t.bizNo));
+      if (!no.ok) return c.json({ field: 'txq', error: no.msg }, 400);
+      taxInfo = { bizNo: no.value };
+    } else if (tax === '현금영수증') {
+      const p = checkPhone(String(t.phone ?? ''));
+      if (!p.ok) return c.json({ field: 'txp', error: p.msg }, 400);
+      taxInfo = { phone: p.value };
+    } else if (tax === '세금계산서') {
+      const bizName = str(t.bizName, 50), ceo = str(t.ceo, 30);
+      if (!bizName || bizName.length > 50) return c.json({ field: 'txn', error: '상호를 50자 안으로 입력해 주세요.' }, 400);
+      const no = checkBizNo(String(t.bizNo ?? ''));
+      if (!no.ok) return c.json({ field: 'txb', error: no.msg }, 400);
+      if (!ceo || ceo.length > 30) return c.json({ field: 'txc', error: '대표자 이름을 30자 안으로 입력해 주세요.' }, 400);
+      const em = checkEmail(String(t.email ?? ''));
+      if (!em.ok) return c.json({ field: 'txe', error: em.msg }, 400);
+      taxInfo = { bizName, bizNo: no.value, ceo, email: em.value };
+    }
+    if ([depositor, taxInfo?.bizName ?? '', taxInfo?.ceo ?? ''].some(looksSecret)) return c.json({ error: SECRET_MSG }, 400);
+  }
   const u = c.var.user!;
+  // 한 회원이 신청을 끝없이 만들지 못하게 (무통장입금은 신청마다 고객·운영자 메일 2통 → 메일 한도·스팸, 결제창 신청은 DB 에 쌓임).
+  // 가입 이메일은 인증하지 않아서, 남의 이메일로 가입해 입금 안내 메일을 계속 보내는 것도 이걸로 막아요
+  if (!allow('order:' + u.email, 10, 3600_000)) return c.json({ error: '신청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
   const o: OrderDoc = {
     id: newOrderId(),
     email: u.email,
     name,
-    status: 'pending',
+    // 카드·간편결제는 결제창을 거쳐야 해서 pending, 무통장입금은 바로 입금 대기(고객에게 보임)
+    status: bank ? 'wait' : 'pending',
     amount: config.price.total,
-    method: pick(b.method, ['카드', '간편결제'], '카드'),
-    tax: pick(b.tax, ['없음', '현금영수증', '세금계산서'], '없음'),
+    method: pick(b.method, ['카드', '간편결제', '계좌이체'], '카드'),
+    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙
+    tax,
+    taxInfo,
+    bank: bank ? { depositor, due: stamp(Date.now() + BANK_DAYS * 86400_000) } : undefined,
     tools,
     svcUrl: svcUrl || undefined,
     desc: desc || undefined,
@@ -65,48 +106,90 @@ orders.post('/', needUser, async c => {
     applicant: { name: u.name, email: u.email, phone: u.phone },
     log: [],
   };
+  if (bank) {
+    logTo(o, BANK_APPLY(o.bank!.due, depositor), u.email);
+    await db.put('orders', o.id, o);
+    sendBankInfo(o);
+    return c.json({ id: o.id, bank: true, order: toCustomer(o) }, 201);
+  }
   await db.put('orders', o.id, o);
   // 결제창에 넘길 값. clientId 는 공개 값, 비밀 키는 서버에만
   return c.json({ id: o.id, amount: o.amount, goodsName: config.goodsName, clientId: config.nicepay.clientId, mode: config.nicepay.mode }, 201);
 });
 
 /* 나이스페이 결제창이 인증 결과를 보내는 곳 (다른 사이트에서 오는 폼 전송이라 Origin 검사에서 빠짐).
-   승인 API 로 금액·주문번호를 확인한 뒤에만 결제완료. 끝나면 결과 화면으로 돌려보냄 */
+   승인 API 로 금액·주문번호를 확인한 뒤에만 결제완료. 끝나면 결과 화면으로 돌려보냄.
+   같은 결과가 두 번 와도(새로고침·두 번 누르기) 주문마다 줄을 세워, 두 번째는 첫 번째가 끝난 뒤 "이미 결제됨"으로 성공 화면 */
 orders.post('/pay/return', async c => {
   const f = await c.req.parseBody();
   const orderId = String(f.orderId ?? ''), tid = String(f.tid ?? '');
   const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}#${ok ? 'pay-done' : 'pay-fail'}`, 303);
-  const o = orderId ? await db.get('orders', orderId) : null;
-  if (!o) return back(false);
-  if (o.status !== 'pending') return back(o.tid === tid); // 새로고침 등으로 두 번 온 경우
-  if (String(f.authResultCode) !== '0000' || Number(f.amount) !== o.amount || !tid) return back(false);
-  try {
-    const r = await approve(tid, o.id, o.amount);
-    if (!r.ok) {
-      console.warn('[결제] 승인 실패', o.id, r.msg);
-      return back(false);
-    }
-    await markPaid(o, tid);
-    return back(true);
-  } catch (e) {
-    await alertError('결제 승인', e); // 승인 중 오류: 돈은 빠졌는데 주문이 안 바뀌었을 수 있어 운영자가 바로 확인
-    return back(false);
-  }
+  if (!orderId) return back(false);
+  return back(await oneAtATime(orderId, () => payReturn(orderId, tid, String(f.authResultCode), Number(f.amount))));
 });
 
+/** 결제 결과 처리. 결제완료가 됐으면 true */
+async function payReturn(orderId: string, tid: string, authCode: string, amount: number): Promise<boolean> {
+  const o = await db.get('orders', orderId);
+  if (!o) return false;
+  if (o.status !== 'pending') return !!tid && o.tid === tid; // 이미 처리한 결과가 다시 온 경우
+  if (authCode !== '0000' || amount !== o.amount || !tid) return false;
+  let r;
+  try {
+    r = await approve(tid, o.id, o.amount);
+  } catch (e) {
+    // 승인 요청이 끊김(시간 초과 등): 나이스페이에서는 승인됐을 수 있어 취소를 걸어 둠 (승인 안 됐으면 취소도 그냥 실패)
+    await cancelAfterFailure(o.id, tid, '승인 요청 오류', e);
+    return false;
+  }
+  if (!r.ok) {
+    console.warn('[결제] 승인 실패', o.id, r.msg);
+    if (r.msg.startsWith('주문 정보 불일치')) void alertError('결제 승인(주문 정보 불일치)', new Error(`${o.id} tid ${tid}: ${r.msg}`));
+    return false;
+  }
+  try {
+    await markPaid(o, tid);
+    return true;
+  } catch (e) {
+    // 돈은 빠졌는데 저장이 안 됐을 수 있음. 실제로 저장됐는지 다시 보고, 안 됐으면 결제를 취소해 "돈만 빠진" 상태를 남기지 않음
+    const now = await db.get('orders', o.id).catch(() => null);
+    if (now?.status === 'paid' && now.tid === tid) return true;
+    await cancelAfterFailure(o.id, tid, '결제완료 저장 실패', e);
+    return false;
+  }
+}
+
+/** 승인 뒤 처리가 실패했을 때 결제 취소 + 운영자에게 결과 메일 */
+async function cancelAfterFailure(orderId: string, tid: string, why: string, err: unknown) {
+  const c = await cancel(tid, orderId, `${why}로 자동 취소`).catch(e => ({ ok: false as const, msg: String(e) }));
+  const msg = err instanceof Error ? err.message : String(err);
+  void alertError(`결제 승인(${why})`, new Error(`${orderId} tid ${tid}: ${msg} → 자동 취소 ${c.ok ? '성공' : `실패(${c.msg}) — 나이스페이 관리자에서 직접 확인·취소해 주세요`}`));
+}
+
 /* 개발 전용: 결제창 없이 결제완료로 (실서비스에서는 config.ts 가 mock 을 막음) */
-orders.post('/:id/mock-pay', needUser, async c => {
+orders.post('/:id/mock-pay', needUser, c => oneAtATime(c.req.param('id'), async () => {
   if (config.nicepay.mode !== 'mock') return notFound(c);
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.email !== c.var.user!.email || o.status !== 'pending') return notFound(c);
   await markPaid(o, 'MOCK-' + o.id);
   return c.json({ ok: true, order: toCustomer(o) });
-});
+}));
+
+/* 입금 전 신청 취소 (무통장입금, 고객 본인만). 입금 확인 뒤에는 환불 절차로 */
+orders.post('/:id/cancel', needUser, c => oneAtATime(c.req.param('id'), async () => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.email !== c.var.user!.email || o.status === 'pending') return notFound(c);
+  if (o.status !== 'wait' || o.cancel) return c.json({ error: '입금을 기다리는 신청만 취소할 수 있습니다. 이미 입금하셨다면 문의해 주세요.' }, 409);
+  o.cancel = { at: today(), why: CANCEL_BY_USER };
+  logTo(o, CANCEL_BY_USER, o.email);
+  await db.put('orders', o.id, o);
+  return c.json({ ok: true, order: toCustomer(o) });
+}));
 
 /* 내 주문 목록 (결제 대기는 빼고 최신순) */
 orders.get('/', needUser, async c => {
-  const list = (await db.all('orders'))
-    .filter(o => o.email === c.var.user!.email && o.status !== 'pending')
+  const list = (await db.where('orders', 'email', c.var.user!.email))
+    .filter(o => o.status !== 'pending')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return c.json({ orders: list.map(toCustomer) });
 });
@@ -120,8 +203,9 @@ orders.get('/:id', needUser, async c => {
 function zipError(name: string, size: number): string | null {
   if (!name) return '코드 .zip 파일을 골라 주세요.';
   if (/(^|\/)\.env/i.test(name)) return '.env 파일은 올리지 마세요. 비밀값이 들어 있는 파일입니다.';
-  if (!/\.zip$/i.test(name) || name.length > 200) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
-  if (!(size > 0) || size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_MB}MB까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
+  if (name.length > 200) return '파일 이름이 너무 길어요. 이름을 짧게 바꿔 다시 골라 주세요.';
+  if (!/\.zip$/i.test(name)) return '.zip 파일만 올릴 수 있습니다. 폴더를 압축해서 올려 주세요.';
+  if (!(size > 0) || size > ZIP_MAX_MB * 1048576) return `${ZIP_MAX_TEXT}까지 올릴 수 있으니 node_modules 폴더를 빼고 다시 압축해 주세요.`;
   if (looksSecret(name)) return SECRET_MSG;
   return null;
 }
@@ -129,35 +213,44 @@ function zipError(name: string, size: number): string | null {
 /* 코드 ZIP 올릴 곳 받기: 브라우저는 받은 양식(url + fields)에 파일을 붙여 S3로 바로 올려요(우리 서버를 거치지 않음).
    위치는 이 주문 폴더(uploads/<주문번호>/) 안으로 서버가 정하고, 최대 크기도 서명에 들어가 S3가 큰 파일을 직접 거절해요.
    다시 고르면 새 위치를 받고, 예전 파일은 자료 파기 때 폴더째 지워져요 */
-orders.post('/:id/upload', needUser, async c => {
+orders.post('/:id/upload', needUser, c => oneAtATime(c.req.param('id'), async () => {
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
-  const b = await c.req.json().catch(() => ({}));
-  const name = str(b.name, 200), size = Number(b.size);
+  const b = await body(c);
+  const name = str(b.name, 201), size = Number(b.size);
   const bad = zipError(name, size);
   if (bad) return c.json({ error: bad }, 400);
   const key = `uploads/${o.id}/${Date.now()}.zip`;
   o.upload = { key, name };
   await db.put('orders', o.id, o);
   return c.json({ ...files.uploadForm(key, ZIP_MAX_MB * 1048576), maxBytes: ZIP_MAX_MB * 1048576 });
-});
+}));
 
 /* 자료 제출 = 진단 시작 (이후 환불 불가 → 확인 체크 필수, 기록 남김) */
-orders.post('/:id/submit', needUser, async c => {
+orders.post('/:id/submit', needUser, c => oneAtATime(c.req.param('id'), async () => {
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
-  const b = await c.req.json().catch(() => ({}));
-  const r = readInfo(b, o.svcUrl);
+  const b = await body(c);
+  const r = readInfo(b);
   if (typeof r === 'string') return c.json({ error: r }, 400);
   if (b.agree !== true) return c.json({ field: 'agree', error: '환불 안내를 확인하고 체크해 주세요.' }, 400);
   const info = r;
   // ZIP: 화면이 알려 준 이름·크기를 믿지 않고, 실제로 올라간 파일의 크기를 저장소에서 확인
-  if (info.code === 'zip') {
+  if (b.zip === true) {
     const size = o.upload ? await files.size(o.upload.key) : null;
     if (!o.upload || size === null) return c.json({ error: '코드 파일이 아직 올라가지 않았습니다. 파일을 다시 골라 주세요.' }, 400);
-    if (size > ZIP_MAX_MB * 1048576) return c.json({ error: `${ZIP_MAX_MB}MB까지 올릴 수 있습니다.` }, 400);
+    if (size > ZIP_MAX_MB * 1048576) return c.json({ error: `${ZIP_MAX_TEXT}까지 올릴 수 있습니다.` }, 400);
+    // 빈 파일·이름만 .zip 인 파일 막기 (zip 은 앞 두 글자가 PK) — 화면과 같은 규칙
+    const head = size > 0 ? await files.head(o.upload.key, 2) : null;
+    if (!head || head[0] !== 0x50 || head[1] !== 0x4b) return c.json({ error: '압축(zip) 파일이 아닌 것 같아요. 폴더를 오른쪽 클릭해 다시 압축해 주세요.' }, 400);
+    // 확정 위치로 복사: 고객이 받아 둔 업로드 양식은 1시간 동안 같은 위치에 다시 올릴 수 있어서,
+    // 그대로 두면 제출(진단 시작) 뒤에 코드 파일을 바꿔치기할 수 있어요. 확정 위치에는 올릴 양식을 내주지 않아요
+    const final = `uploads/${o.id}/submitted.zip`;
+    await files.copy(o.upload.key, final);
+    await files.del(o.upload.key);
+    o.upload = { key: final, name: o.upload.name };
     info.zip = { name: o.upload.name, size };
   }
   o.info = info;
@@ -165,38 +258,38 @@ orders.post('/:id/submit', needUser, async c => {
   o.prep = today();
   logTo(o, SUBMIT, o.email);
   await db.put('orders', o.id, o);
-  await notifyStaff(
+  notifyStaff(
     `자료 제출 ${o.id} · 전달 기한 ${dueDay(o.prep)}`,
     [
       `${o.applicant.name} (${o.applicant.phone})`,
       `프로젝트: ${o.name} · ${o.stage} · ${o.tools.join(', ')}`,
-      `코드: ${info.code === 'zip' ? `ZIP ${info.zip!.name}` : info.code === 'git' ? info.repo : '코드 없이 주소만'}`,
-      `진단할 주소: ${info.url || '-'}`,
+      `코드: ${[info.zip && `ZIP ${info.zip.name}`, info.repo, info.url && `서비스 주소 ${info.url}`].filter(Boolean).join(' · ')}`,
       `DB: ${info.db === 'no' ? '없음·모름' : `${info.db}${info.dbText ? ' (구조 제출)' : ' (미제출)'}`} · 점검용 계정: ${info.accounts ? '있음' : '없음'}`,
       `걱정되는 점: ${[o.worries.join(', '), o.note].filter(Boolean).join(' / ') || '-'}`,
     ].join('\n'), // 점검용 계정·DB 구조 내용은 메일에 넣지 않음 (관리자 화면에서만)
 
   );
   return c.json({ ok: true, order: toCustomer(o) });
-});
+}));
 
-/** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구 */
-function readInfo(b: Record<string, unknown>, svcUrl?: string): ProjectInfo | string {
-  const code = pick(b.code, ['zip', 'git', 'none'], '') as ProjectInfo['code'] | '';
-  const db = pick(b.db, ['supabase', 'firebase', 'no'], 'no') as ProjectInfo['db'];
-  const repo = str(b.repo, 500), url = str(b.url, 500) || svcUrl || '', dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
-  if (!code) return '코드 보내는 방법을 골라 주세요.';
-  // ZIP 은 /upload 에서 이름·크기를 검사하고, 제출 때 실제 파일을 확인함 (submit 핸들러)
-  if (code === 'git' && !repo) return 'GitHub 저장소 주소를 적어 주세요.';
-  if (code === 'none' && !url) return '코드 없이 진단하려면 서비스 주소가 필요합니다.';
-  if (repo.length > 500 || url.length > 500) return '주소는 500자까지 쓸 수 있습니다.';
-  if (dbText.length > 200000 || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
+/** 자료 보내기 칸 읽기·검사 (화면 mypage.ts bindMaterials 와 같은 규칙). 잘못되면 오류 문구
+    코드는 ZIP(zip: true, 파일은 /upload 로 먼저 올림)·GitHub 주소·서비스 주소 중 하나 이상, 여러 개 함께 가능 */
+function readInfo(b: Record<string, unknown>): ProjectInfo | string {
+  const db = pick(b.db, ['supabase', 'firebase', 'no'], '') as ProjectInfo['db'] | '';
+  if (!db) return '쓰는 DB를 골라 주세요. 없거나 모르면 "없음·모르겠어요"를 골라 주세요.';
+  const repoIn = str(b.repo, 500), urlIn = str(b.url, 500), dbText = str(b.dbText, 200000), accounts = str(b.accounts, 1000);
+  if (b.zip !== true && !repoIn && !urlIn) return 'ZIP 파일, GitHub 주소, 서비스 주소 중 하나 이상 보내 주세요.';
+  const repo = repoIn ? checkRepo(repoIn) : null, url = urlIn ? checkUrl(urlIn) : null;
+  if (repo && !repo.ok) return repo.msg;
+  if (url && !url.ok) return url.msg;
+  if (db !== 'no' && !dbText) return db === 'supabase' ? '실행 결과를 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.' : '규칙을 붙여 넣어 주세요. 잘 안 되면 "없음·모르겠어요"를 골라 주세요.';
+  if ((db !== 'no' && dbText.length > 200000) || accounts.length > 1000) return 'DB 구조는 20만 자, 점검용 계정은 1,000자까지 붙여 넣을 수 있습니다.';
   // 점검용 계정은 비밀번호를 받는 칸이라 검사하지 않음
-  if ([url, repo, dbText].some(looksSecret)) return SECRET_MSG;
+  if ([urlIn, repoIn, db !== 'no' ? dbText : ''].some(looksSecret)) return SECRET_MSG;
+  if (db !== 'no' && !DB_SHAPE[db].test(dbText)) return db === 'supabase' ? 'SQL 실행 결과가 아닌 것 같아요. Run을 누른 뒤 아래에 나온 결과 칸을 복사해 붙여 넣어 주세요.' : 'Firebase 규칙이 아닌 것 같아요. 규칙(Rules) 탭의 내용을 그대로 복사해 붙여 넣어 주세요.';
   return {
-    code,
-    repo: code === 'git' ? repo : undefined,
-    url: url || undefined,
+    repo: repo?.ok ? repo.value : undefined,
+    url: url?.ok ? url.value : undefined,
     db,
     dbText: db !== 'no' && dbText ? dbText : undefined,
     accounts: accounts || undefined,

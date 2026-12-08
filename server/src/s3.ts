@@ -46,14 +46,16 @@ export function s3Client(c: S3Conf) {
   const origin = `https://${host}`;
   const keyPath = (key: string) => '/' + enc(key, true);
 
-  async function call(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, type?: string) {
+  async function call(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, type?: string, extra: Record<string, string> = {}) {
     const date = amzDate();
     const headers: Record<string, string> = { host, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD', 'x-amz-date': date };
     if (type) headers['content-type'] = type;
+    // x-amz- 로 시작하는 헤더는 S3 가 서명에 들어 있기를 요구해요 (예: 복사할 원본 x-amz-copy-source)
+    for (const [k, v] of Object.entries(extra)) if (k.startsWith('x-amz-')) headers[k] = v;
     const auth = authorization({ method, path: keyPath(key), query, headers, payloadHash: 'UNSIGNED-PAYLOAD', date, region: c.region, service: 's3', keyId: c.keyId, secret: c.secret });
     const qs = canonicalQuery(query);
     const { host: _h, ...send } = headers;
-    const res = await fetch(origin + keyPath(key) + (qs ? '?' + qs : ''), { method, headers: { ...send, Authorization: auth }, body });
+    const res = await fetch(origin + keyPath(key) + (qs ? '?' + qs : ''), { method, headers: { ...send, ...extra, Authorization: auth }, body });
     if (!res.ok && res.status !== 404) throw new Error(`S3 ${method} ${key}: ${res.status} ${(await res.text()).slice(0, 300)}`);
     return res;
   }
@@ -67,6 +69,11 @@ export function s3Client(c: S3Conf) {
       const r = await call('GET', key);
       return r.status === 404 ? null : Buffer.from(await r.arrayBuffer());
     },
+    /** 파일 앞부분 n 바이트만 받기 (없으면 null) — 올라간 ZIP 이 진짜 zip 인지 확인할 때. 1GB 를 다 받지 않음 */
+    async head(key: string, n: number): Promise<Buffer | null> {
+      const r = await call('GET', key, {}, undefined, undefined, { range: `bytes=0-${n - 1}` });
+      return r.status === 404 ? null : Buffer.from(await r.arrayBuffer()).subarray(0, n);
+    },
     /** 파일 크기 (없으면 null) */
     async size(key: string): Promise<number | null> {
       const r = await call('HEAD', key);
@@ -74,6 +81,12 @@ export function s3Client(c: S3Conf) {
     },
     async del(key: string) {
       await call('DELETE', key);
+    },
+    /** 버킷 안에서 복사 (파일을 우리 서버로 받지 않음). 실패하면 200 이어도 본문에 Error 가 와서 그것까지 확인 */
+    async copy(from: string, to: string) {
+      const r = await call('PUT', to, {}, undefined, undefined, { 'x-amz-copy-source': `/${c.bucket}/${enc(from, true)}` });
+      const xml = await r.text();
+      if (r.status === 404 || !xml.includes('<CopyObjectResult')) throw new Error(`S3 복사 실패 ${from} → ${to}: ${r.status} ${xml.slice(0, 300)}`);
     },
     /** 접두어로 시작하는 파일 모두 지우기 (진단 자료 파기: uploads/<주문번호>/) */
     async delPrefix(prefix: string) {

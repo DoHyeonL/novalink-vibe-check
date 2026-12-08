@@ -12,6 +12,34 @@ export const modal = $('modal');
 /** 빌드 때 미리 넣은 홈 마크업 (다른 화면에 갔다가 홈으로 돌아올 때 다시 씀) */
 export const HOME_HTML = view.innerHTML;
 
+/** 화면 가운데 확인 창 (브라우저 기본 confirm 대신). 제목·설명·버튼 둘. 확인이면 true
+    Esc·바깥 누르기·취소 버튼은 false. 열릴 때 취소 버튼에 초점(실수로 Enter 눌러 나가지 않게) */
+export function ask(title: string, desc: string, ok: string, cancel: string): Promise<boolean> {
+  return new Promise(done => {
+    const before = document.activeElement as HTMLElement | null;
+    modal.innerHTML = `<div class="modal ask" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD"><div>
+      <h3 id="askT">${esc(title)}</h3><p id="askD">${esc(desc)}</p>
+      <div class="ask-b"><button type="button" class="btn ghost" data-ask="0">${esc(cancel)}</button><button type="button" class="btn" data-ask="1">${esc(ok)}</button></div></div></div>`;
+    const box = modal.firstElementChild as HTMLElement;
+    const end = (v: boolean) => { removeEventListener('keydown', key, true); modal.innerHTML = ''; before?.focus?.({ preventScroll: true }); done(v); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); end(false); }
+      else if (e.key === 'Tab') { // 창 안에서만 초점 이동
+        const b = [...box.querySelectorAll<HTMLElement>('button')], i = b.indexOf(document.activeElement as HTMLElement);
+        e.preventDefault();
+        b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+      }
+    };
+    addEventListener('keydown', key, true);
+    box.addEventListener('click', e => {
+      const b = (e.target as Element).closest<HTMLElement>('[data-ask]');
+      if (b) end(b.dataset.ask === '1');
+      else if (e.target === box) end(false);
+    });
+    box.querySelector<HTMLElement>('[data-ask="0"]')!.focus();
+  });
+}
+
 /** 화면 사이에서 공유하는 상태 */
 export const ui = {
   /** 로그인 후 돌아갈 화면 */

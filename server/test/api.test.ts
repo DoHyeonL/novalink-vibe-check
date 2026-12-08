@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ZIP_MAX_MB } from '../../shared/data.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'vibe-check-test-'));
 process.env.NODE_ENV = 'test';
@@ -15,7 +16,7 @@ const { db } = await import('../src/db.ts');
 const { runPurge, purge } = await import('../src/orders.ts');
 const { files } = await import('../src/files.ts');
 const { authorization } = await import('../src/s3.ts');
-const { addDays, addBizDays, bizDaysBetween, dueDay, today } = await import('../src/days.ts');
+const { addDays, addBizDays, bizDaysBetween, dueDay, today, PURGE_DAYS } = await import('../src/days.ts');
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -108,9 +109,10 @@ test('진단 신청: 금액은 서버가 정함, 목록 밖 값은 버림, 비�
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['<script>'] })).json.field, 'tools');
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], note: 'api_key=sk-abcdefghijklmnopqrstuv' })).status, 400);
   assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: false, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).json.field, 'agree');
-  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries'); // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['아무거나'] })).json.field, 'worries');
+  assert.equal((await alice('POST', '/api/orders', { name: 'x', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], svcUrl: 'sf' })).json.field, 'svcUrl'); // 주소 모양 아님 // 걱정되는 점 필수 (목록 밖 값만 있으면 없는 것)
   const r = await alice('POST', '/api/orders', {
-    name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '계좌이체',
+    name: '카페 주문 웹', agree: true, amount: 100, tools: ['Cursor', '<script>', 'Cursor'], method: '비트코인',
     svcUrl: 'https://cafe.app', desc: '카페 주문', stage: '유료 판매 중', worries: ['해킹·개인정보 유출', '아무거나'], note: '결제가 걱정돼요', deploy: '배포함',
   });
   assert.equal(r.status, 201);
@@ -163,30 +165,38 @@ test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', a
   assert.equal(r.json.orders[0].member, true);
 });
 
-test('자료 제출: 방법별 필수 칸, ZIP은 올린 파일 없으면 거부, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
-  const sub = (b: Record<string, unknown>) => alice('POST', `/api/orders/${orderId}/submit`, { agree: true, ...b });
-  assert.equal((await sub({})).status, 400); // 방법 안 고름
-  assert.equal((await sub({ code: 'git', repo: '' })).status, 400);
-  assert.equal((await sub({ code: 'zip' })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: '.env', size: 10 } })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: 'a.rar', size: 10 } })).status, 400);
-  assert.equal((await sub({ code: 'zip', zip: { name: 'a.zip', size: 101 * 1048576 } })).status, 400);
+test('자료 제출: ZIP·GitHub·서비스 주소 중 하나 이상(여러 개 가능), 주소 형식, ZIP은 올린 파일 없으면 거부, 비밀값 거부, 환불 불가 확인 필수, 제출하면 진단 중', async () => {
+  const sub = (b: Record<string, unknown>) => alice('POST', `/api/orders/${orderId}/submit`, { agree: true, db: 'no', ...b });
+  assert.equal((await sub({ repo: 'github.com/a/b', db: '' })).status, 400); // DB 안 고름
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase' })).status, 400); // Supabase 골랐는데 결과 없음
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'firebase', dbText: '  ' })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase', dbText: '안녕하세요' })).status, 400); // 결과 모양 아님
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'firebase', dbText: '규칙 없음' })).status, 400);
+  assert.equal((await sub({})).status, 400); // 아무것도 안 보냄
+  assert.equal((await sub({ repo: '', url: '' })).status, 400);
+  assert.equal((await sub({ zip: true })).status, 400); // 올린 파일 없음
+  assert.equal((await sub({ repo: 'sf' })).status, 400); // GitHub 주소 모양 아님
+  assert.equal((await sub({ repo: 'gitlab.com/a/b' })).status, 400);
+  assert.equal((await sub({ url: 'sf' })).status, 400); // 주소 모양 아님
+  assert.equal((await sub({ url: 'http://localhost:3000' })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', url: 'sf' })).status, 400); // 둘 다 보내면 둘 다 맞아야
   const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0';
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b', db: 'supabase', dbText: `key: ${jwt}` })).status, 400);
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b', agree: false })).json.field, 'agree');
-  // 정상 구조 결과의 service_role 낱말은 통과(64KB 넘는 붙여넣기도), 진단할 주소는 신청 때 값으로, 점검용 계정 비밀번호는 검사 안 함
-  const dbText = JSON.stringify({ policies: [{ roles: '{service_role}', qual: "(auth.role() = 'service_role'::text)" }] }) + ' '.repeat(100000);
-  const r = await sub({ code: 'git', repo: 'github.com/a/b', db: 'supabase', dbText, accounts: '계정1: t1@a.app / password: test1234' });
+  assert.equal((await sub({ repo: 'github.com/a/b', db: 'supabase', dbText: `{"tables": [], "key": "${jwt}"}` })).status, 400);
+  assert.equal((await sub({ repo: 'github.com/a/b', agree: false })).json.field, 'agree');
+  // 정상 구조 결과의 service_role 낱말은 통과(64KB 넘는 붙여넣기도), 주소는 https:// 로 정리, 점검용 계정 비밀번호는 검사 안 함
+  const dbText = JSON.stringify({ tables: [], policies: [{ roles: '{service_role}', qual: "(auth.role() = 'service_role'::text)" }] }) + ' '.repeat(100000);
+  const r = await sub({ repo: 'github.com/a/b.git', url: 'cafe.app/', db: 'supabase', dbText, accounts: '계정1: t1@a.app / password: test1234' });
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'prep');
   assert.ok(r.json.order.due);
   const o = await db.get('orders', orderId);
   assert.equal(o!.info!.url, 'https://cafe.app');
+  assert.equal(o!.info!.repo, 'https://github.com/a/b');
   assert.equal(o!.info!.zip, undefined);
   const mail = outbox.find(m => /자료 제출/.test(m.subject))!;
   assert.match(mail.text, /github\.com\/a\/b/);
   assert.doesNotMatch(mail.text, /test1234|service_role/); // 계정·DB 구조 내용은 메일에 안 실음
-  assert.equal((await sub({ code: 'git', repo: 'github.com/a/b' })).status, 409);
+  assert.equal((await sub({ repo: 'github.com/a/b' })).status, 409);
 });
 
 test('탈퇴: 진행 중인 진단이 있으면 막음', async () => {
@@ -228,7 +238,7 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   const r = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서.pdf'));
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'done');
-  assert.equal(r.json.order.purgeDue, addDays(today(), 30));
+  assert.equal(r.json.order.purgeDue, addDays(today(), PURGE_DAYS));
   const dl = await alice('GET', `/api/orders/${orderId}/report`);
   assert.equal(dl.status, 200);
   assert.equal(dl.res.headers.get('content-type'), 'application/pdf');
@@ -258,17 +268,18 @@ test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, �
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '회사 사정으로 진단 불가' })).status, 409);
 });
 
-test('자동 파기: 기한(30일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
+test('자동 파기: 기한(180일)이 지나면 제출 자료를 지우고 "시스템"으로 기록', async () => {
   assert.equal(await runPurge(), 0); // 아직 기한 전
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS - 1) * 86400_000), 0); // 하루 전까지 그대로
   assert.ok((await db.get('orders', orderId))!.info);
-  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 1);
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS + 1) * 86400_000), 1);
   const o = await db.get('orders', orderId);
   assert.equal(o!.info, undefined);
   assert.equal(o!.svcUrl, undefined);
   assert.equal(o!.note, undefined);
   assert.ok(o!.purged);
   assert.equal(o!.log.at(-1)!.by, '시스템');
-  assert.equal(await runPurge(Date.now() + 31 * 86400_000), 0); // 두 번 안 함
+  assert.equal(await runPurge(Date.now() + (PURGE_DAYS + 1) * 86400_000), 0); // 두 번 안 함
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/purge`, { confirm: true })).status, 409);
 });
 
@@ -327,11 +338,11 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   const up = (b: Record<string, unknown>) => bob('POST', `/api/orders/${id}/upload`, b);
   assert.equal((await up({ name: '.env', size: 10 })).status, 400);
   assert.equal((await up({ name: 'a.rar', size: 10 })).status, 400);
-  assert.equal((await up({ name: 'a.zip', size: 101 * 1048576 })).status, 400);
+  assert.equal((await up({ name: 'a.zip', size: (ZIP_MAX_MB + 1) * 1048576 })).status, 400);
   const eve = browser();
   await signup(eve, 'eve@example.com');
   assert.equal((await eve('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 10 })).status, 404); // 남의 주문
-  const sub = () => bob('POST', `/api/orders/${id}/submit`, { code: 'zip', agree: true });
+  const sub = () => bob('POST', `/api/orders/${id}/submit`, { zip: true, repo: 'github.com/bob/app', db: 'no', agree: true });
   assert.equal((await sub()).status, 400); // 올릴 곳도 안 받음
   const r = await up({ name: 'my app.zip', size: 4 });
   assert.equal(r.status, 200);
@@ -345,11 +356,20 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   };
   assert.equal((await send({ ...r.json.fields, key: `uploads/${orderId}/x.zip` })).status, 403); // 위치를 바꾸면 서명이 안 맞음
   assert.equal((await send({ ...r.json.fields, max: '999999999' })).status, 403); // 한도를 바꿔도
+  assert.equal((await send(r.json.fields, 'NOPE')).status, 204);
+  assert.equal((await sub()).status, 400); // 이름만 .zip 인 파일 (앞이 PK 아님)
+  assert.equal((await up({ name: 'a'.repeat(200) + '.zip', size: 4 })).status, 400); // 이름이 너무 김
   assert.equal((await send(r.json.fields)).status, 204);
   const s = await sub();
   assert.equal(s.status, 200);
   assert.deepEqual(s.json.order.info.zip, { name: 'my app.zip', size: 4 });
+  assert.equal(s.json.order.info.repo, 'https://github.com/bob/app'); // ZIP 과 GitHub 주소 함께
   assert.equal(s.json.order.upload, undefined); // 저장 위치는 고객에게 안 보냄
+  // 제출하면 확정 위치로 옮김 → 받아 둔 양식(1시간 유효)으로 다시 올려도 진단할 파일은 안 바뀜
+  const sent = (await db.get('orders', id))!.upload!.key;
+  assert.equal(sent, `uploads/${id}/submitted.zip`);
+  assert.equal(await files.size(r.json.fields.key), null);
+  assert.equal((await send(r.json.fields, 'PK-바꿔치기')).status, 204);
   // 관리자만 받기, 받으면 처리 기록
   assert.equal((await bob('GET', `/api/admin/orders/${id}/zip`)).status, 403);
   const boss2 = browser();
@@ -387,6 +407,80 @@ test('환불 사유는 상태별로만, 자료 내기 전 환불하면 올려 �
   assert.equal(await files.size(up.fields.key), null);
 });
 
+test('무통장입금: 입금자명·증빙 검사, 입금 대기로 바로 보임, 안내 메일, 입금 전엔 자료 못 냄, 고객 취소, 관리자 입금 확인, 기한 지나면 자동 취소, 계좌 환불', async () => {
+  const cu = browser();
+  await signup(cu, 'bank@example.com');
+  const base = { name: '커뮤니티', agree: true, tools: ['Bolt'], worries: ['잦은 오류·버그'], method: '계좌이체' };
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '' })).json.field, 'dep');
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '현금영수증', taxInfo: { phone: '02-123-4567' } })).json.field, 'txp');
+  assert.equal((await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '세금계산서', taxInfo: { bizName: '가게', bizNo: '510-22-64561', ceo: '김', email: 'a@b.co' } })).json.field, 'txb');
+  // 개인(발급 안 함)은 입금자명만 있으면 됨
+  const mails = outbox.length;
+  const r = await cu('POST', '/api/orders', { ...base, depositor: '김고객', amount: 1, taxInfo: { bizName: '무시됨' } });
+  assert.equal(r.status, 201);
+  assert.equal(r.json.bank, true);
+  const id = r.json.id;
+  let o = (await db.get('orders', id))!;
+  assert.equal(o.status, 'wait');
+  assert.equal(o.amount, 121000);
+  assert.equal(o.tax, '없음');
+  assert.equal(o.taxInfo, undefined);
+  assert.equal(o.paid, undefined); // 결제일은 실제로 입금을 확인했을 때만
+  assert.equal(r.json.order.applied, today()); // 화면에는 결제일 대신 신청일
+  assert.match(o.bank!.due, /^\d{4}\.\d\d\.\d\d \d\d:\d\d$/); // 분 단위까지
+  assert.ok(Math.abs(Date.parse(o.bank!.due.replace(/\./g, '-').replace(' ', 'T') + ':00+09:00') - (Date.now() + 5 * 86400_000)) < 120_000); // 신청 시각 + 5일
+  assert.ok(outbox.slice(mails).some(m => m.subject.includes('입금 안내') && m.text.includes('김고객') && m.text.includes('121,000원')));
+  // 고객 메일은 디자인한 HTML 도 함께 (값은 이스케이프)
+  const html = outbox.slice(mails).find(m => m.subject.includes('입금 안내'))!.html!;
+  assert.match(html, /<!DOCTYPE html>/);
+  assert.match(html, /김고객/);
+  assert.match(html, /mail-logo\.png/);
+  assert.equal((await cu('GET', '/api/orders')).json.orders.length, 1); // 결제창 대기(pending)와 달리 바로 보임
+  assert.equal((await cu('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 4 })).status, 409); // 입금 전엔 자료 못 냄
+  // 사업자: 세금계산서 정보는 정리된 값으로
+  const biz = await cu('POST', '/api/orders', { ...base, depositor: '(주)가게', tax: '세금계산서', taxInfo: { bizName: '가게', bizNo: '5102264560', ceo: '김대표', email: 'TAX@Shop.co.kr' } });
+  assert.deepEqual((await db.get('orders', biz.json.id))!.taxInfo, { bizName: '가게', bizNo: '510-22-64560', ceo: '김대표', email: 'tax@shop.co.kr' });
+  // 고객 취소 (입금 전만)
+  assert.equal((await cu('POST', `/api/orders/${biz.json.id}/cancel`)).status, 200);
+  assert.equal((await cu('POST', `/api/orders/${biz.json.id}/cancel`)).status, 409);
+  // 관리자 입금 확인 → 결제완료 + 결제 완료 메일
+  const ad = browser();
+  await ad('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  assert.equal((await cu('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 403);
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, {})).json.field, 'confirm');
+  const m2 = outbox.length;
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 200);
+  o = (await db.get('orders', id))!;
+  assert.equal(o.status, 'paid');
+  assert.equal(o.tid, undefined);
+  assert.equal(o.paid, today());
+  assert.ok(o.log.some(l => l.what === '입금 확인 → 결제 완료' && l.by === 'boss@novalink.kr'));
+  assert.ok(outbox.slice(m2).some(m => m.text.includes('입금이 확인되었습니다')));
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 409);
+  // 계좌 환불: 돌려줄 계좌 필수, 결제사 취소 없이 기록
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' })).json.field, 'account');
+  assert.equal((await ad('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)', account: '국민 123-45 김고객' })).status, 200);
+  assert.equal((await db.get('orders', id))!.refund!.account, '국민 123-45 김고객');
+  // 기한이 지나면 자동 취소 + 메일, 늦게 입금하면 관리자가 확인할 수 있음
+  // 사업자 지출증빙용 현금영수증: 사업자등록번호로
+  const cashBiz = await cu('POST', '/api/orders', { ...base, depositor: '가게', tax: '현금영수증', taxInfo: { bizNo: '510-22-64561' } });
+  assert.equal(cashBiz.json.field, 'txq');
+  const cb = (await cu('POST', '/api/orders', { ...base, depositor: '가게', tax: '현금영수증', taxInfo: { bizNo: '5102264560' } })).json.id;
+  assert.deepEqual((await db.get('orders', cb))!.taxInfo, { bizNo: '510-22-64560' });
+  const late = (await cu('POST', '/api/orders', { ...base, depositor: '김고객', tax: '현금영수증', taxInfo: { phone: '+82 10-1234-5678' } })).json.id;
+  assert.equal((await db.get('orders', late))!.taxInfo!.phone, '010-1234-5678');
+  await runPurge(Date.now() + 5 * 86400_000 - 120_000);
+  assert.equal((await db.get('orders', late))!.cancel, undefined); // 기한 직전은 그대로
+  const m3 = outbox.length;
+  await runPurge(Date.now() + 5 * 86400_000 + 120_000);
+  assert.equal((await db.get('orders', late))!.cancel!.why, '입금 기한이 지나 자동 취소');
+  assert.ok(outbox.slice(m3).some(m => m.subject.includes('입금 기한')));
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/tax-issued`)).status, 409); // 입금 전엔 발급 표시 안 됨
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/deposit`, { confirm: true })).status, 200);
+  assert.equal((await ad('POST', `/api/admin/orders/${late}/tax-issued`)).status, 200);
+  assert.equal((await db.get('orders', late))!.taxIssued, today());
+});
+
 test('비밀번호 바꾸기: 지금 비밀번호 확인, 규칙 검사, 다른 기기 로그인 끊고 이 기기는 유지', async () => {
   const a = browser(), other = browser();
   await signup(a, 'pw@example.com');
@@ -408,6 +502,379 @@ test('S3 서명(SigV4): AWS 공식 예제와 같은 값', () => {
     headers: { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'x-amz-date': '20130524T000000Z' },
   });
   assert.match(auth, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
+});
+
+/* ───── 출시 전 점검(2026.12.08)에서 고친 것 ───── */
+
+const { clearHits } = await import('../src/auth.ts');
+/** 테스트는 모두 같은 IP 라 가입 횟수 제한(시간당 10번)에 걸리지 않게 비우고 가입 */
+const freshSignup = (b: ReturnType<typeof browser>, email: string) => (clearHits('signup:unknown'), signup(b, email));
+
+const bossLogin = async () => {
+  const b = browser();
+  await b('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  return b;
+};
+/** 회원 하나 + 카드 결제 대기 주문 하나 */
+const newPendingOrder = async (email: string) => {
+  const cu = browser();
+  assert.equal((await freshSignup(cu, email)).status, 201);
+  const id: string = (await cu('POST', '/api/orders', { name: '결제 앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).json.id;
+  return { cu, id };
+};
+const payReturn = (f: Record<string, string>) =>
+  app.request('/api/orders/pay/return', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
+
+/** 나이스페이 API 흉내: 승인·취소·거래 조회 요청을 기록하고, 응답은 테스트가 정함 (취소·조회는 기본: 성공·결제됨) */
+async function withNicepay(
+  approveReply: (body: Record<string, unknown>) => Record<string, unknown>,
+  run: (calls: string[]) => Promise<void>,
+  other: { cancel?: Record<string, unknown>; status?: string } = {},
+) {
+  const { config } = await import('../src/config.ts');
+  const realFetch = globalThis.fetch, mode = config.nicepay.mode;
+  const calls: string[] = [];
+  config.nicepay.mode = 'sandbox';
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url), body = JSON.parse(String(init?.body ?? '{}'));
+    if (!u.includes('nicepay')) return realFetch(url, init);
+    if (u.endsWith('/cancel')) {
+      calls.push('cancel');
+      return Response.json(other.cancel ?? { resultCode: '0000' });
+    }
+    if ((init?.method ?? 'GET') === 'GET') {
+      calls.push('status');
+      return Response.json({ resultCode: '0000', status: other.status ?? 'paid' });
+    }
+    calls.push('approve');
+    await new Promise(r => setTimeout(r, 30)); // 승인이 조금 걸리는 동안 같은 결과가 또 옴
+    return Response.json(approveReply(body));
+  }) as typeof fetch;
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.nicepay.mode = mode;
+  }
+}
+
+test('설정: NODE_ENV 를 빠뜨려도 실서비스로 보고, 결제 방식·관리자 이메일이 없으면 켜지지 않음', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const load = (env: Record<string, string>) => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', "await import('./src/config.ts')"], {
+      cwd: path.resolve(import.meta.dirname, '..'),
+      env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', ...env },
+      encoding: 'utf8',
+    });
+    return { ok: r.status === 0, err: r.stderr };
+  };
+  assert.equal(load({ NODE_ENV: 'development' }).ok, true); // npm run dev
+  const noEnv = load({}); // .env 를 빠뜨리고 켬 → mock 결제가 열리지 않고 멈춤
+  assert.equal(noEnv.ok, false);
+  assert.match(noEnv.err, /NICEPAY_MODE/);
+  const prod = { NICEPAY_MODE: 'live', NICEPAY_CLIENT_ID: 'c', NICEPAY_SECRET_KEY: 's', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
+  assert.match(load(prod).err, /ADMIN_EMAILS/);
+  assert.match(load({ ...prod, NICEPAY_SECRET_KEY: '' }).err, /NICEPAY_SECRET_KEY/);
+  // 빠뜨리면 조용히 잘못 도는 설정도 막음 (DB 가 파일로, 링크가 localhost 로, 메일이 안 나감)
+  const full = { ...prod, ADMIN_EMAILS: 'a@novalink.co.kr', DB: 'firestore', PUBLIC_URL: 'https://vibe.example.com', SITE_ORIGIN: 'https://vibe.example.com', RESEND_API_KEY: 're_x' };
+  assert.equal(load(full).ok, true);
+  assert.match(load({ ...full, DB: '' }).err, /DB=firestore/);
+  assert.match(load({ ...full, PUBLIC_URL: '' }).err, /PUBLIC_URL/);
+  assert.match(load({ ...full, PUBLIC_URL: 'http://vibe.example.com' }).err, /PUBLIC_URL/);
+  assert.match(load({ ...full, SITE_ORIGIN: '' }).err, /SITE_ORIGIN/);
+  assert.match(load({ ...full, RESEND_API_KEY: '' }).err, /RESEND_API_KEY/);
+});
+
+test('탈퇴 뒤 같은 이메일로 새로 가입해도 예전 주문·보고서는 안 보임 (관리자는 신청 당시 이메일로 봄)', async () => {
+  const { cu, id } = await newPendingOrder('leave@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  assert.equal((await cu('POST', `/api/orders/${id}/submit`, { url: 'https://leave.app', db: 'no', agree: true })).status, 200);
+  const boss2 = await bossLogin();
+  assert.equal((await boss2('POST', `/api/admin/orders/${id}/report`, pdf())).status, 200);
+  assert.equal((await cu('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true })).status, 200);
+  const o = (await db.get('orders', id))!;
+  assert.equal(o.email, '');
+  assert.equal(o.applicant.email, 'leave@example.com'); // 결제 기록용 연락처는 보관
+  const other = browser();
+  assert.equal((await freshSignup(other, 'leave@example.com')).status, 201);
+  assert.equal((await other('GET', '/api/orders')).json.orders.length, 0);
+  assert.equal((await other('GET', `/api/orders/${id}`)).status, 404);
+  assert.equal((await other('GET', `/api/orders/${id}/report`)).status, 404);
+  const a = (await boss2('GET', `/api/admin/orders/${id}`)).json.order;
+  assert.equal(a.email, 'leave@example.com');
+  assert.equal(a.member, false);
+});
+
+test('결제 결과: 승인됐는데 주문 정보가 다르면 바로 취소, 같은 결과가 동시에 두 번 와도 승인은 한 번·둘 다 성공 화면', async () => {
+  const a = await newPendingOrder('pay1@example.com');
+  await withNicepay(() => ({ resultCode: '0000', orderId: 'NL-OTHER', amount: 121000 }), async calls => {
+    const r = await payReturn({ authResultCode: '0000', orderId: a.id, amount: '121000', tid: 'TID-A' });
+    assert.match(r.headers.get('location')!, /#pay-fail$/);
+    assert.deepEqual(calls, ['approve', 'cancel']); // 돈만 빠진 채로 두지 않음
+    assert.equal((await db.get('orders', a.id))!.status, 'pending');
+    assert.ok(outbox.some(m => /주문 정보 불일치/.test(m.subject) && /자동 취소 성공/.test(m.text)));
+  });
+  const b = await newPendingOrder('pay2@example.com');
+  await withNicepay(body => ({ resultCode: '0000', orderId: b.id, amount: body.amount }), async calls => {
+    const f = { authResultCode: '0000', orderId: b.id, amount: '121000', tid: 'TID-B' };
+    const [r1, r2] = await Promise.all([payReturn(f), payReturn(f)]);
+    assert.match(r1.headers.get('location')!, /#pay-done$/);
+    assert.match(r2.headers.get('location')!, /#pay-done$/);
+    assert.deepEqual(calls, ['approve']);
+    assert.equal((await db.get('orders', b.id))!.status, 'paid');
+  });
+});
+
+test('결제 결과: 승인 뒤 결제완료 저장이 실패하면 결제를 취소하고 운영자에게 알림', async () => {
+  const c = await newPendingOrder('pay3@example.com');
+  const put = db.put;
+  (db as { put: unknown }).put = async (col: string, id: string, doc: { status?: string }) => {
+    if (col === 'orders' && doc.status === 'paid') throw new Error('DB 연결 끊김');
+    return put.call(db, col as never, id, doc as never);
+  };
+  try {
+    await withNicepay(body => ({ resultCode: '0000', orderId: c.id, amount: body.amount }), async calls => {
+      const r = await payReturn({ authResultCode: '0000', orderId: c.id, amount: '121000', tid: 'TID-C' });
+      assert.match(r.headers.get('location')!, /#pay-fail$/);
+      assert.deepEqual(calls, ['approve', 'cancel']);
+      assert.ok(outbox.some(m => /결제완료 저장 실패/.test(m.subject) && /DB 연결 끊김/.test(m.text) && /자동 취소 성공/.test(m.text)));
+    });
+  } finally {
+    (db as { put: unknown }).put = put;
+  }
+  assert.equal((await db.get('orders', c.id))!.status, 'pending');
+});
+
+test('로그인 잠금은 틀린 쪽(IP)에만: 남이 일부러 틀려도 본인은 다른 곳에서 들어올 수 있음, 여러 IP 로 나눠 찍으면 이메일당 50번에서 막음', async () => {
+  const { config } = await import('../src/config.ts');
+  config.trustProxy = true;
+  try {
+    assert.equal((await freshSignup(browser(), 'lock@example.com')).status, 201);
+    const tryLogin = (ip: string, password: string) =>
+      app.request('/api/auth/login', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify({ email: 'lock@example.com', password }) });
+    for (let i = 0; i < 5; i++) assert.equal((await tryLogin('203.0.113.9', 'wrong')).status, 401);
+    assert.equal((await tryLogin('203.0.113.9', 'abc12345!')).status, 429); // 틀린 IP 는 잠김
+    assert.equal((await tryLogin('198.51.100.7', 'abc12345!')).status, 200); // 본인은 다른 곳에서 들어옴
+    for (let i = 0; i < 45; i++) await tryLogin(`192.0.2.${i}`, 'wrong');
+    assert.equal((await tryLogin('198.51.100.8', 'abc12345!')).status, 429); // 이메일당 합계 50번
+  } finally {
+    config.trustProxy = false;
+  }
+});
+
+test('자료 내기 전 환불: 받아 둔 업로드 양식으로 다시 올린 파일도 다음 날 지나면 지우고 신청 때 적은 서비스 정보도 파기', async () => {
+  const { cu, id } = await newPendingOrder('late-upload@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const up = (await cu('POST', `/api/orders/${id}/upload`, { name: 'a.zip', size: 4 })).json;
+  const boss2 = await bossLogin();
+  assert.equal((await boss2('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' })).status, 200);
+  const fd = new FormData(); // 환불 뒤에 예전 양식으로 올림 (양식은 1시간 유효)
+  for (const [k, v] of Object.entries(up.fields as Record<string, string>)) fd.append(k, v);
+  fd.append('file', new Blob(['PK']), 'a.zip');
+  assert.equal((await cu('POST', up.url, fd)).status, 204);
+  assert.ok(await files.size(up.fields.key));
+  await runPurge(); // 환불한 날에는 그대로
+  assert.ok(await files.size(up.fields.key));
+  await runPurge(Date.now() + 2 * 86400_000);
+  assert.equal(await files.size(up.fields.key), null);
+  const o = (await db.get('orders', id))!;
+  assert.ok(o.purged);
+  assert.match(o.log.at(-1)!.what, /자료 제출 전 환불/);
+});
+
+test('만료된 로그인·인증번호는 하루 한 번 지움', async () => {
+  const { cleanExpired } = await import('../src/auth.ts');
+  await db.put('sessions', 'old-session', { id: 'old-session', email: 'x@example.com', exp: Date.now() - 1000 });
+  await db.put('sessions', 'live-session', { id: 'live-session', email: 'x@example.com', exp: Date.now() + 60_000 });
+  await db.put('codes', 'old@example.com', { email: 'old@example.com', hash: '', exp: Date.now() - 1000, tries: 0 });
+  assert.ok((await cleanExpired()) >= 2);
+  assert.equal(await db.get('sessions', 'old-session'), null);
+  assert.ok(await db.get('sessions', 'live-session'));
+  assert.equal(await db.get('codes', 'old@example.com'), null);
+});
+
+test('같은 주문을 동시에 고치면 하나씩: 환불을 두 번 눌러도 한 번만', async () => {
+  const { cu, id } = await newPendingOrder('twice@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const boss2 = await bossLogin();
+  const rf = () => boss2('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' });
+  const statuses = (await Promise.all([rf(), rf()])).map(r => r.status).sort();
+  assert.deepEqual(statuses, [200, 409]);
+  assert.equal((await db.get('orders', id))!.log.filter(l => /전액 환불/.test(l.what)).length, 1);
+});
+
+/* ───── 두 번째 점검(2026.12.08)에서 고친 것 ───── */
+
+test('문서 id: Firestore 가 거절하는 id(빈 값·__이름__·/ 포함)는 "없음"으로 → 500·오류 메일 대신 404, 상태 확인은 쓸 수 있는 id 로', async () => {
+  const { validId } = await import('../src/db.ts');
+  for (const bad of ['', '__x__', '__health__', 'a/b', '.', '..']) {
+    assert.equal(validId(bad), false, bad);
+    assert.equal(await db.get('users', bad), null);
+  }
+  await assert.rejects(db.put('users', '', {} as never));
+  const { cu } = await newPendingOrder('ids@example.com');
+  const before = outbox.length;
+  assert.equal((await cu('GET', '/api/orders/__x__')).status, 404);
+  assert.equal((await (await bossLogin())('GET', '/api/admin/orders/__x__')).status, 404);
+  assert.equal((await payReturn({ authResultCode: '0000', orderId: '__x__', amount: '121000', tid: 'T' })).headers.get('location')?.endsWith('#pay-fail'), true);
+  assert.equal(outbox.slice(before).filter(m => /오류/.test(m.subject)).length, 0);
+  // 상태 확인이 실제로 DB 에 닿는 id 를 읽는지 (예약어 id 면 Firestore 에서 늘 오류였음)
+  const get = db.get, seen: string[] = [];
+  (db as { get: unknown }).get = (col: never, id: string) => (seen.push(id), get.call(db, col, id));
+  try {
+    assert.equal((await anon('GET', '/api/health')).status, 200);
+  } finally {
+    (db as { get: unknown }).get = get;
+  }
+  assert.ok(seen.length && seen.every(validId));
+});
+
+test('탈퇴한 고객의 신청도 관리자 화면에서 열림 (email 이 비어 있어도)', async () => {
+  const { cu, id } = await newPendingOrder('gone@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const boss2 = await bossLogin();
+  assert.equal((await boss2('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' })).status, 200);
+  assert.equal((await cu('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true })).status, 200);
+  const r = await boss2('POST', `/api/admin/orders/${id}/note`, { text: '탈퇴 뒤 문의 전화' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.order.member, false);
+});
+
+test('고객에게는 처리 기록(관리자 메모·관리자 이메일)을 보내지 않음, 관리자에게만', async () => {
+  const { cu, id } = await newPendingOrder('memo@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const boss2 = await bossLogin();
+  await boss2('POST', `/api/admin/orders/${id}/note`, { text: '통화 중 언성 높임' });
+  const mineOne = (await cu('GET', `/api/orders/${id}`)).json.order;
+  assert.equal(mineOne.log, undefined);
+  assert.doesNotMatch(JSON.stringify((await cu('GET', '/api/orders')).json), /언성|boss@novalink/);
+  assert.match((await boss2('GET', `/api/admin/orders/${id}`)).json.order.log.at(-1).what, /언성/);
+});
+
+test('신청은 회원당 1시간에 10번까지 (무통장입금은 신청마다 메일 2통)', async () => {
+  const cu = browser();
+  await freshSignup(cu, 'many@example.com');
+  const make = () => cu('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '김많음' });
+  for (let i = 0; i < 10; i++) assert.equal((await make()).status, 201);
+  const mails = outbox.length;
+  assert.equal((await make()).status, 429);
+  assert.equal(outbox.length, mails);
+});
+
+test('비밀번호 찾기 인증번호는 이메일당 하루 10번까지', async () => {
+  const c = browser();
+  const send = () => c('POST', '/api/auth/reset/send', { email: 'daycap@example.com' });
+  for (let i = 0; i < 10; i++) {
+    clearHits('reset:daycap@example.com'); // 10분에 3번 제한은 비우고 하루 제한만 봄
+    clearHits('resetip:unknown');
+    assert.equal((await send()).status, 200);
+  }
+  clearHits('reset:daycap@example.com');
+  clearHits('resetip:unknown');
+  const r = await send();
+  assert.equal(r.status, 429);
+  assert.match(r.json.error, /오늘은/);
+});
+
+test('결제창만 열고 끝내지 않은 신청은 하루 지나면 지움', async () => {
+  const { id } = await newPendingOrder('abandon@example.com');
+  await runPurge();
+  assert.ok(await db.get('orders', id)); // 바로는 안 지움 (결제 결과가 올 수 있음)
+  await runPurge(Date.now() + 2 * 86400_000);
+  assert.equal(await db.get('orders', id), null);
+});
+
+test('카드 환불: 지난번에 결제사 취소만 되고 기록이 안 남았으면, 다시 누를 때 거래 조회로 확인해 기록', async () => {
+  const { cu, id } = await newPendingOrder('recancel@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const boss2 = await bossLogin();
+  const rf = () => boss2('POST', `/api/admin/orders/${id}/refund`, { reason: '고객 요청 (자료 제출 전)' });
+  const already = { resultCode: '2015', resultMsg: '기취소 거래' };
+  // 결제사에서도 아직 결제 상태면 실패로 두고 기록하지 않음
+  await withNicepay(() => ({}), async calls => {
+    assert.equal((await rf()).status, 502);
+    assert.deepEqual(calls, ['cancel', 'status']);
+    assert.equal((await db.get('orders', id))!.refund, undefined);
+  }, { cancel: already, status: 'paid' });
+  // 결제사에는 이미 취소돼 있으면 환불 기록만 남김
+  await withNicepay(() => ({}), async () => {
+    assert.equal((await rf()).status, 200);
+    const o = (await db.get('orders', id))!;
+    assert.ok(o.refund);
+    assert.match(o.log.at(-1)!.what, /이미 취소돼 있어 기록만/);
+  }, { cancel: already, status: 'cancelled' });
+});
+
+test('같은 이메일로 거의 동시에 가입해도 하나만 (뒤의 것이 앞 계정을 덮어쓰지 않음)', async () => {
+  clearHits('signup:unknown');
+  const a = browser(), b = browser();
+  const [ra, rb] = await Promise.all([
+    signup(a, 'twin@example.com', { name: '첫째' }),
+    signup(b, 'twin@example.com', { name: '둘째' }),
+  ]);
+  assert.deepEqual([ra.status, rb.status].sort(), [201, 409]);
+  const winner = ra.status === 201 ? '첫째' : '둘째';
+  assert.equal((await db.get('users', 'twin@example.com'))!.name, winner);
+});
+
+test('탈퇴하면 결제창만 연 신청은 지움 → 그 뒤에 결제가 끝나도 승인하지 않음(돈이 안 빠짐)', async () => {
+  const { cu, id } = await newPendingOrder('leave-mid-pay@example.com');
+  assert.equal((await cu('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true })).status, 200);
+  assert.equal(await db.get('orders', id), null);
+  await withNicepay(() => ({ resultCode: '0000', orderId: id, amount: 121000 }), async calls => {
+    const r = await payReturn({ authResultCode: '0000', orderId: id, amount: '121000', tid: 'TID-LEAVE' });
+    assert.match(r.headers.get('location')!, /#pay-fail$/);
+    assert.deepEqual(calls, []);
+  });
+});
+
+test('한 시간마다는 입금 대기·결제창 신청만 읽어 기한 취소, 자료 파기는 하루 한 번 전체에서', async () => {
+  // 자료 내기 전에 환불한 지 며칠 된 신청 (파기 대상)
+  const { cu, id } = await newPendingOrder('hourly@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const o = (await db.get('orders', id))!;
+  o.refund = { at: addDays(today(), -3), reason: '고객 요청 (자료 제출 전)' };
+  await db.put('orders', id, o);
+  // 기한이 지난 무통장입금 신청 (취소 대상)
+  const bank = (await cu('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '김시간' })).json.id;
+  const later = Date.now() + 6 * 86400_000;
+  await runPurge(later, false);
+  assert.ok((await db.get('orders', bank))!.cancel); // 기한 취소는 한 시간마다
+  assert.equal((await db.get('orders', id))!.purged, undefined); // 파기는 안 함
+  await runPurge(later, true);
+  assert.ok((await db.get('orders', id))!.purged);
+});
+
+test('API 응답의 CSP 는 "아무것도 불러오지 않음" (화면 CSP 는 Apache 한 곳에서)', async () => {
+  const r = await anon('GET', '/api/auth/me');
+  const csp = r.res.headers.get('content-security-policy')!;
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+});
+
+test('인증번호를 한꺼번에 몰아 보내도 5번까지만 비교 (맞는 번호도 그 뒤엔 안 됨)', async () => {
+  const c = browser();
+  await freshSignup(c, 'burst@example.com');
+  clearHits('reset:burst@example.com');
+  const before = outbox.length;
+  await c('POST', '/api/auth/reset/send', { email: 'burst@example.com' });
+  const code = outbox.slice(before).find(m => m.to === 'burst@example.com')!.text.match(/\d{6}/)![0];
+  const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+  const all = await Promise.all(Array.from({ length: 50 }, () => c('POST', '/api/auth/reset/verify', { email: 'burst@example.com', code: wrong })));
+  assert.ok(all.every(r => r.status === 400));
+  assert.equal((await db.get('codes', 'burst@example.com'))!.tries, 5);
+  assert.equal((await c('POST', '/api/auth/reset/verify', { email: 'burst@example.com', code })).status, 400); // 맞는 번호도 막힘
+});
+
+test('본문이 JSON 객체가 아니면(null·배열·숫자) 500·오류 메일 없이 400', async () => {
+  const before = outbox.length;
+  for (const raw of ['null', '[]', '123', '"x"']) {
+    for (const url of ['/api/auth/login', '/api/auth/signup', '/api/auth/reset/send', '/api/auth/reset/verify', '/api/auth/reset/confirm']) {
+      const r = await app.request(url, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: raw });
+      assert.ok(r.status === 400 || r.status === 401 || r.status === 429, `${url} ${raw} → ${r.status}`);
+    }
+  }
+  assert.equal(outbox.slice(before).filter(m => /오류/.test(m.subject)).length, 0);
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));
