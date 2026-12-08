@@ -1,5 +1,5 @@
 // DB에 저장하는 모양. 화면에 내보낼 때는 orders.ts 의 toCustomer·toAdmin 으로 필요한 칸만 골라요.
-import type { ProjectInfo, BankPay, TaxInfo } from '../../site/src/types.ts';
+import type { ProjectInfo, BankPay, TaxInfo } from '../../shared/types.ts';
 
 export interface UserDoc {
   email: string;
@@ -40,6 +40,7 @@ export type OrderStatus = 'pending' | 'wait' | 'paid' | 'prep' | 'done';
 
 export interface OrderDoc {
   id: string;
+  /** 주인 회원의 이메일. 탈퇴하면 '' (같은 이메일로 새로 가입한 사람에게 보이지 않게) */
   email: string;
   name: string;
   /** pending: 결제 창을 연 상태(고객에게 안 보임) / wait: 무통장입금 신청, 입금 대기 → paid → prep → done */

@@ -59,6 +59,13 @@ const local = {
   async delPrefix(prefix: string) {
     await fs.rm(at(prefix), { recursive: true, force: true });
   },
+  async copy(from: string, to: string) {
+    await fs.mkdir(path.dirname(at(to)), { recursive: true });
+    await fs.copyFile(at(from), at(to));
+  },
+  async del(key: string) {
+    await fs.rm(at(key), { force: true });
+  },
 };
 
 export const files = {
@@ -70,6 +77,9 @@ export const files = {
   head: (key: string, n: number) => (s3 ? s3.head(key, n) : local.head(key, n)),
   /** 파일 크기 (없으면 null) — 고객이 올렸다는 파일이 정말 있는지 확인할 때 */
   size: (key: string) => (s3 ? s3.size(key) : local.size(key)),
+  /** 저장소 안에서 복사 (자료 제출 때 ZIP 을 확정 위치로) */
+  copy: (from: string, to: string) => (s3 ? s3.copy(from, to) : local.copy(from, to)),
+  del: (key: string) => (s3 ? s3.del(key) : local.del(key)),
   /** 폴더째 지우기 (진단 자료 파기: uploads/<주문번호>/) */
   delPrefix: (prefix: string) => (s3 ? s3.delPrefix(prefix) : local.delPrefix(prefix)),
 
