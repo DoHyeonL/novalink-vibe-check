@@ -1,5 +1,4 @@
 // 서버 시작: API + 자동 파기 작업
-import './onlyOne.ts'; // 맨 먼저: 서버가 이미 돌고 있으면 여기서 멈춤
 import { serve } from '@hono/node-server';
 import { app } from './app.ts';
 import { config } from './config.ts';

@@ -574,7 +574,14 @@ test('설정: NODE_ENV 를 빠뜨려도 실서비스로 보고, 결제 방식·�
   const prod = { NICEPAY_MODE: 'live', NICEPAY_CLIENT_ID: 'c', NICEPAY_SECRET_KEY: 's', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
   assert.match(load(prod).err, /ADMIN_EMAILS/);
   assert.match(load({ ...prod, NICEPAY_SECRET_KEY: '' }).err, /NICEPAY_SECRET_KEY/);
-  assert.equal(load({ ...prod, ADMIN_EMAILS: 'a@novalink.co.kr' }).ok, true);
+  // 빠뜨리면 조용히 잘못 도는 설정도 막음 (DB 가 파일로, 링크가 localhost 로, 메일이 안 나감)
+  const full = { ...prod, ADMIN_EMAILS: 'a@novalink.co.kr', DB: 'firestore', PUBLIC_URL: 'https://vibe.example.com', SITE_ORIGIN: 'https://vibe.example.com', RESEND_API_KEY: 're_x' };
+  assert.equal(load(full).ok, true);
+  assert.match(load({ ...full, DB: '' }).err, /DB=firestore/);
+  assert.match(load({ ...full, PUBLIC_URL: '' }).err, /PUBLIC_URL/);
+  assert.match(load({ ...full, PUBLIC_URL: 'http://vibe.example.com' }).err, /PUBLIC_URL/);
+  assert.match(load({ ...full, SITE_ORIGIN: '' }).err, /SITE_ORIGIN/);
+  assert.match(load({ ...full, RESEND_API_KEY: '' }).err, /RESEND_API_KEY/);
 });
 
 test('탈퇴 뒤 같은 이메일로 새로 가입해도 예전 주문·보고서는 안 보임 (관리자는 신청 당시 이메일로 봄)', async () => {
@@ -844,24 +851,29 @@ test('API 응답의 CSP 는 "아무것도 불러오지 않음" (화면 CSP 는 A
   assert.match(csp, /frame-ancestors 'none'/);
 });
 
-test('서버는 하나만: 살아 있는 서버가 있으면 켜지지 않고, 꺼진 서버가 남긴 표시는 넘겨받음', async () => {
-  const { spawnSync } = await import('node:child_process');
-  const { writeFileSync, existsSync, mkdtempSync: tmp } = await import('node:fs');
-  const data = tmp(path.join(tmpdir(), 'vibe-check-pid-'));
-  const pidFile = path.join(data, 'server.pid');
-  const start = () => spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', "await import('./src/onlyOne.ts')"], {
-    cwd: path.resolve(import.meta.dirname, '..'),
-    env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', NODE_ENV: 'test', DATA_DIR: data },
-    encoding: 'utf8',
-  });
-  writeFileSync(pidFile, String(process.pid)); // 이 테스트 프로세스 = 살아 있는 "다른 서버"
-  const busy = start();
-  assert.notEqual(busy.status, 0);
-  assert.match(busy.stderr, /서버가 이미 돌고 있어요/);
-  writeFileSync(pidFile, '2147483646'); // 꺼진 서버가 남긴 표시
-  assert.equal(start().status, 0);
-  assert.equal(existsSync(pidFile), false); // 끝날 때 치움
-  rmSync(data, { recursive: true, force: true });
+test('인증번호를 한꺼번에 몰아 보내도 5번까지만 비교 (맞는 번호도 그 뒤엔 안 됨)', async () => {
+  const c = browser();
+  await freshSignup(c, 'burst@example.com');
+  clearHits('reset:burst@example.com');
+  const before = outbox.length;
+  await c('POST', '/api/auth/reset/send', { email: 'burst@example.com' });
+  const code = outbox.slice(before).find(m => m.to === 'burst@example.com')!.text.match(/\d{6}/)![0];
+  const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+  const all = await Promise.all(Array.from({ length: 50 }, () => c('POST', '/api/auth/reset/verify', { email: 'burst@example.com', code: wrong })));
+  assert.ok(all.every(r => r.status === 400));
+  assert.equal((await db.get('codes', 'burst@example.com'))!.tries, 5);
+  assert.equal((await c('POST', '/api/auth/reset/verify', { email: 'burst@example.com', code })).status, 400); // 맞는 번호도 막힘
+});
+
+test('본문이 JSON 객체가 아니면(null·배열·숫자) 500·오류 메일 없이 400', async () => {
+  const before = outbox.length;
+  for (const raw of ['null', '[]', '123', '"x"']) {
+    for (const url of ['/api/auth/login', '/api/auth/signup', '/api/auth/reset/send', '/api/auth/reset/verify', '/api/auth/reset/confirm']) {
+      const r = await app.request(url, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: raw });
+      assert.ok(r.status === 400 || r.status === 401 || r.status === 429, `${url} ${raw} → ${r.status}`);
+    }
+  }
+  assert.equal(outbox.slice(before).filter(m => /오류/.test(m.subject)).length, 0);
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));

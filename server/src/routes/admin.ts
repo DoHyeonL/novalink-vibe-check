@@ -3,6 +3,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { db } from '../db.ts';
+import { body } from '../body.ts';
 import { files } from '../files.ts';
 import { cancel, isCancelled } from '../nicepay.ts';
 import { alertError } from '../mail.ts';
@@ -29,7 +30,6 @@ const onOrder = (work: (o: OrderDoc, c: C, by: string) => Promise<Response | voi
     return (await work(o, c, c.var.user!.email)) ?? c.json({ ok: true, order: toAdmin(o) });
   });
 
-const body = (c: C) => c.req.json().catch(() => ({}) as Record<string, unknown>);
 
 admin.get('/orders', async c => {
   const list = (await db.all('orders'))
