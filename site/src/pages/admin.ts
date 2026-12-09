@@ -10,7 +10,7 @@
 import { S, be, me } from '../store';
 import type { AdminOrder, Res } from '../backend';
 import { bankLine } from '../data';
-import { view, ui, need, render, ask } from '../router';
+import { view, ui, need, render, ask, openDetail, closeDetail } from '../router';
 import type { Project } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
 import { busy } from './auth';
@@ -219,12 +219,12 @@ export function admin(): void {
   // 목록: 탭 · 줄 열기 (마우스·키보드)
   view.querySelectorAll<HTMLElement>('[data-adtab]').forEach(b => (b.onclick = () => { ui.adTab = b.dataset.adtab!; render(); }));
   view.querySelectorAll<HTMLElement>('[data-adopen]').forEach(tr => {
-    const open = () => { ui.adSel = tr.dataset.adopen!; render(); window.scrollTo(0, 0); };
+    const open = () => { ui.adSel = tr.dataset.adopen!; openDetail(); render(); window.scrollTo(0, 0); };
     tr.onclick = open;
     tr.onkeydown = e => { if (e.key === 'Enter') open(); };
   });
   const back = view.querySelector<HTMLElement>('[data-adback]');
-  if (back) back.onclick = () => { ui.adSel = null; render(); };
+  if (back) back.onclick = () => { if (!closeDetail()) { ui.adSel = null; render(); } };
   if (!r) return;
   const p = r.p;
 

@@ -1,6 +1,6 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
 import { be, me, loadMe } from '../store';
-import { view, ui, go } from '../router';
+import { view, ui, goReplace } from '../router';
 import { $, esc } from '../util';
 import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../form';
 import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../validate';
@@ -15,10 +15,19 @@ const back = async () => {
   await loadMe();
   const r = ui.after || (me()?.admin ? 'admin' : 'mypage');
   ui.after = null;
-  go(r);
+  // 로그인·가입 화면은 기록에서 바꿔 끼움 → 다음 화면에서 뒤로 가기를 눌러도 로그인 화면으로 돌아가지 않음
+  goReplace(r);
+};
+
+/** 이미 로그인했는데 로그인·가입·찾기 화면에 오면(뒤로 가기 등) 내 화면으로 */
+const signedIn = (): boolean => {
+  const u = me();
+  if (u) goReplace(u.admin ? 'admin' : 'mypage');
+  return !!u;
 };
 
 export function login(): void {
+  if (signedIn()) return;
   // 로그인이 끝나 이리로 온 경우(main.ts EXPIRED)는 안내 문장만 바꿔 한 번 보여 줌
   const intro = ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
   ui.expired = false;
@@ -50,6 +59,7 @@ export function login(): void {
 /* 회원가입: 필수 칸은 빨간 *, 오류는 칸 바로 아래. 가입하기를 누르면 첫 번째 오류 칸으로 스크롤·커서 이동
    이름·이메일·휴대폰은 검사를 통과한 "정리된 값"만 저장해요 (규칙은 validate.ts) */
 export function signup(): void {
+  if (signedIn()) return;
   const req = '<span class="req" aria-hidden="true">*</span>';
   view.innerHTML = `<div class="auth"><h1>회원가입</h1><p style="color:var(--mut);margin-top:8px">가입하면 진단 신청 내역과 진행 상황을 마이페이지에서 볼 수 있습니다.</p>
   <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" type="text" autocomplete="name" aria-required="true"><p class="err" id="e-nm"></p>
@@ -152,6 +162,7 @@ export function signup(): void {
 /* ───── 이메일(아이디) 찾기: 가입 때 쓴 이름 + 휴대폰 번호 → 일부만 가린 이메일 ─────
    이메일이 곧 아이디. 전체 주소는 서버도 보내지 않음(no****@gmail.com). 찾기 횟수는 서버가 제한 */
 export function findEmail(): void {
+  if (signedIn()) return;
   view.innerHTML = `<div class="auth"><h1>이메일 찾기</h1><p style="color:var(--mut);margin-top:8px">가입할 때 입력한 이름과 휴대폰 번호를 넣어 주세요.</p>
   <form id="f" novalidate><label for="nm">이름</label><input id="nm" type="text" autocomplete="name"><p class="err" id="e-nm"></p>
   <label for="ph">휴대폰 번호</label><input id="ph" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
@@ -208,6 +219,7 @@ function countdown(cd: HTMLInputElement, out: HTMLElement, onEnd: () => void): v
 }
 
 export function find(): void {
+  if (signedIn()) return;
   let email = '', token = '';
   view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
   <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>

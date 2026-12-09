@@ -50,22 +50,37 @@ function stepper(p: Project): string {
     `<li class="${k === at ? 'now' : k < at ? 'past' : 'next'}"${k === at ? ' aria-current="step"' : ''}><b>${name}</b><span>${esc(day || '')}</span></li>`).join('')}</ol></div>`;
 }
 
-/* 환불 요청 (자료를 내기 전만). 접어 두고, 펼치면 사유와 (계좌이체면) 돌려받을 계좌. 관리자가 확인 후 환불 */
+/* 환불 요청 (자료를 내기 전만). 「자료 제출하고 진단 시작」 옆 검은 버튼 → 창(모달)에서 사유와 (계좌이체면) 돌려받을 계좌. 관리자가 확인 후 환불 */
 function refundAsk(p: Project): string {
   const bank = p.method === '계좌이체';
-  return `<details class="rq"><summary>환불 요청</summary><form id="rqf" novalidate>
-    <p class="rq-d">자료를 내기 전이라 전액(121,000원) 환불받을 수 있습니다. 요청하면 확인 후 3영업일 안에 ${bank ? '아래 계좌로 돌려드립니다' : '결제를 취소해 드립니다'}.</p>
+  return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rqT"><div><form id="rqf" novalidate>
+    <h3 id="rqT" class="rq-t">환불을 요청할까요?</h3>
+    <p class="rq-d">자료를 내기 전이라 전액(121,000원) 환불받을 수 있습니다. 확인 후 3영업일 안에 ${bank ? '아래 계좌로 돌려드립니다' : '결제를 취소해 드립니다'}. 요청하면 자료를 낼 수 없습니다.</p>
     <label for="rqr">사유 (선택)</label><input id="rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
     ${bank ? `<label for="rqb">은행</label><input id="rqb" type="text" maxlength="40" placeholder="예: 국민은행"><p class="err" id="e-rqb" role="alert"></p>
     <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" maxlength="40" placeholder="숫자만 입력"><p class="err" id="e-rqn" role="alert"></p>
     <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" placeholder="본인 이름"><p class="err" id="e-rqh" role="alert"></p>
     <p class="hint">본인 명의 계좌로만 돌려드립니다.</p>` : ''}
-    <p class="err" id="e-rqf" role="alert"></p><button class="btn ghost" style="margin-top:16px">환불 요청하기</button></form></details>`;
+    <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn">환불 요청하기</button></div></form></div></div>`;
 }
 
 function bindRefundAsk(p: Project): void {
-  const f = document.getElementById('rqf') as HTMLFormElement | null;
-  if (!f) return;
+  const open = document.getElementById('rqo');
+  if (!open) return;
+  open.onclick = () => {
+    modal.innerHTML = refundAsk(p);
+    const f = $<HTMLFormElement>('rqf');
+    const close = () => { removeEventListener('keydown', esc_, true); modal.innerHTML = ''; open.focus({ preventScroll: true }); };
+    const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    addEventListener('keydown', esc_, true);
+    $('rqx').onclick = close;
+    (modal.firstElementChild as HTMLElement).onclick = e => { if (e.target === e.currentTarget) close(); };
+    $<HTMLInputElement>(p.method === '계좌이체' ? 'rqb' : 'rqr').focus();
+    bindRefundForm(p, f, close);
+  };
+}
+
+function bindRefundForm(p: Project, f: HTMLFormElement, close: () => void): void {
   const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
   f.onsubmit = async e => {
     e.preventDefault();
@@ -78,17 +93,17 @@ function bindRefundAsk(p: Project): void {
       ];
       errs.forEach(([id, m]) => fieldErr($(id), m));
       const bad = errs.find(([, m]) => m);
-      if (bad) { goToError($(bad[0])); return; }
+      if (bad) { $(bad[0]).focus(); return; }
     }
-    if (!(await ask('환불을 요청할까요?', '요청하면 자료를 낼 수 없고, 확인 후 3영업일 안에 환불해 드립니다.', '환불 요청', '돌아가기'))) return;
     busy(f, true);
     const r = await be.refundRequest(p.id, { reason: v('rqr'), bank: v('rqb'), number: v('rqn'), holder: v('rqh') });
     busy(f, false);
     if (!r.ok) {
       const id = ({ reason: 'rqr', bank: 'rqb', number: 'rqn', holder: 'rqh' } as Record<string, string>)[r.field || ''];
-      if (id) { fieldErr($(id), r.error); goToError($(id)); } else $('e-rqf').textContent = r.error;
+      if (id) { fieldErr($(id), r.error); $(id).focus(); } else $('e-rqf').textContent = r.error;
       return;
     }
+    close();
     void render().then(() => window.scrollTo(0, 0));
   };
 }
@@ -100,7 +115,7 @@ function detail(p: Project): string {
   else if (p.refund) act = `<div class="box"><h3 style="font-size:18px">환불했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${p.method === '계좌이체' ? `${esc(p.refund.at)}에 알려 주신 계좌로 121,000원을 돌려드렸습니다.` : `${esc(p.refund.at)}에 결제를 취소했습니다. 카드사 사정에 따라 실제 반영까지 며칠 걸릴 수 있습니다.`}</p></div>`;
   else if (p.status === 'wait' && p.bank) act = `<div class="box wt"><h3>입금 대기 중</h3><p class="wt-d">${bankDueText(p.bank.due)}까지 입금해 주세요</p>${bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, false)}<button type="button" class="btn ghost sm" id="bcx" style="margin-top:16px">신청 취소</button></div>`;
   else if (p.status === 'paid' && p.refundReq) act = `<div class="box" role="status"><h3 style="font-size:18px">환불을 요청했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px;line-height:1.6">${esc(p.refundReq.at)}에 요청하셨습니다. 확인 후 3영업일 안에 ${p.method === '계좌이체' ? `알려 주신 계좌(${esc(p.refundReq.account || '')})로 121,000원을 돌려드립니다.` : '결제를 취소해 드립니다. 카드사 사정에 따라 실제 반영까지 며칠 더 걸릴 수 있습니다.'} 계속 진단받으시려면 문의하기에서 알려 주세요.</p></div>`;
-  else if (p.status === 'paid') act = materialsForm(p) + refundAsk(p);
+  else if (p.status === 'paid') act = materialsForm(p);
   else if (p.hold) act = `<div class="box hold" role="status"><h3>자료 보완이 필요합니다</h3><p class="hold-l">담당 개발자의 요청 내용</p><p class="hold-m">${esc(p.hold.what)}</p><p class="hold-d">보완해 주시면 진단을 이어 갑니다. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있습니다. 보완 자료는 전화·카톡·메일로 보내 주세요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
@@ -165,7 +180,7 @@ function materialsForm(p: Project): string {
   <div class="qg"><h3 class="qn"><i>3</i><span>점검용 계정 <span class="opt">(선택)</span></span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
    <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea><p class="err" id="e-m8" role="alert"></p></div>
   <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 바로 진단이 시작되어, 그 뒤에는 환불되지 않는다는 점을 확인했어요.</span></label><p class="err" id="e-fa" role="alert"></p>
-  <button class="btn" id="fsub" style="margin-top:12px">자료 제출하고 진단 시작</button></form></div>`;
+  <div class="fbtns"><button class="btn" id="fsub">자료 제출하고 진단 시작</button><button type="button" class="btn dk" id="rqo">환불 요청</button></div></form></div>`;
 }
 
 /** 자료 보내기 폼 연결: ZIP 고르기(브라우저에서 먼저 검사) · 보낼 코드 알약 · 제출

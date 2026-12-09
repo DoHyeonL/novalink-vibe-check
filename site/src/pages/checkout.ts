@@ -4,7 +4,7 @@
 // 프로젝트 간단 정보: 디자인 초안(2026.12.02)의 번호 묶음 배치 + 기존 칸 이름(프로젝트 이름, 사용한 AI 도구 등)
 import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../data';
 import { be, me, myProjects } from '../store';
-import { view, modal, ui, need, go } from '../router';
+import { view, modal, ui, need, go, goReplace } from '../router';
 import { esc, $ } from '../util';
 import { checkUrl, checkBizNo, checkEmail, checkPhone, looksSecret, SECRET_MSG } from '../validate';
 import { fieldErr, goToError, phoneOnly, isBulkInput } from '../form';
@@ -176,7 +176,8 @@ export function checkout(): void {
     }
     // 무통장입금은 바로 입금 안내 화면(pay-done 이 입금 대기면 계좌를 보여 줌), 카드는 결제 완료 화면
     ui.sel = r.id;
-    go('pay-done');
+    // 신청 화면은 기록에서 바꿔 끼움 → 완료 화면에서 뒤로 가기를 눌러도 빈 신청서로 돌아가지 않음
+    goReplace('pay-done');
   };
 }
 
