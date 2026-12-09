@@ -873,3 +873,4 @@ html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:
 .is-admin header [data-buy],.is-admin #mcta{display:none!important}
 @media (max-width:360px){.acct .um-role{margin-right:4px}}
 .ad-rf[open] summary::after{content:'−'}
+.rq-acc{margin-top:10px;padding:14px 16px;border-radius:12px;background:var(--sf);font-size:17px;font-weight:700;overflow-wrap:anywhere}

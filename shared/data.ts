@@ -93,3 +93,16 @@ export function refundReasonsFor(status: 'wait' | 'paid' | 'prep' | 'done' | 'pe
   if (status === 'done') return [R[4], R[1]];
   return [];
 }
+
+/* ───── 환불 계좌 (계좌이체 환불 요청. 화면 mypage.ts · 서버 routes/orders.ts 공통) ─────
+   은행은 목록에서만 고름(오타 방지). 계좌번호는 숫자만 저장: 은행마다, 같은 은행 안에서도 상품마다 하이픈 자리가 달라
+   휴대폰 번호처럼 자동으로 넣을 규칙이 없고, 은행 앱 이체도 숫자만 넣으면 됨 */
+export const BANKS = [
+  'KB국민은행', '신한은행', '우리은행', '하나은행', 'NH농협은행', 'IBK기업은행', '카카오뱅크', '토스뱅크', '케이뱅크',
+  'SC제일은행', '한국씨티은행', 'iM뱅크(대구)', '부산은행', '경남은행', '광주은행', '전북은행', '제주은행',
+  'KDB산업은행', 'Sh수협은행', '새마을금고', '신협', '우체국', '지역농·축협', '산림조합',
+];
+/** 계좌번호 숫자 자릿수 (은행마다 10~14자리, 여유를 둠) */
+export const ACCOUNT_DIGITS = { min: 10, max: 16 };
+/** 이름 비교용: 공백 없이 */
+export const sameName = (a: string, b: string): boolean => a.replace(/\s/g, '') === b.replace(/\s/g, '');

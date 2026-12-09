@@ -1000,11 +1000,14 @@ test('환불 요청: 자료 내기 전 본인만, 계좌이체는 계좌 필수,
   const bank = (await cu('POST', '/api/orders', { name: '앱2', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '김환불' })).json.id;
   assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, {})).status, 409); // 입금 전엔 신청 취소로
   assert.equal((await boss('POST', `/api/admin/orders/${bank}/deposit`, { confirm: true })).status, 200);
-  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { number: '123-456-7890', holder: '김환불' })).json.field, 'bank');
-  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { bank: '국민', number: '12', holder: '김환불' })).json.field, 'number');
-  const ok = await cu('POST', `/api/orders/${bank}/refund-request`, { bank: '국민은행', number: '123456-01 123456', holder: '김환불' });
-  assert.equal(ok.json.order.refundReq.account, '국민은행 123456-01123456 김환불');
-  assert.match(outbox.at(-1)!.text, /국민은행 123456-01123456 김환불/);
+  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { bank: '국민', number: '1234567890', holder: '이도현' })).json.field, 'bank'); // 목록에 없는 이름
+  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { bank: 'KB국민은행', number: '12-34', holder: '이도현' })).json.field, 'number');
+  const other = await cu('POST', `/api/orders/${bank}/refund-request`, { bank: 'KB국민은행', number: '123456-01-123456', holder: '김남' });
+  assert.equal(other.json.field, 'holder'); // 본인 명의만
+  assert.match(other.json.error, /이도현/);
+  const ok = await cu('POST', `/api/orders/${bank}/refund-request`, { bank: 'KB국민은행', number: '123456-01 123456', holder: '이 도현' });
+  assert.equal(ok.json.order.refundReq.account, 'KB국민은행 12345601123456 이 도현');
+  assert.match(outbox.at(-1)!.text, /KB국민은행 12345601123456 이 도현/);
   // 관리자가 환불하면 끝
   assert.equal((await boss('POST', `/api/admin/orders/${bank}/refund`, { reason: '고객 요청 (자료 제출 전)', account: ok.json.order.refundReq.account })).status, 200);
 });

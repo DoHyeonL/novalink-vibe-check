@@ -1,7 +1,7 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
 import { bankDueText } from '../data';
 import { bankInfo } from './checkout';
-import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, sameName } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
 import { type Me, EXPIRED } from '../backend';
 import { view, modal, ui, need, header, render, ask, onBackdrop } from '../router';
@@ -56,12 +56,13 @@ function refundAsk(p: Project): string {
   return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rqT"><div><form id="rqf" novalidate>
     <h3 id="rqT" class="rq-t">환불을 요청할까요?</h3>
     <p class="rq-d">자료를 내기 전이라 전액(121,000원) 환불받을 수 있습니다. 확인 후 3영업일 안에 ${bank ? '아래 계좌로 돌려드립니다' : '결제를 취소해 드립니다'}. 요청하면 자료를 낼 수 없습니다.</p>
-    <label for="rqr">사유 (선택)</label><input id="rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
-    ${bank ? `<label for="rqb">은행</label><input id="rqb" type="text" maxlength="40" placeholder="예: 국민은행"><p class="err" id="e-rqb" role="alert"></p>
-    <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" maxlength="40" placeholder="숫자만 입력"><p class="err" id="e-rqn" role="alert"></p>
-    <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" placeholder="본인 이름"><p class="err" id="e-rqh" role="alert"></p>
+    <div class="rq-in"><label for="rqr">사유 (선택)</label><input id="rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
+    ${bank ? `<label for="rqb">은행</label><select id="rqb"><option value="">은행을 골라 주세요</option>${BANKS.map(b => `<option>${b}</option>`).join('')}</select><p class="err" id="e-rqb" role="alert"></p>
+    <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="숫자만 입력" aria-describedby="h-rqn"><p class="hint" id="h-rqn">하이픈(-) 없이 숫자만 입력해 주세요.</p><p class="err" id="e-rqn" role="alert"></p>
+    <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" value="${esc(p.applicant?.name || me()?.name || '')}"><p class="err" id="e-rqh" role="alert"></p>
     <p class="hint">신청하신 분 본인 명의 계좌로만 돌려드립니다. 계좌번호와 예금주가 통장과 정확히 같은지 한 번 더 확인해 주세요. 잘못 적으면 환불이 늦어질 수 있습니다.</p>` : ''}
-    <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn">환불 요청하기</button></div></form></div></div>`;
+    </div><div class="rq-ok" hidden><p class="rq-d">이 계좌로 121,000원을 돌려받을까요?</p><p class="rq-acc" id="rqa"></p><p class="hint">계좌가 틀리면 「고치기」를 눌러 주세요.</p></div>
+    <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn" id="rqs">${bank ? '다음' : '환불 요청하기'}</button></div></form></div></div>`;
 }
 
 function bindRefundAsk(p: Project): void {
@@ -82,25 +83,46 @@ function bindRefundAsk(p: Project): void {
 
 function bindRefundForm(p: Project, f: HTMLFormElement, close: () => void): void {
   const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+  const bank = p.method === '계좌이체';
+  const owner = p.applicant?.name || me()?.name || '';
+  const inp = f.querySelector<HTMLElement>('.rq-in')!, okBox = f.querySelector<HTMLElement>('.rq-ok')!;
+  const sub = $('rqs'), x = $('rqx');
+  /** 입력 ↔ 확인 단계 (계좌이체만). 확인 단계에서 「고치기」 → 입력으로 */
+  const step = (confirm: boolean) => {
+    inp.hidden = confirm; okBox.hidden = !confirm;
+    sub.textContent = confirm ? '환불 요청하기' : '다음';
+    x.textContent = confirm ? '고치기' : '닫기';
+  };
+  if (bank) {
+    // 계좌번호: 숫자만 (붙여 넣은 하이픈·공백은 지움). 은행마다 하이픈 자리가 달라 자동으로 넣지 않음
+    const n = $<HTMLInputElement>('rqn');
+    n.addEventListener('input', e => { if (!(e as InputEvent).isComposing) n.value = n.value.replace(/\D/g, ''); });
+    x.onclick = () => { if (!okBox.hidden) step(false); else close(); };
+  }
   f.onsubmit = async e => {
     e.preventDefault();
     $('e-rqf').textContent = '';
-    if (p.method === '계좌이체') {
+    if (bank && okBox.hidden) {
+      const digits = v('rqn').replace(/\D/g, '');
       const errs: [string, string][] = [
-        ['rqb', v('rqb') ? '' : '은행 이름을 적어 주세요.'],
-        ['rqn', v('rqn').replace(/\D/g, '').length >= 8 ? '' : '계좌번호를 확인해 주세요.'],
-        ['rqh', v('rqh') ? '' : '예금주를 적어 주세요.'],
+        ['rqb', v('rqb') ? '' : '은행을 골라 주세요.'],
+        ['rqn', !digits ? '계좌번호를 입력해 주세요.' : digits.length < ACCOUNT_DIGITS.min || digits.length > ACCOUNT_DIGITS.max ? '계좌번호를 확인해 주세요. 은행 계좌번호는 보통 10~14자리입니다.' : ''],
+        ['rqh', !v('rqh') ? '예금주를 적어 주세요.' : !sameName(v('rqh'), owner) ? `신청하신 분(${owner}) 본인 명의 계좌로만 돌려드립니다.` : ''],
       ];
       errs.forEach(([id, m]) => fieldErr($(id), m));
       const bad = errs.find(([, m]) => m);
       if (bad) { $(bad[0]).focus(); return; }
+      $('rqa').textContent = `${v('rqb')} ${digits} ${v('rqh')}`;
+      step(true);
+      sub.focus();
+      return;
     }
     busy(f, true);
     const r = await be.refundRequest(p.id, { reason: v('rqr'), bank: v('rqb'), number: v('rqn'), holder: v('rqh') });
     busy(f, false);
     if (!r.ok) {
       const id = ({ reason: 'rqr', bank: 'rqb', number: 'rqn', holder: 'rqh' } as Record<string, string>)[r.field || ''];
-      if (id) { fieldErr($(id), r.error); $(id).focus(); } else $('e-rqf').textContent = r.error;
+      if (id) { if (bank) step(false); fieldErr($(id), r.error); $(id).focus(); } else $('e-rqf').textContent = r.error;
       return;
     }
     close();
