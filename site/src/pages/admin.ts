@@ -28,7 +28,8 @@ const rows = (): Row[] => S.admin.map(p => ({ email: p.email, p, user: p.member 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
   ['wait', '입금 대기', p => !p.cancel && p.status === 'wait'],
-  ['paid', '자료 대기', p => !p.refund && p.status === 'paid'],
+  ['req', '환불 요청', p => !p.refund && !p.cancel && !!p.refundReq],
+  ['paid', '자료 대기', p => !p.refund && p.status === 'paid' && !p.refundReq],
   ['prep', '진단 중', p => !p.refund && p.status === 'prep'],
   ['done', '전달완료', p => !p.refund && p.status === 'done'],
   ['refund', '환불', p => !!p.refund],
@@ -59,6 +60,7 @@ function next(p: AdminOrder): string {
   if (p.cancel) return `<span class="mut">${esc(p.cancel.at)} 신청 취소</span>`;
   if (p.status === 'wait') return dday(p.bank!.due.slice(0, 10), '입금 기한');
   if (p.refund) return `<span class="mut">${esc(p.refund.at)} 환불</span>`;
+  if (p.refundReq) return `<span class="late">환불 요청 · ${esc(p.refundReq.at)} · 3영업일 안에 처리</span>`;
   if (p.status === 'paid') return '<span class="mut">고객 자료를 기다리는 중</span>';
   if (p.hold) return holdTag(p.hold);
   if (p.status === 'prep') return dday(dueDay(p.prep!, p.paused), '전달 기한');
@@ -115,6 +117,9 @@ function detail(r: Row): string {
     <details class="ad-rf"><summary>신청 취소</summary><form id="cxf" novalidate><p class="mut sm">고객이 전화 등으로 취소를 요청했을 때 씁니다. 이미 입금했다면 취소하지 말고 입금 확인 뒤 환불해 주세요.</p><button class="btn ghost full" style="margin-top:12px">신청 취소</button></form></details>`;
   } else if (p.refund) {
     act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}${p.refund.account ? `<br>환불 계좌 ${esc(p.refund.account)}` : ''}</p>`;
+  } else if (p.status === 'paid' && p.refundReq) {
+    act = `<h2>환불 요청이 들어왔습니다</h2><p class="mut">${esc(p.refundReq.at)}에 고객이 마이페이지에서 요청했습니다. 3영업일 안에 처리해 주세요.</p>
+    <p class="ad-hold">사유: ${esc(p.refundReq.reason)}${p.refundReq.account ? `<br>환불 계좌: <b>${esc(p.refundReq.account)}</b>` : ''}</p>${refundForm(p)}`;
   } else if (p.status === 'paid') {
     act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm(p)}`;
   } else if (p.hold) {
@@ -194,9 +199,10 @@ function refundForm(p: Project): string {
   // 지금 상태에서 고를 수 있는 사유만 (서버와 같은 함수 data.ts refundReasonsFor)
   const reasons = refundReasonsFor(p.status, !!p.hold && today() >= holdEnd(p.hold.at));
   const note = p.status === 'done' ? '<p class="mut sm">보고서를 전달한 뒤에는 약속한 내용과 다르게 진단했거나 기한을 넘겨 전달한 경우에만 환불합니다.</p>' : '';
-  return `<details class="ad-rf"><summary>환불 처리</summary><form id="rff" novalidate>${note}
+  // 고객이 환불을 요청했으면 펼쳐 두고 고객이 적은 계좌를 미리 채움
+  return `<details class="ad-rf"${p.refundReq ? ' open' : ''}><summary>환불 처리</summary><form id="rff" novalidate>${note}
     <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
+    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa" value="' + esc(p.refundReq?.account || '') + '"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
 

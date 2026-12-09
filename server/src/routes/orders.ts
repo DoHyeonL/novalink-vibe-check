@@ -33,6 +33,8 @@ const notFound = (c: Context) => c.json({ error: '신청 내역을 찾을 수 �
 
 /* 진단 신청 → 결제 대기 주문. 금액은 서버가 정하고, 신청자 연락처는 화면 칸이 아니라 회원 정보에서 */
 orders.post('/', needUser, async c => {
+  // 관리자 계정은 진단을 신청하지 않음 (신청 관리 전용)
+  if (c.var.user!.admin) return c.json({ error: '관리자 계정으로는 진단을 신청할 수 없습니다.' }, 403);
   const b = await body(c);
   const name = str(b.name, 60);
   if (!name) return c.json({ field: 'name', error: '프로젝트 이름을 입력해 주세요.' }, 400);
@@ -186,6 +188,37 @@ orders.post('/:id/cancel', needUser, c => oneAtATime(c.req.param('id'), async ()
   return c.json({ ok: true, order: toCustomer(o) });
 }));
 
+/* 환불 요청 (고객 본인, 결제 완료·자료 제출 전만). 바로 환불하지 않고 관리자에게 알림 → 관리자가 확인 후 환불.
+   계좌이체는 돌려받을 본인 계좌를 받음 (환불 규정: 회원이 알려 준 본인 계좌로 3영업일 안에) */
+orders.post('/:id/refund-request', needUser, c => oneAtATime(c.req.param('id'), async () => {
+  const o = await db.get('orders', c.req.param('id'));
+  if (!o || o.email !== c.var.user!.email || o.status === 'pending') return notFound(c);
+  if (o.refund) return c.json({ error: '이미 환불된 신청입니다.' }, 409);
+  if (o.refundReq) return c.json({ error: '이미 환불을 요청하셨습니다. 3영업일 안에 처리해 드릴게요.' }, 409);
+  if (o.status !== 'paid') return c.json({ error: '자료를 내기 전 신청만 환불을 요청할 수 있습니다. 그 밖의 환불은 문의해 주세요.' }, 409);
+  const b = await body(c);
+  const reason = str(b.reason, 300);
+  if (reason.length > 200) return c.json({ field: 'reason', error: '200자까지 쓸 수 있습니다.' }, 400);
+  let account: string | undefined;
+  if (o.method === '계좌이체') {
+    const bank = str(b.bank, 40), num = str(b.number, 40).replace(/[^\d-]/g, ''), holder = str(b.holder, 40);
+    if (!bank) return c.json({ field: 'bank', error: '은행 이름을 적어 주세요.' }, 400);
+    if (num.replace(/-/g, '').length < 8 || num.replace(/-/g, '').length > 20) return c.json({ field: 'number', error: '계좌번호를 확인해 주세요.' }, 400);
+    if (!holder) return c.json({ field: 'holder', error: '예금주를 적어 주세요.' }, 400);
+    account = `${bank} ${num} ${holder}`;
+  }
+  o.refundReq = { at: today(), reason: reason || '고객 요청', account };
+  logTo(o, `고객이 환불 요청${reason ? ` · ${reason}` : ''}${account ? ` (환불 계좌 ${account})` : ''}`, o.email);
+  await db.put('orders', o.id, o);
+  notifyStaff(`환불 요청 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})
+프로젝트: ${o.name} · 결제 수단: ${o.method}
+사유: ${reason || '(적지 않음)'}${account ? `
+환불 계좌: ${account}
+이 계좌로 121,000원을 이체한 뒤 관리자 화면에서 「전액 환불」을 눌러 주세요(3영업일 안).` : `
+관리자 화면에서 「전액 환불」을 누르면 결제가 취소됩니다(3영업일 안).`}`, o.applicant.email);
+  return c.json({ ok: true, order: toCustomer(o) });
+}));
+
 /* 내 주문 목록 (결제 대기는 빼고 최신순) */
 orders.get('/', needUser, async c => {
   const list = (await db.where('orders', 'email', c.var.user!.email))
@@ -217,6 +250,7 @@ orders.post('/:id/upload', needUser, c => oneAtATime(c.req.param('id'), async ()
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
+  if (o.refundReq) return c.json({ error: '환불 요청을 처리하고 있어 자료를 낼 수 없습니다. 계속 진단받으려면 문의해 주세요.' }, 409);
   const b = await body(c);
   const name = str(b.name, 201), size = Number(b.size);
   const bad = zipError(name, size);
@@ -232,6 +266,7 @@ orders.post('/:id/submit', needUser, c => oneAtATime(c.req.param('id'), async ()
   const o = await mine(c, c.req.param('id'));
   if (!o || o.email !== c.var.user!.email) return notFound(c);
   if (o.status !== 'paid' || o.refund) return c.json({ error: '이미 자료를 제출했거나 진행할 수 없는 신청입니다.' }, 409);
+  if (o.refundReq) return c.json({ error: '환불 요청을 처리하고 있어 자료를 낼 수 없습니다. 계속 진단받으려면 문의해 주세요.' }, 409);
   const b = await body(c);
   const r = readInfo(b);
   if (typeof r === 'string') return c.json({ error: r }, 400);

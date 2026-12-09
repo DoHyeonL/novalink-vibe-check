@@ -15,7 +15,11 @@ export function fieldErr(input: HTMLElement, msg: string): void {
 
 /** 첫 번째 오류 칸을 화면 가운데로 스크롤하고 커서를 둠 (PC·모바일 공통) */
 export function goToError(el: HTMLElement): void {
-  el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  // 이미 화면 안(고정 헤더 아래)에 보이면 움직이지 않음. 결제 화면 오른쪽 주문 요약처럼 따라다니는(sticky) 칸은
+  // 가운데로 맞추려고 할 때마다 페이지만 조금씩 밀려 올라가서, 버튼을 연달아 누르면 화면이 계속 올라갔어요
+  const r = el.getBoundingClientRect(), top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 8;
+  const seen = r.height > 0 && r.top >= top && r.bottom <= innerHeight - 8;
+  if (!seen) el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
   el.focus({ preventScroll: true });
 }
 

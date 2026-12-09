@@ -671,7 +671,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .ad-grid section{padding:24px 0;border-bottom:1px solid var(--ln)}
 .ad-grid section:last-child{border-bottom:0}
 .ad-grid h2{font-size:17px;margin-bottom:14px}
-.ad-act{position:sticky;top:96px;margin-top:24px;border:1px solid var(--ln);border-radius:14px;padding:22px}
+.ad-act{margin-top:24px;border:1px solid var(--ln);border-radius:14px;padding:22px}
 .ad-act h2{font-size:18px;margin-bottom:6px}
 .ad-rf{margin-top:20px;border-top:1px solid var(--ln);padding-top:6px}
 .ad-rf summary{font-size:14px;font-weight:600;padding:10px 0;color:var(--mut)}
@@ -838,3 +838,40 @@ html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:
 .fnd-r ul{list-style:none;margin:12px 0 20px;padding:0}
 .fnd-r li{font-size:18px;font-weight:700;padding:6px 0;font-variant-numeric:tabular-nums}
 .fnd-r .btn{margin-top:16px}
+
+/* 자료 보완 요청: 마이페이지 목록 카드 빨간 표시, 상세 빨간 상자 + 요청 내용, 배지 */
+.s-hold{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.bc-hold{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:14px;font-weight:700;color:var(--red)}
+.bc-hold::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
+.box.hold{border-color:color-mix(in srgb,var(--red) 35%,transparent);background:color-mix(in srgb,var(--red) 6%,var(--card))}
+.box.hold h3{font-size:20px;font-weight:800;color:var(--red)}
+.hold-l{margin-top:14px;font-size:14px;font-weight:600;color:var(--mut)}
+.hold-m{margin-top:4px;font-size:17px;font-weight:700;line-height:1.55;white-space:pre-wrap;word-break:keep-all}
+.hold-d{margin-top:12px;font-size:15px;line-height:1.6;color:var(--mut)}
+
+/* 마이페이지 목록 카드 글자: PC 에서 한 단계 크게 (프로젝트 이름·날짜·버튼) */
+@media(min-width:701px){
+  .bcard{padding:18px 18px 16px}
+  .bcard b{font-size:18px}
+  .bcard small{font-size:15px;margin-top:6px}
+  .bc-hold{font-size:15px}
+  .bcard .pill{min-height:40px;padding:0 16px;font-size:15px}
+}
+
+/* 1:1 이메일 문의 양식 (mypage.ts mailForm) */
+.qf{margin-top:24px;padding-top:24px;border-top:1px solid var(--ln)}
+.qf textarea{width:100%;resize:vertical;min-height:140px}
+
+/* 마이페이지 환불 요청 (자료 보내기 아래, 접어 둠) */
+.rq{margin-top:32px;border-top:1px solid var(--ln);border-bottom:0}
+.rq summary{font-size:15px;font-weight:600;color:var(--mut);padding:16px 36px 16px 0}
+.rq summary::after{top:12px;font-size:20px}
+.rq[open] summary::after{content:'−'}
+.rq form{padding-bottom:8px}
+.rq-d{font-size:15px;line-height:1.6;color:var(--mut);margin-bottom:8px}
+
+/* 관리자 계정: 헤더 「관리자」 표시, 진단 신청 버튼(헤더·모바일 하단 고정) 숨김 */
+.um-role{display:inline-flex;align-items:center;height:24px;padding:0 9px;margin-right:8px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;letter-spacing:0}
+.is-admin header [data-buy],.is-admin #mcta{display:none!important}
+@media (max-width:360px){.acct .um-role{margin-right:4px}}
+.ad-rf[open] summary::after{content:'−'}

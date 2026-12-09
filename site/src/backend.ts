@@ -60,6 +60,8 @@ export interface Backend {
   /** 비밀번호 찾기: 가입 여부와 관계없이 같은 답. 데모는 화면에 보여 줄 번호(demoCode) */
   /** 이메일(아이디) 찾기: 이름+휴대폰이 맞는 회원의 이메일을 일부 가려서 (없으면 빈 목록) */
   findEmail(name: string, phone: string): Promise<Res<{ emails: string[] }>>;
+  /** 1:1 이메일 문의: 운영 메일로 보냄(답장은 회원 이메일로) */
+  inquiry(subject: string, message: string): Promise<Res>;
   resetSend(email: string): Promise<Res<{ demoCode?: string }>>;
   resetVerify(email: string, code: string): Promise<Res<{ resetToken: string }>>;
   resetConfirm(email: string, resetToken: string, password: string): Promise<Res>;
@@ -70,6 +72,8 @@ export interface Backend {
   order(d: OrderForm): Promise<Res<{ id: string }>>;
   /** 입금 전 신청 취소 (무통장입금, 본인) */
   cancel(id: string): Promise<Res>;
+  /** 환불 요청 (결제 완료·자료 제출 전, 본인). 계좌이체는 돌려받을 계좌(은행·번호·예금주)도. 관리자가 확인 후 환불 */
+  refundRequest(id: string, d: { reason: string; bank?: string; number?: string; holder?: string }): Promise<Res>;
   /** 자료 제출 = 진단 시작. ZIP 은 고를 때 이미 올라가 있고(mypage.ts uploadZip), 여기서는 올렸는지만 알림 */
   submit(id: string, info: InfoForm, zip?: { name: string; size: number }): Promise<Res>;
   /** 보고서 열기(download=false)·내려받기 */

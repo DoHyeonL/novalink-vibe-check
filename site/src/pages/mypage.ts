@@ -25,11 +25,14 @@ function board(ps: Project[]): string {
       const b = p.refund
         ? `<button class="pill pk2" data-open="${esc(p.id)}">환불 내역 보기</button>`
         : k === 'paid'
-        ? `<button class="pill pk1" data-open="${esc(p.id)}">자료 보내기</button>`
+        ? p.refundReq ? `<button class="pill pk2" data-open="${esc(p.id)}">환불 요청 보기</button>` : `<button class="pill pk1" data-open="${esc(p.id)}">자료 보내기</button>`
         : k === 'prep'
-          ? `<button class="pill pk2" data-open="${esc(p.id)}">진행 상황 보기</button>`
+          ? p.hold ? `<button class="pill pk1" data-open="${esc(p.id)}">보완 요청 보기</button>` : `<button class="pill pk2" data-open="${esc(p.id)}">진행 상황 보기</button>`
           : `<button class="pill pk3" data-open="${esc(p.id)}">보고서 보기</button>`;
-      return `<div class="bcard"><b>${esc(p.name)}</b><small>${d}</small>${b}</div>`;
+      // 자료 보완 요청: 목록에서도 바로 눈에 띄게 빨간 표시
+      const hold = p.refund ? '' : k === 'prep' && p.hold ? `<p class="bc-hold">자료 보완 요청 · ${esc(p.hold.at)}</p>`
+        : k === 'paid' && p.refundReq ? `<p class="bc-hold">환불 요청 · ${esc(p.refundReq.at)}</p>` : '';
+      return `<div class="bcard"><b>${esc(p.name)}</b><small>${d}</small>${hold}${b}</div>`;
     }).join('');
     return `<div class="bcol c${i + 1}"><div class="bh"><span class="bi"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${l}</b><em>${its.length}</em></div>${cards}${i < 2 ? arrow : ''}</div>`;
   }).join('');
@@ -47,20 +50,64 @@ function stepper(p: Project): string {
     `<li class="${k === at ? 'now' : k < at ? 'past' : 'next'}"${k === at ? ' aria-current="step"' : ''}><b>${name}</b><span>${esc(day || '')}</span></li>`).join('')}</ol></div>`;
 }
 
+/* 환불 요청 (자료를 내기 전만). 접어 두고, 펼치면 사유와 (계좌이체면) 돌려받을 계좌. 관리자가 확인 후 환불 */
+function refundAsk(p: Project): string {
+  const bank = p.method === '계좌이체';
+  return `<details class="rq"><summary>환불 요청</summary><form id="rqf" novalidate>
+    <p class="rq-d">자료를 내기 전이라 전액(121,000원) 환불받을 수 있습니다. 요청하면 확인 후 3영업일 안에 ${bank ? '아래 계좌로 돌려드립니다' : '결제를 취소해 드립니다'}.</p>
+    <label for="rqr">사유 (선택)</label><input id="rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
+    ${bank ? `<label for="rqb">은행</label><input id="rqb" type="text" maxlength="40" placeholder="예: 국민은행"><p class="err" id="e-rqb" role="alert"></p>
+    <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" maxlength="40" placeholder="숫자만 입력"><p class="err" id="e-rqn" role="alert"></p>
+    <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" placeholder="본인 이름"><p class="err" id="e-rqh" role="alert"></p>
+    <p class="hint">본인 명의 계좌로만 돌려드립니다.</p>` : ''}
+    <p class="err" id="e-rqf" role="alert"></p><button class="btn ghost" style="margin-top:16px">환불 요청하기</button></form></details>`;
+}
+
+function bindRefundAsk(p: Project): void {
+  const f = document.getElementById('rqf') as HTMLFormElement | null;
+  if (!f) return;
+  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+  f.onsubmit = async e => {
+    e.preventDefault();
+    $('e-rqf').textContent = '';
+    if (p.method === '계좌이체') {
+      const errs: [string, string][] = [
+        ['rqb', v('rqb') ? '' : '은행 이름을 적어 주세요.'],
+        ['rqn', v('rqn').replace(/\D/g, '').length >= 8 ? '' : '계좌번호를 확인해 주세요.'],
+        ['rqh', v('rqh') ? '' : '예금주를 적어 주세요.'],
+      ];
+      errs.forEach(([id, m]) => fieldErr($(id), m));
+      const bad = errs.find(([, m]) => m);
+      if (bad) { goToError($(bad[0])); return; }
+    }
+    if (!(await ask('환불을 요청할까요?', '요청하면 자료를 낼 수 없고, 확인 후 3영업일 안에 환불해 드립니다.', '환불 요청', '돌아가기'))) return;
+    busy(f, true);
+    const r = await be.refundRequest(p.id, { reason: v('rqr'), bank: v('rqb'), number: v('rqn'), holder: v('rqh') });
+    busy(f, false);
+    if (!r.ok) {
+      const id = ({ reason: 'rqr', bank: 'rqb', number: 'rqn', holder: 'rqh' } as Record<string, string>)[r.field || ''];
+      if (id) { fieldErr($(id), r.error); goToError($(id)); } else $('e-rqf').textContent = r.error;
+      return;
+    }
+    void render().then(() => window.scrollTo(0, 0));
+  };
+}
+
 function detail(p: Project): string {
   const info = p.info;
   let act = '';
   if (p.cancel) act = `<div class="box"><h3 style="font-size:18px">신청을 취소했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${esc(p.cancel.at)} · ${esc(p.cancel.why)}. 다시 진단받으려면 새로 신청해 주세요.</p></div>`;
   else if (p.refund) act = `<div class="box"><h3 style="font-size:18px">환불했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">${p.method === '계좌이체' ? `${esc(p.refund.at)}에 알려 주신 계좌로 121,000원을 돌려드렸습니다.` : `${esc(p.refund.at)}에 결제를 취소했습니다. 카드사 사정에 따라 실제 반영까지 며칠 걸릴 수 있습니다.`}</p></div>`;
   else if (p.status === 'wait' && p.bank) act = `<div class="box wt"><h3>입금 대기 중</h3><p class="wt-d">${bankDueText(p.bank.due)}까지 입금해 주세요</p>${bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, false)}<button type="button" class="btn ghost sm" id="bcx" style="margin-top:16px">신청 취소</button></div>`;
-  else if (p.status === 'paid') act = materialsForm(p);
-  else if (p.hold) act = `<div class="box"><h3 style="font-size:18px">자료 보완을 기다리고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">담당 개발자가 전화로 요청드린 내용이에요: <b>${esc(p.hold.what)}</b></p><p style="color:var(--mut);font-size:15px;margin-top:4px">보완해 주시면 진단을 이어 가요. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있어요.</p></div>`;
+  else if (p.status === 'paid' && p.refundReq) act = `<div class="box" role="status"><h3 style="font-size:18px">환불을 요청했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px;line-height:1.6">${esc(p.refundReq.at)}에 요청하셨습니다. 확인 후 3영업일 안에 ${p.method === '계좌이체' ? `알려 주신 계좌(${esc(p.refundReq.account || '')})로 121,000원을 돌려드립니다.` : '결제를 취소해 드립니다. 카드사 사정에 따라 실제 반영까지 며칠 더 걸릴 수 있습니다.'} 계속 진단받으시려면 문의하기에서 알려 주세요.</p></div>`;
+  else if (p.status === 'paid') act = materialsForm(p) + refundAsk(p);
+  else if (p.hold) act = `<div class="box hold" role="status"><h3>자료 보완이 필요합니다</h3><p class="hold-l">담당 개발자의 요청 내용</p><p class="hold-m">${esc(p.hold.what)}</p><p class="hold-d">보완해 주시면 진단을 이어 갑니다. 기다리는 동안은 전달 기한이 멈추고, 요청일(${esc(p.hold.at)})부터 7일이 지나도 보완이 없으면 계약을 끝내고 전액 환불할 수 있습니다. 보완 자료는 전화·카톡·메일로 보내 주세요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 담당 개발자가 전화로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
     <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>진단 결과 브리핑 전화가 갑니다</b><p>고객님의 프로젝트를 직접 진단한 실무 개발자가 <b>1:1로 진단 결과를 브리핑</b>해 드립니다. 보고서를 보며 궁금하셨던 기술적인 질문은 이때 편하게 물어봐 주세요.</p><p>브리핑은 보고서 전달 후 30일 안에 <b>1회 무료</b>로 진행되며, <b>070</b>으로 시작하는 번호로 연락드립니다. 꼭 받아 주세요.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
-  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : ST[p.status][1]}">${p.cancel ? '신청 취소' : ST[p.status][0]}</span></div>
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : p.hold && p.status === 'prep' && !p.refund ? 's-hold' : ST[p.status][1]}">${p.cancel ? '신청 취소' : p.hold && p.status === 'prep' && !p.refund ? '자료 보완 필요' : ST[p.status][0]}</span></div>
   ${p.cancel ? '' : stepper(p)}${act}
   <div class="box"><h3 style="font-size:17px;margin-bottom:14px">주문 정보</h3><dl class="kv">${rows([
     ['주문번호', p.id], [p.status === 'wait' ? '신청일' : '결제일', p.status === 'wait' ? p.applied : p.paid], ['결제 금액', '121,000원 (VAT 포함)'], ['결제 수단', p.method === '계좌이체' ? '계좌이체 (무통장입금)' : p.method],
@@ -430,6 +477,37 @@ function inquiry(): string {
    <div class="qrow">${ib('tel', '전화 문의', 'qtel')}${ib('kakao', '1:1 카톡 문의', 'qkakao')}${ib('mail', '1:1 이메일 문의', 'qmail')}</div><div id="qmsg"></div></div>`;
 }
 
+/** 1:1 이메일 문의: 메일 앱을 열지 않고 사이트 안에서 써서 보냄 (서버가 connect@ 로 보내고, 답장은 가입 이메일로) */
+export function mailForm(): void {
+  const box = document.getElementById('qmsg');
+  if (!box) return;
+  if (box.querySelector('#qf')) { $<HTMLInputElement>('qs').focus(); return; }
+  box.innerHTML = `<form id="qf" class="qf" novalidate>
+    <label for="qs">제목</label><input id="qs" type="text" maxlength="80" placeholder="예: 환불 일정 문의"><p class="err" id="e-qs" role="alert"></p>
+    <label for="qm">문의 내용</label><textarea id="qm" maxlength="2000" rows="6" placeholder="주문번호가 있으면 함께 적어 주세요."></textarea><p class="err" id="e-qm" role="alert"></p>
+    <p class="hint">답변은 가입한 이메일(${esc(me()?.email || '')})로 보내 드립니다.</p>
+    <p class="err" id="e-qf" role="alert"></p><button class="btn" style="margin-top:16px">문의 보내기</button></form>`;
+  const f = $<HTMLFormElement>('qf'), qs = $<HTMLInputElement>('qs'), qm = $<HTMLTextAreaElement>('qm');
+  qs.focus();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    $('e-qf').textContent = '';
+    const m1 = qs.value.trim() ? '' : '제목을 입력해 주세요.';
+    const m2 = qm.value.trim().length >= 5 ? '' : '문의 내용을 5자 이상 적어 주세요.';
+    fieldErr(qs, m1); fieldErr(qm, m2);
+    if (m1 || m2) { goToError(m1 ? qs : qm); return; }
+    busy(f, true);
+    const r = await be.inquiry(qs.value.trim(), qm.value.trim());
+    busy(f, false);
+    if (!r.ok) {
+      const el = r.field === 'subject' ? qs : r.field === 'message' ? qm : null;
+      if (el) { fieldErr(el, r.error); goToError(el); } else $('e-qf').textContent = r.error;
+      return;
+    }
+    box.innerHTML = `<p class="ok" role="status">문의를 보냈습니다. 가입한 이메일로 답변드릴게요.</p>`;
+  };
+}
+
 /* ───── 회원 탈퇴 ─────
    약관 제4조: 진행 중인 진단(결제완료·보고서 준비중)이 있으면 끝나거나 환불된 뒤에 탈퇴
    실서비스(서버)에서 할 일: 비밀번호 다시 확인 → 회원 정보 즉시 삭제, 로그인 끊기,
@@ -526,6 +604,7 @@ export function mypage(): void {
     }
     void render();
   };
+  if (sel) bindRefundAsk(sel);
   if (ui.tab === 'withdraw') bindWithdraw();
 
   // 비밀번호 바꾸기: 지금 비밀번호 확인 → 가입과 같은 규칙 (실서비스: POST /api/auth/password, 다른 기기 로그인은 끊김)

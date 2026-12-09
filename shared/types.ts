@@ -82,7 +82,8 @@ export interface Project {
   report?: { name: string; size: number; at: string };
   /** 진단 자료 파기일 (보고서 전달 후 180일) */
   purged?: string;
-  /** 환불 처리 */
+  /** 고객이 마이페이지에서 낸 환불 요청 (자료 제출 전). 계좌이체는 돌려받을 계좌도 받음. 관리자가 환불하면 refund 가 생김 */
+  refundReq?: { at: string; reason: string; account?: string };
   /** 환불 처리 (무통장입금은 관리자가 직접 이체한 환불 계좌도 남김) */
   refund?: { at: string; reason: string; account?: string };
   /** 처리 기록: 누가 언제 무엇을 (분쟁·파기 증빙용) */
