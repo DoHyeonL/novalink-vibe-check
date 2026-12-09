@@ -4,7 +4,7 @@
 import type { Backend, Me, Res, AdminOrder } from './backend';
 import type { DemoState, Project, User } from './types';
 import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from './util';
-import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED } from './data';
+import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED, BANKS, ACCOUNT_DIGITS, sameName } from './data';
 import { checkName, checkPhone, maskEmail } from './validate';
 
 const KEY = 'novalink-demo-v8'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
@@ -242,11 +242,12 @@ export const demo: Backend = {
     if (!p || p.status !== 'paid' || p.refund || p.refundReq) return fail('자료를 내기 전 신청만 환불을 요청할 수 있습니다.');
     let account: string | undefined;
     if (p.method === '계좌이체') {
-      const num = (d.number || '').replace(/[^\d-]/g, '');
-      if (!d.bank?.trim()) return fail('은행 이름을 적어 주세요.', 'bank');
-      if (num.replace(/-/g, '').length < 8) return fail('계좌번호를 확인해 주세요.', 'number');
+      const num = (d.number || '').replace(/\D/g, '');
+      if (!BANKS.includes(d.bank || '')) return fail('은행을 골라 주세요.', 'bank');
+      if (num.length < ACCOUNT_DIGITS.min || num.length > ACCOUNT_DIGITS.max) return fail('계좌번호를 확인해 주세요.', 'number');
       if (!d.holder?.trim()) return fail('예금주를 적어 주세요.', 'holder');
-      account = `${d.bank.trim()} ${num} ${d.holder.trim()}`;
+      if (p.applicant && !sameName(d.holder, p.applicant.name)) return fail(`신청하신 분(${p.applicant.name}) 본인 명의 계좌로만 돌려드립니다.`, 'holder');
+      account = `${d.bank} ${num} ${d.holder.trim()}`;
     }
     p.refundReq = { at: today(), reason: d.reason || '고객 요청', account };
     logTo(p, `고객이 환불 요청${d.reason ? ` · ${d.reason}` : ''}`);
