@@ -1,6 +1,6 @@
 // 진짜 서버(server/) API 를 부르는 backend 구현. 로그인은 서버가 준 쿠키(HttpOnly)로만 확인해요.
 // 화면은 어떤 값도 믿게 하지 않아요: 금액·관리자 여부·처리 기록은 전부 서버가 정해요.
-import type { Backend, Fail, Me, AdminOrder } from './backend';
+import { type Backend, type Fail, type Me, type AdminOrder, EXPIRED } from './backend';
 import type { Project } from './types';
 
 const OFFLINE = '연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.';
@@ -21,6 +21,8 @@ async function call<T extends object = object>(method: string, path: string, bod
     return { ok: false, error: OFFLINE };
   }
   const j: Json = await r.json().catch(() => ({}));
+  // 로그인이 끝남(세션 만료·다른 기기에서 비밀번호 변경) → main.ts 가 로그인 화면으로. 로그인 자체의 401 은 "비밀번호 틀림"이라 제외
+  if (r.status === 401 && path !== '/auth/login') dispatchEvent(new Event(EXPIRED));
   if (!r.ok) return { ...j, ok: false, error: j.error || (r.status === 401 ? '다시 로그인해 주세요.' : OFFLINE), field: j.field };
   return { ...(j as T), ok: true };
 }
@@ -121,7 +123,11 @@ export const http: Backend = {
       return call('POST', `/admin/orders/${encodeURIComponent(id)}/report`, fd);
     },
     async zip(id) {
-      download(`/api/admin/orders/${encodeURIComponent(id)}/zip`);
+      // 받을 수 있는지 먼저 확인 → 파기·보관 기간 지남이면 오류 파일 대신 안내 문구
+      const path = `/admin/orders/${encodeURIComponent(id)}/zip`;
+      const r = await call('GET', path + '?check=1');
+      if (!r.ok) return r;
+      download('/api' + path);
       return { ok: true };
     },
     hold: (id, what) => call('POST', `/admin/orders/${encodeURIComponent(id)}/hold`, { what }),

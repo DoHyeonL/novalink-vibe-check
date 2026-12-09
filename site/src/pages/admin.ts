@@ -289,7 +289,9 @@ export function admin(): void {
   const zipdl = document.getElementById('zipdl');
   if (zipdl) zipdl.onclick = async e => {
     e.preventDefault();
-    await be.admin.zip(p.id);
+    zipdl.parentElement!.querySelector('.err')?.remove();
+    const r = await be.admin.zip(p.id);
+    if (!r.ok) { zipdl.insertAdjacentHTML('afterend', `<p class="err" role="alert">${esc(r.error)}</p>`); return; }
     setTimeout(render, 800); // 처리 기록(내려받음)이 보이게 잠시 뒤 다시 받기
   };
 

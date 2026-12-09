@@ -80,9 +80,15 @@ admin.post(
 );
 
 /* 고객이 올린 코드 ZIP 받기 (관리자만, 자료 파기 전까지). S3 면 5분짜리 임시 주소로 보내고, 로컬(개발)이면 직접 내려보냄.
-   받을 때마다 처리 기록에 남김 → 누가 언제 고객 코드를 내려받았는지 증빙 (파기할 때 "사본 삭제" 확인과 짝) */
+   받을 때마다 처리 기록에 남김 → 누가 언제 고객 코드를 내려받았는지 증빙 (파기할 때 "사본 삭제" 확인과 짝)
+   ?check=1 은 받을 수 있는지만 확인(기록 안 남김): 화면이 먼저 물어보고, 안 되면 오류 파일 대신 안내 문구를 보여 줘요 */
 admin.get('/orders/:id/zip', onOrder(async (o, c, by) => {
-  if (!o.upload || !o.info?.zip || o.purged) return c.json(notFound, 404);
+  if (o.purged) return c.json({ error: '진단 자료를 파기해서 ZIP 파일이 없습니다.' }, 404);
+  if (!o.info?.zip || !o.upload) return c.json({ error: '고객이 ZIP 파일을 보내지 않은 신청입니다.' }, 404);
+  // 저장소에서 실제로 있는지 (S3 수명 주기 230일 안전망으로 먼저 지워졌을 수 있음)
+  if ((await files.size(o.upload.key)) === null)
+    return c.json({ error: '보관 기간이 지나 ZIP 파일이 지워졌습니다. 필요하면 고객에게 다시 요청해 주세요.' }, 404);
+  if (c.req.query('check')) return c.json({ ok: true });
   logTo(o, `코드 ZIP 내려받음 (${o.upload.name})`, by);
   await db.put('orders', o.id, o);
   const url = files.downloadUrl(o.upload.key, o.upload.name);

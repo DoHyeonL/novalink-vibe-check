@@ -374,6 +374,10 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   assert.equal((await bob('GET', `/api/admin/orders/${id}/zip`)).status, 403);
   const boss2 = browser();
   await boss2('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  // 받을 수 있는지만 묻기: 기록 안 남김
+  const logs = (await db.get('orders', id))!.log.length;
+  assert.equal((await boss2('GET', `/api/admin/orders/${id}/zip?check=1`)).json.ok, true);
+  assert.equal((await db.get('orders', id))!.log.length, logs);
   const z = await boss2('GET', `/api/admin/orders/${id}/zip`);
   assert.equal(z.status, 200);
   assert.equal(await z.res.text(), 'PK');
@@ -381,9 +385,18 @@ test('코드 ZIP: 올릴 곳은 서버가 정하고(크기 한도 서명), 실�
   const o = (await db.get('orders', id))!;
   const key = o.upload!.key;
   assert.ok(await files.size(key));
+  // 저장소에서 먼저 지워진 경우(S3 수명 주기): 오류 파일 대신 안내 문구
+  const kept = (await files.get(key))!;
+  await files.del(key);
+  const gone = await boss2('GET', `/api/admin/orders/${id}/zip?check=1`);
+  assert.equal(gone.status, 404);
+  assert.match(gone.json.error, /보관 기간이 지나/);
+  await files.put(key, new Uint8Array(kept));
   await purge(o, '시스템', '테스트 파기');
   assert.equal(await files.size(key), null);
-  assert.equal((await boss2('GET', `/api/admin/orders/${id}/zip`)).status, 404); // 파기 뒤엔 없음
+  const after = await boss2('GET', `/api/admin/orders/${id}/zip`);
+  assert.equal(after.status, 404); // 파기 뒤엔 없음
+  assert.match(after.json.error, /파기/);
 });
 
 test('환불 사유는 상태별로만, 자료 내기 전 환불하면 올려 둔 ZIP도 삭제', async () => {

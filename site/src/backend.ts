@@ -4,6 +4,9 @@
 // 화면(pages/)은 어느 쪽인지 모르고 이 모양으로만 불러요. 실패 문구는 서버와 같은 문장을 써요.
 import type { Project, ProjectInfo, TaxInfo } from './types';
 
+/** 서버가 "로그인해 주세요(401)"라고 답했을 때 window 에 보내는 이벤트 이름 (main.ts 가 받아 로그인 화면으로) */
+export const EXPIRED = 'nv-expired';
+
 /** 로그인한 회원 (비밀번호는 화면에 오지 않음) */
 export interface Me {
   email: string;

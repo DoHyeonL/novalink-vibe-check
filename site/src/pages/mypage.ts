@@ -3,7 +3,7 @@ import { bankDueText } from '../data';
 import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
-import type { Me } from '../backend';
+import { type Me, EXPIRED } from '../backend';
 import { view, modal, ui, need, header, render, ask } from '../router';
 import type { Project, ProjectInfo } from '../types';
 import { esc, $, dueDay, fsize } from '../util';
@@ -349,6 +349,13 @@ export function leave(then: () => void): void {
   });
 }
 
+/** 로그인이 끝나 이어 갈 수 없을 때: 묻지 않고 올리기 취소·표시 지움 */
+export function discard(): void {
+  uploading?.abort();
+  uploading = null;
+  document.querySelector<HTMLElement>('#ff[data-dirty]')?.removeAttribute('data-dirty');
+}
+
 // 자료 보내기 폼에 적던 내용이 있거나 올리는 중이면 창을 닫거나 새로고침할 때 브라우저가 한 번 물어봄
 addEventListener('beforeunload', e => { if (uploading || document.querySelector('#ff[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -378,6 +385,7 @@ function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { d
     method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name: f.name, size: f.size }), signal: ctl.signal,
   }).then(async r => {
+    if (r.status === 401) dispatchEvent(new Event(EXPIRED));
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'upload-form');
     const { url, fields } = await r.json() as { url: string; fields: Record<string, string> };
     const fd = new FormData();

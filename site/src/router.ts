@@ -44,6 +44,8 @@ export function ask(title: string, desc: string, ok: string, cancel: string): Pr
 export const ui = {
   /** 로그인 후 돌아갈 화면 */
   after: null as string | null,
+  /** 로그인이 끝나 로그인 화면으로 보냈으면 true (로그인 화면이 안내 한 줄) */
+  expired: false,
   /** 마이페이지에서 연 프로젝트 id */
   sel: null as string | null,
   /** 마이페이지 탭 */
