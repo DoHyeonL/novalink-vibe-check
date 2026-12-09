@@ -55,10 +55,12 @@ export const ui = {
   adTab: 'paid',
 };
 
+/** 다음 화면을 다 그린 뒤 맨 위로 (먼저 올리면 데이터를 받는 동안 이전 화면의 맨 위가 잠깐 보임) */
+let toTop = false;
 export const go = (r: string): void => {
+  toTop = true;
   if (location.hash === '#' + r) render();
   else location.hash = r;
-  window.scrollTo(0, 0);
 };
 
 /** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false */
@@ -92,11 +94,18 @@ async function load(r: string): Promise<void> {
   else if (r === 'admin' && S.user.admin) S.admin = await be.admin.list();
 }
 
-let seq = 0;
+let seq = 0, drawn = '';
 export async function render(): Promise<void> {
   const r = location.hash.slice(1) || 'home';
   const n = ++seq;
-  await load(r);
+  // 데이터 받는 게 0.15초를 넘으면 화면 맨 위에 얇은 진행 막대 (눌렀는데 멈춘 것처럼 보이지 않게)
+  const slow = setTimeout(() => document.documentElement.classList.add('loading'), 150);
+  try {
+    await load(r);
+  } finally {
+    clearTimeout(slow);
+    if (n === seq) document.documentElement.classList.remove('loading');
+  }
   if (n !== seq) return; // 받는 동안 다른 화면으로 넘어갔으면 그리지 않음
   modal.innerHTML = '';
   header();
@@ -104,4 +113,8 @@ export async function render(): Promise<void> {
   else (PAGES[r] || home)();
   // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 화면을 그렸으니 풀기
   document.documentElement.classList.remove('sub');
+  // go() 로 왔거나 다른 화면으로 넘어왔으면 다 그린 뒤 맨 위에서 시작
+  if (toTop || (drawn && r !== drawn)) window.scrollTo(0, 0); // 첫 화면은 브라우저가 기억한 위치 그대로
+  toTop = false;
+  drawn = r;
 }

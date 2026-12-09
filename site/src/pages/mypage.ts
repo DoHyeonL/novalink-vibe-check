@@ -39,11 +39,11 @@ function board(ps: Project[]): string {
 
 /* ───── 프로젝트 상세 ───── */
 
-/* 진행 단계: 막대 하나 + 아래 단계 이름 3개. 결제완료 0% → 보고서 준비중 50% → 보고서 전달완료 100% (애니메이션 없음) */
+/* 진행 단계: 막대 하나 + 단계마다 동그라미(지나온 단계 채움, 지금 단계는 퍼지는 링) + 아래 단계 이름 3개. 결제완료 0% → 보고서 준비중 50% → 보고서 전달완료 100% */
 function stepper(p: Project): string {
   const at = ({ paid: 0, prep: 1, done: 2 } as Record<string, number>)[p.status] ?? 0;
   const steps: [string, string | undefined][] = [[p.status === 'wait' ? '입금 대기' : '결제완료', p.status === 'wait' ? '' : p.paid], ['보고서 준비중', p.prep], ['보고서 전달완료', p.done]];
-  return `<div class="step"><div class="step-bar" role="progressbar" aria-label="진행 단계" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${at * 50}"><i style="width:${at * 50}%"></i></div><ol>${steps.map(([name, day], k) =>
+  return `<div class="step"><div class="step-bar" role="progressbar" aria-label="진행 단계" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${at * 50}"><i style="width:${at * 50}%"></i>${steps.map((_, k) => `<em class="${k === at ? 'now' : k < at ? 'past' : 'next'}" style="left:${k * 50}%"></em>`).join('')}</div><ol>${steps.map(([name, day], k) =>
     `<li class="${k === at ? 'now' : k < at ? 'past' : 'next'}"${k === at ? ' aria-current="step"' : ''}><b>${name}</b><span>${esc(day || '')}</span></li>`).join('')}</ol></div>`;
 }
 
