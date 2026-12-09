@@ -5,16 +5,24 @@ import { config } from './config.ts';
 import { runPurge } from './orders.ts';
 import { alertError } from './mail.ts';
 import { cleanExpired } from './auth.ts';
+import { runBackup } from './backup.ts';
 
 /* 입금 기한 취소·자료 파기 (orders.ts runPurge)
-   켜질 때 + 하루마다: 전체를 읽어 자료 파기까지 / 한 시간마다: 입금 대기·결제창 신청만 골라 읽어 기한 취소 */
+   켜질 때 + 하루마다: 전체를 읽어 자료 파기까지 → 이어서 백업(파기한 자료가 백업에 들어가지 않게 파기 뒤에)
+   한 시간마다: 입금 대기·결제창 신청만 골라 읽어 기한 취소 */
 const purgeNow = (daily: boolean) =>
   runPurge(Date.now(), daily)
     .then(n => n && console.log(`[파기] 진단 자료 ${n}건 자동 파기`))
     .catch(e => alertError('자동 파기', e));
-purgeNow(true);
+const dailyNow = () =>
+  purgeNow(true).then(() =>
+    runBackup()
+      .then(r => console.log(`[백업] ${r.key} · 회원 ${r.users} · 신청 ${r.orders}`))
+      .catch(e => alertError('백업', e)),
+  );
+dailyNow();
 setInterval(() => purgeNow(false), 3600_000).unref();
-setInterval(() => purgeNow(true), 86400_000).unref();
+setInterval(dailyNow, 86400_000).unref();
 
 /* 만료된 로그인·인증번호 정리: 켜질 때 한 번 + 하루마다 */
 const cleanNow = () => cleanExpired().catch(e => alertError('만료 세션 정리', e));

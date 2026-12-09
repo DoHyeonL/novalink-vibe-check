@@ -603,6 +603,11 @@ test('탈퇴 뒤 같은 이메일로 새로 가입해도 예전 주문·보고�
   const a = (await boss2('GET', `/api/admin/orders/${id}`)).json.order;
   assert.equal(a.email, 'leave@example.com');
   assert.equal(a.member, false);
+  // 보고서 파일은 탈퇴 때 지움(개인정보처리방침: 탈퇴할 때까지), 기록엔 남김. 탈퇴한 신청엔 다시 올릴 수 없음
+  assert.equal(o.report, undefined);
+  assert.equal(await files.get(`reports/${id}.pdf`), null);
+  assert.ok(o.log.some(l => /보고서 파일 삭제 \(회원 탈퇴/.test(l.what)));
+  assert.equal((await boss2('POST', `/api/admin/orders/${id}/report`, pdf())).status, 409);
 });
 
 test('결제 결과: 승인됐는데 주문 정보가 다르면 바로 취소, 같은 결과가 동시에 두 번 와도 승인은 한 번·둘 다 성공 화면', async () => {
@@ -875,6 +880,58 @@ test('본문이 JSON 객체가 아니면(null·배열·숫자) 500·오류 메�
     }
   }
   assert.equal(outbox.slice(before).filter(m => /오류/.test(m.subject)).length, 0);
+});
+
+/* ───── 출시 전 운영 점검(2026.12.09) ───── */
+
+test('백업: 회원·신청을 날짜 파일로 올리고, 지워진 데이터를 그대로 되살림 (세션·인증번호는 빼요)', async () => {
+  const { runBackup, readBackup, restore, backupKey } = await import('../src/backup.ts');
+  const { cu, id } = await newPendingOrder('backup@example.com');
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  const r = await runBackup();
+  assert.equal(r.key, backupKey(today()));
+  assert.match(r.key, /^backups\/\d{4}-\d{2}-\d{2}\.json\.gz$/);
+  const b = readBackup((await files.get(r.key))!);
+  assert.ok(b.users.some(u => u.email === 'backup@example.com'));
+  assert.ok(b.orders.some(o => o.id === id));
+  assert.equal('sessions' in b || 'codes' in b, false);
+  // 사고로 지워졌다고 치고 되살리기: 확인만(apply=false)이면 넣지 않음
+  const before = (await db.get('orders', id))!;
+  await db.del('orders', id);
+  await db.del('users', 'backup@example.com');
+  await restore(b, false);
+  assert.equal(await db.get('orders', id), null);
+  await restore(b, true);
+  assert.deepEqual(await db.get('orders', id), before);
+  assert.equal((await db.get('users', 'backup@example.com'))!.email, 'backup@example.com');
+  assert.throws(() => readBackup(new Uint8Array([1, 2, 3])));
+});
+
+test('로그인 쿠키가 우리 토큰 모양이 아니면 DB 를 읽지 않음 (무료 읽기 한도 보호)', async () => {
+  const get = db.get, seen: string[] = [];
+  (db as { get: unknown }).get = (col: never, id: string) => (seen.push(col), get.call(db, col, id));
+  try {
+    const r = await app.request('/api/auth/me', { headers: { Cookie: 'nv_sid=junk' } });
+    assert.equal(((await r.json()) as { user: unknown }).user, null);
+  } finally {
+    (db as { get: unknown }).get = get;
+  }
+  assert.equal(seen.includes('sessions'), false);
+  assert.equal((await alice('GET', '/api/auth/me')).status, 200); // 진짜 쿠키는 그대로 동작
+});
+
+test('IP 하나가 5분에 정한 수보다 많이 요청하면 429 (DB 를 읽기 전에 막음)', async () => {
+  const { config } = await import('../src/config.ts');
+  const { clearHitsStartingWith } = await import('../src/auth.ts');
+  config.apiPerIp = 3;
+  try {
+    clearHitsStartingWith('api:');
+    for (let i = 0; i < 3; i++) assert.equal((await app.request('/api/auth/me')).status, 200);
+    assert.equal((await app.request('/api/auth/me')).status, 429);
+  } finally {
+    config.apiPerIp = 0;
+    clearHitsStartingWith('api:');
+  }
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -54,6 +54,8 @@ admin.post(
     const replace = o.status === 'done';
     if (o.refund || o.purged || (o.status !== 'prep' && !replace)) return c.json({ error: '진단 중이거나 자료 파기 전인 신청에만 보고서를 올릴 수 있습니다.' }, 409);
     if (o.hold) return c.json({ error: '보완을 기다리는 중입니다. 보완 받음으로 바꾼 뒤 올려 주세요.' }, 409);
+    // 탈퇴한 고객: 받을 사람이 없고, 보고서는 탈퇴 때 지웠어요(개인정보처리방침: 회원 탈퇴 때까지 보관)
+    if (!o.email) return c.json({ error: '탈퇴한 고객의 신청이라 보고서를 올릴 수 없습니다.' }, 409);
     const f = (await c.req.parseBody()).file;
     if (!(f instanceof File)) return c.json({ error: '보고서 PDF를 골라 주세요.' }, 400);
     if (f.size > REPORT_MAX) return c.json({ error: '보고서는 20MB까지 올릴 수 있습니다.' }, 413);

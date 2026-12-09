@@ -25,6 +25,9 @@ export const config = {
       서버는 127.0.0.1 에만 열려(index.ts) 실서비스에선 늘 Apache 뒤라 기본 true. false 면 모든 손님이 127.0.0.1 로 보여
       IP 별 시도 제한(로그인 30번 등)을 사이트 전체가 나눠 써서, 남이 몇 번 틀리면 모두가 로그인을 못 해요 */
   trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : isProd,
+  /** IP 하나가 5분에 보낼 수 있는 API 요청 수 (0 = 제한 없음, 테스트 기본).
+      Firestore 무료 한도(하루 읽기 5만)를 한 사람이 요청을 쏟아부어 다 써 버리지 못하게. 보통 사용은 닿지 않는 수준 */
+  apiPerIp: Number(env.API_PER_IP ?? (isTest ? 0 : 300)),
   /** 관리자 이메일. 관리자 여부는 서버가 이 목록으로만 정해요 */
   adminEmails: list(env.ADMIN_EMAILS || (isProd ? '' : 'admin@novalink.kr')).map(s => s.toLowerCase()),
   /** 금액은 서버가 정해요. 화면에서 온 금액은 믿지 않아요 */

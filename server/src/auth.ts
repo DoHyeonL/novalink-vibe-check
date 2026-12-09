@@ -68,7 +68,8 @@ export type Vars = { user: (UserDoc & { admin: boolean }) | null };
 export const loadUser: MiddlewareHandler<{ Variables: Vars }> = async (c, next) => {
   c.set('user', null);
   const t = getCookie(c, COOKIE);
-  if (t) {
+  // 우리가 만든 토큰 모양(43자)일 때만 DB 를 읽어요. 아무 값이나 붙인 요청으로 Firestore 무료 읽기 한도를 쓰지 못하게
+  if (t && /^[A-Za-z0-9_-]{43}$/.test(t)) {
     const s = await db.get('sessions', sha256(t));
     if (s && s.exp > Date.now()) {
       const u = await db.get('users', s.email);
