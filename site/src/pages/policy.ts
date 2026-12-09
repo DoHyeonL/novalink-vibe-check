@@ -118,10 +118,10 @@ privacy:{t:'개인정보처리방침',b:()=>`
 <p>위탁 업체가 바뀌면 이 방침에 반영해 알립니다.</p>
 <h2>4-1. 국외 이전</h2>
 <p>회원·진단 데이터는 서울에 있는 서버에 저장되지만, 아래 업체는 해외 회사여서 서비스 관리·지원 과정에서 국외에서 접근할 수 있습니다. 안내 메일은 미국에 있는 발송 서버를 거칩니다.</p>
-<table><thead><tr><th>받는 곳 (국가)</th><th>이전 항목</th><th>목적</th><th>보유 기간</th></tr></thead><tbody>
-<tr><td>Google LLC (미국)</td><td>이름, 이메일, 휴대폰 번호, 진단 신청·처리 기록</td><td>회원·주문 데이터 보관</td><td>회원 탈퇴 또는 위탁 계약 종료 시까지 (결제 기록은 법정 보관 기간까지)</td></tr>
-<tr><td>Amazon Web Services, Inc. (미국)</td><td>진단 자료 파일, 보고서, 회원·신청 데이터 백업</td><td>파일 보관</td><td>진단 자료는 보고서 전달(또는 자료를 낸 뒤 환불) 후 180일, 보고서는 회원 탈퇴 또는 위탁 계약 종료 시까지, 백업은 7일</td></tr>
-<tr><td>Resend (Plus Five Five, Inc., 미국)</td><td>이메일 주소, 메일 내용(인증번호, 결제 내용)</td><td>안내 메일 발송</td><td>발송 후 업체의 보관 기간이 지나거나 위탁 계약이 끝날 때까지</td></tr>
+<table class="stack"><thead><tr><th>받는 곳 (국가)</th><th>이전 항목</th><th>목적</th><th>보유 기간</th></tr></thead><tbody>
+<tr><td data-label="받는 곳">Google LLC (미국)</td><td data-label="이전 항목">이름, 이메일, 휴대폰 번호, 진단 신청·처리 기록</td><td data-label="목적">회원·주문 데이터 보관</td><td data-label="보유 기간">회원 탈퇴 또는 위탁 계약 종료 시까지 (결제 기록은 법정 보관 기간까지)</td></tr>
+<tr><td data-label="받는 곳">Amazon Web Services, Inc. (미국)</td><td data-label="이전 항목">진단 자료 파일, 보고서, 회원·신청 데이터 백업</td><td data-label="목적">파일 보관</td><td data-label="보유 기간">진단 자료는 보고서 전달(또는 자료를 낸 뒤 환불) 후 180일, 보고서는 회원 탈퇴 또는 위탁 계약 종료 시까지, 백업은 7일</td></tr>
+<tr><td data-label="받는 곳">Resend (Plus Five Five, Inc., 미국)</td><td data-label="이전 항목">이메일 주소, 메일 내용(인증번호, 결제 내용)</td><td data-label="목적">안내 메일 발송</td><td data-label="보유 기간">발송 후 업체의 보관 기간이 지나거나 위탁 계약이 끝날 때까지</td></tr>
 </tbody></table>
 <p>이전 일시와 방법: 서비스를 이용할 때마다 암호화된 네트워크로 전송합니다. 업체 연락처: Google LLC googlekrsupport@google.com, Amazon Web Services, Inc. aws-korea-privacy@amazon.com, Resend support@resend.com</p>
 <p>국외 이전을 원하지 않으면 개인정보 보호책임자에게 거부를 요청할 수 있습니다. 다만 이 업체들 없이는 서비스를 제공할 수 없어 회원 가입과 진단 이용이 제한됩니다.</p>
