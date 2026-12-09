@@ -202,7 +202,7 @@ function refundForm(p: Project): string {
   // 고객이 환불을 요청했으면 펼쳐 두고 고객이 적은 계좌를 미리 채움
   return `<details class="ad-rf"${p.refundReq ? ' open' : ''}><summary>환불 처리</summary><form id="rff" novalidate>${note}
     <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa" value="' + esc(p.refundReq?.account || '') + '"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
+    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa" value="' + esc(p.refundReq?.account || '') + '"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 이체할 때 은행 앱에 뜨는 받는 분 이름이 예금주·신청자와 같은지 확인하고, 다르면 이체하지 말고 고객에게 연락해 주세요. 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
 

@@ -4,7 +4,7 @@ import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
 import { type Me, EXPIRED } from '../backend';
-import { view, modal, ui, need, header, render, ask } from '../router';
+import { view, modal, ui, need, header, render, ask, onBackdrop } from '../router';
 import type { Project, ProjectInfo } from '../types';
 import { esc, $, dueDay, fsize } from '../util';
 import { busy } from './auth';
@@ -60,7 +60,7 @@ function refundAsk(p: Project): string {
     ${bank ? `<label for="rqb">은행</label><input id="rqb" type="text" maxlength="40" placeholder="예: 국민은행"><p class="err" id="e-rqb" role="alert"></p>
     <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" maxlength="40" placeholder="숫자만 입력"><p class="err" id="e-rqn" role="alert"></p>
     <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" placeholder="본인 이름"><p class="err" id="e-rqh" role="alert"></p>
-    <p class="hint">본인 명의 계좌로만 돌려드립니다.</p>` : ''}
+    <p class="hint">신청하신 분 본인 명의 계좌로만 돌려드립니다. 계좌번호와 예금주가 통장과 정확히 같은지 한 번 더 확인해 주세요. 잘못 적으면 환불이 늦어질 수 있습니다.</p>` : ''}
     <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn">환불 요청하기</button></div></form></div></div>`;
 }
 
@@ -74,7 +74,7 @@ function bindRefundAsk(p: Project): void {
     const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     addEventListener('keydown', esc_, true);
     $('rqx').onclick = close;
-    (modal.firstElementChild as HTMLElement).onclick = e => { if (e.target === e.currentTarget) close(); };
+    onBackdrop(modal.firstElementChild as HTMLElement, close);
     $<HTMLInputElement>(p.method === '계좌이체' ? 'rqb' : 'rqr').focus();
     bindRefundForm(p, f, close);
   };
