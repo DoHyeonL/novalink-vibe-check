@@ -5,6 +5,7 @@ import type { Backend, Me, Res, AdminOrder } from './backend';
 import type { DemoState, Project, User } from './types';
 import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from './util';
 import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED } from './data';
+import { checkName, checkPhone, maskEmail } from './validate';
 
 const KEY = 'novalink-demo-v8'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
@@ -168,6 +169,15 @@ export const demo: Backend = {
     S.users = S.users.filter(x => x !== u);
     S.session = null;
     return done();
+  },
+  async findEmail(name, phone) {
+    const rn = checkName(name), rp = checkPhone(phone);
+    if (!rn.ok) return later(fail(rn.msg, 'name'));
+    if (!rp.ok) return later(fail(rp.msg, 'phone'));
+    const same = (a: string) => a.replace(/\s/g, '').toLowerCase();
+    const norm = (p: string) => { const r = checkPhone(p); return r.ok ? r.value : p; };
+    const hit = S.users.filter(u => same(u.name) === same(rn.value) && norm(u.phone) === rp.value);
+    return later({ ok: true as const, emails: hit.map(u => maskEmail(u.email)) });
   },
   async resetSend(email) {
     const has = S.users.some(u => u.email === email);

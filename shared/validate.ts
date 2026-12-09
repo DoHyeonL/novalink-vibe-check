@@ -230,3 +230,12 @@ export function checkRepo(input: string): Check {
   if (!m || m[2] === '.' || m[2] === '..') return fail('GitHub 저장소 주소를 정확히 입력해 주세요. 예: github.com/아이디/저장소이름');
   return { ok: true, value: `https://github.com/${m[1]}/${m[2]}` };
 }
+
+/* ───── 이메일(아이디) 찾기: 이메일을 일부만 보여 줌 (no****@gmail.com)
+   앞 2자(3자 이하면 1자)만 보이고 나머지는 *, 도메인은 그대로. 서버가 가려서 보내고 화면은 받은 그대로 보여 줌 ───── */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return '****';
+  const id = email.slice(0, at), keep = id.length <= 3 ? 1 : 2;
+  return id.slice(0, keep) + '*'.repeat(Math.max(3, id.length - keep)) + email.slice(at);
+}

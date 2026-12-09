@@ -823,3 +823,18 @@ button.cb-v{background:none;border:0;padding:2px 0;cursor:pointer;text-decoratio
 html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:3px;width:100%;background:var(--lime);transform-origin:left;animation:ldBar 1.2s cubic-bezier(.2,.7,.2,1) forwards}
 @keyframes ldBar{from{transform:scaleX(0)}to{transform:scaleX(.85)}}
 @media(prefers-reduced-motion:reduce){html.loading::before{animation:none;transform:scaleX(.6)}}
+
+/* 비밀번호 찾기: 인증번호 칸 안 오른쪽 남은 시간 (auth.ts countdown) */
+.cd-w{position:relative;flex:1;min-width:0;display:flex}
+.cd-w input{flex:1;min-width:0;padding-right:64px}
+.cd-t{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--red);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+
+/* 로그인·이메일 찾기 아래 「이메일 찾기 · 비밀번호 찾기」 링크 줄, 이메일 찾기 결과 */
+.fnd{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:12px}
+.fnd .lnk{font-size:15px;color:var(--mut)}
+.fnd .lnk+.lnk::before{content:'';display:inline-block;width:1px;height:12px;background:var(--ln);margin:0 12px 0 0;vertical-align:-1px}
+.fnd-r{margin-top:28px;padding-top:24px;border-top:1px solid var(--ln)}
+.fnd-r p{font-size:16px;line-height:1.6}
+.fnd-r ul{list-style:none;margin:12px 0 20px;padding:0}
+.fnd-r li{font-size:18px;font-weight:700;padding:6px 0;font-variant-numeric:tabular-nums}
+.fnd-r .btn{margin-top:16px}

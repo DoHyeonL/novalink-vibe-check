@@ -2,7 +2,7 @@
 import { S, be, me } from './store';
 import { esc, $ } from './util';
 import { home } from './pages/home';
-import { login, signup, find } from './pages/auth';
+import { login, signup, find, findEmail } from './pages/auth';
 import { checkout, payDone, payFail } from './pages/checkout';
 import { mypage } from './pages/mypage';
 import { POLICY, policy } from './pages/policy';
@@ -85,7 +85,7 @@ export function header(): void {
 // 관리자 화면 코드는 관리자가 들어갈 때만 따로 받아요 (일반 방문자는 안 받음)
 const admin = () => { import('./pages/admin').then(m => m.admin()); };
 
-const PAGES: Record<string, () => void> = { home, login, signup, find, checkout, 'pay-done': payDone, 'pay-fail': payFail, mypage, admin };
+const PAGES: Record<string, () => void> = { home, login, signup, find, 'find-email': findEmail, checkout, 'pay-done': payDone, 'pay-fail': payFail, mypage, admin };
 
 /** 화면마다 그리기 전에 받아 둘 데이터 (홈·약관은 없음 → 바로 그림) */
 async function load(r: string): Promise<void> {

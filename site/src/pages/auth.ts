@@ -26,7 +26,7 @@ export function login(): void {
   <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="email" required>
   <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
-  <p style="text-align:center;margin-top:12px"><button class="lnk" data-route="find" style="font-size:15px;color:var(--mut)">비밀번호를 잊으셨나요?</button></p>
+  <p class="fnd"><button class="lnk" data-route="find-email">이메일 찾기</button><button class="lnk" data-route="find">비밀번호 찾기</button></p>
   <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
   ${be.demo ? '<p class="demo">체험 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)</p>' : ''}</div>`;
   const em = $<HTMLInputElement>('em'), pw = $<HTMLInputElement>('pw');
@@ -149,6 +149,39 @@ export function signup(): void {
   };
 }
 
+/* ───── 이메일(아이디) 찾기: 가입 때 쓴 이름 + 휴대폰 번호 → 일부만 가린 이메일 ─────
+   이메일이 곧 아이디. 전체 주소는 서버도 보내지 않음(no****@gmail.com). 찾기 횟수는 서버가 제한 */
+export function findEmail(): void {
+  view.innerHTML = `<div class="auth"><h1>이메일 찾기</h1><p style="color:var(--mut);margin-top:8px">가입할 때 입력한 이름과 휴대폰 번호를 넣어 주세요.</p>
+  <form id="f" novalidate><label for="nm">이름</label><input id="nm" type="text" autocomplete="name"><p class="err" id="e-nm"></p>
+  <label for="ph">휴대폰 번호</label><input id="ph" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
+  <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">이메일 찾기</button></form>
+  <div id="res" role="status"></div>
+  <p class="fnd"><button class="lnk" data-route="login">로그인</button><button class="lnk" data-route="find">비밀번호 찾기</button></p></div>`;
+  const f = $<HTMLFormElement>('f'), nm = $<HTMLInputElement>('nm'), ph = $<HTMLInputElement>('ph');
+  limitTyping(nm, LIMITS.name);
+  phoneOnly(ph);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    $('er').textContent = '';
+    $('res').innerHTML = '';
+    const rn = checkName(nm.value), rp = checkPhone(ph.value);
+    fieldErr(nm, rn.ok ? '' : rn.msg);
+    fieldErr(ph, rp.ok ? '' : rp.msg);
+    if (!rn.ok || !rp.ok) { goToError(!rn.ok ? nm : ph); return; }
+    busy(f, true);
+    const r = await be.findEmail(rn.value, rp.value);
+    busy(f, false);
+    if (!r.ok) {
+      const el = r.field === 'name' ? nm : r.field === 'phone' ? ph : null;
+      if (el) { fieldErr(el, r.error); goToError(el); } else $('er').textContent = r.error;
+      return;
+    }
+    $('res').innerHTML = r.emails.length
+      ? `<div class="fnd-r"><p>가입한 이메일입니다.</p><ul>${r.emails.map(m => `<li>${esc(m)}</li>`).join('')}</ul><button class="btn full" data-route="login">로그인하기</button></div>`
+      : `<div class="fnd-r"><p>입력한 정보로 가입한 회원이 없습니다. 이름과 번호를 다시 확인하거나 새로 가입해 주세요.</p><button class="btn full ghost" data-route="signup">회원가입</button></div>`;
+  };
+}
 
 /* ───── 비밀번호 찾기: 한 화면에서 이메일 → 인증번호 → 새 비밀번호 ─────
    이메일만 넣고 바로 바꾸게 하면 남의 계정을 가로챌 수 있어서, 메일로 받은 인증번호를 확인한 뒤에 바꿔요.
@@ -158,12 +191,28 @@ export function signup(): void {
    - 바꾸면 다른 기기의 로그인을 모두 끊고, 바꿨다는 알림 메일 보내기 */
 const CODE_MIN = 5;
 
+/** 인증번호 칸 오른쪽 남은 시간(05:00 → 00:00, 빨강). 다시 받으면 처음부터. 화면을 떠나면 저절로 멈춤 */
+let timer = 0;
+function countdown(cd: HTMLInputElement, out: HTMLElement, onEnd: () => void): void {
+  clearInterval(timer);
+  const end = Date.now() + CODE_MIN * 60_000;
+  const tick = () => {
+    if (!out.isConnected) { clearInterval(timer); return; }
+    const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    out.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    out.setAttribute('aria-label', `남은 시간 ${Math.floor(s / 60)}분 ${s % 60}초`);
+    if (!s) { clearInterval(timer); onEnd(); }
+  };
+  tick();
+  timer = window.setInterval(tick, 1000);
+}
+
 export function find(): void {
   let email = '', token = '';
   view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
   <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
   <form id="f2" novalidate hidden><p class="ok" role="status" id="sent"></p>
-  <label for="cd">인증번호</label><div class="fx"><input id="cd" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"><button class="btn sm">확인</button></div><p class="err" id="e-cd"></p><div id="demo"></div></form>
+  <label for="cd">인증번호</label><div class="fx"><span class="cd-w"><input id="cd" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"><span class="cd-t" id="cdt" role="timer"></span></span><button class="btn sm" id="cdok">확인</button></div><p class="err" id="e-cd"></p><div id="demo"></div></form>
   <form id="f3" novalidate hidden><p class="ok" role="status">인증되었습니다. 새 비밀번호를 만들어 주세요.</p><input type="email" autocomplete="username" id="un" hidden>
   <label for="pw">새 비밀번호</label><input id="pw" type="password" autocomplete="new-password" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
   <label for="pw2">새 비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password"><p class="err" id="e-pw2"></p>
@@ -188,7 +237,13 @@ export function find(): void {
     busy(f1, false);
     if (!s.ok) { fieldErr(em, s.error); goToError(em); return; }
     $('send').textContent = '다시 받기';
-    $('sent').innerHTML = `${esc(email)} 주소로 가입되어 있다면 인증번호를 보냈습니다. ${CODE_MIN}분 안에 입력해 주세요. 메일이 보이지 않으면 스팸함도 확인해 주세요.`;
+    $('sent').innerHTML = `${esc(email)} 주소로 가입되어 있다면 인증번호를 보냈습니다. 메일이 보이지 않으면 스팸함도 확인해 주세요.`;
+    $<HTMLButtonElement>('cdok').disabled = false;
+    countdown(cd, $('cdt'), () => {
+      // 시간이 지나면 확인 버튼을 막고 다시 받게 안내 (서버도 5분이 지난 번호는 거절)
+      $<HTMLButtonElement>('cdok').disabled = true;
+      fieldErr(cd, '인증 시간이 지났습니다. 인증번호를 다시 받아 주세요.');
+    });
     // 데모: 실제 메일 대신 화면에 번호를 보여 줌 (실서비스는 메일로만)
     $('demo').innerHTML = s.demoCode ? `<p class="demo">데모: 실제 메일은 보내지 않습니다. 인증번호 <b>${s.demoCode}</b></p>` : '';
     fieldErr(cd, '');
@@ -212,6 +267,7 @@ export function find(): void {
     fieldErr(cd, m);
     if (m) { cd.focus(); return; }
     em.readOnly = true;
+    clearInterval(timer);
     $('send').style.display = 'none'; // 인증 끝나면 다시 받기 숨김
     f2.hidden = true;
     $<HTMLInputElement>('un').value = email;

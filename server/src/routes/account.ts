@@ -1,7 +1,7 @@
 // 회원: 가입·로그인·로그아웃·내 정보·비밀번호 찾기·탈퇴
 import { Hono, type Context } from 'hono';
 import { randomInt } from 'node:crypto';
-import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone } from '../../../shared/validate.ts';
+import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone, maskEmail } from '../../../shared/validate.ts';
 import { db } from '../db.ts';
 import { body } from '../body.ts';
 import { sendLater } from '../mail.ts';
@@ -99,6 +99,20 @@ account.post('/password', needUser, async c => {
   await startSession(c, u.email);
   clearHits('pwchange:' + u.email);
   return c.json({ ok: true });
+});
+
+/* ───── 이메일(아이디) 찾기: 가입 때 쓴 이름 + 휴대폰 번호 → 일부만 가린 이메일 (no****@gmail.com)
+   전체 주소는 보내지 않음. 이름·번호를 바꿔 가며 찍어 보지 못하게 IP 당 1시간 10번, 같은 번호는 하루 10번 ───── */
+account.post('/find-email', async c => {
+  const b = await body(c);
+  const rn = checkName(String(b.name ?? '')), rp = checkPhone(String(b.phone ?? ''));
+  if (!rn.ok) return c.json(bad('name', rn.msg), 400);
+  if (!rp.ok) return c.json(bad('phone', rp.msg), 400);
+  if (!allow('findip:' + clientIp(c), 10, 3600_000) || !allow('findphone:' + rp.value, 10, 86400_000))
+    return c.json({ error: '찾기 요청이 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
+  const same = (a: string) => a.replace(/\s/g, '').toLowerCase();
+  const found = (await db.where('users', 'phone', rp.value)).filter(u => same(u.name) === same(rn.value));
+  return c.json({ ok: true, emails: found.map(u => maskEmail(u.email)).sort() });
 });
 
 /* ───── 비밀번호 찾기: 이메일 → 인증번호 6자리(5분, 5번 틀리면 다시 받기, 한 번만) → 새 비밀번호
