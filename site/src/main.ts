@@ -66,7 +66,7 @@ function run(t: HTMLElement): void {
     if ((location.hash.slice(1) || 'home') !== 'home') { go('home'); setTimeout(s, 50); }
     else s();
   } else if (t.hasAttribute('data-buy')) go('checkout');
-  else if (d.open) { ui.sel = d.open; render(); window.scrollTo(0, 0); }
+  else if (d.open) { ui.sel = d.open; void render().then(() => window.scrollTo(0, 0)); }
   else if (d.tab) { ui.tab = d.tab; ui.sel = null; render(); }
   else ACTS[d.act!]?.(t);
 }

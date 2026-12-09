@@ -1,4 +1,5 @@
 // 서버 시작: API + 자동 파기 작업
+import './google-dns.ts'; // Google API 주소 찾기를 국내 경로로 (firebase-admin 보다 먼저)
 import { serve } from '@hono/node-server';
 import { app } from './app.ts';
 import { config } from './config.ts';

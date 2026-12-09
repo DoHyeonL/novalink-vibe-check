@@ -120,8 +120,15 @@ input[aria-invalid=true]{border-color:var(--red)}
 .proj .nm{flex:1 1 240px}.proj .nm b{font-size:18px}.proj .nm span{display:block;font-size:14px;color:var(--mut)}
 /* 진행 단계 (마이페이지 상세): 얇은 막대 하나, 단계 이름은 막대 왼쪽·가운데·오른쪽 아래 */
 .step{margin:28px 0}
-.step-bar{height:6px;border-radius:999px;background:var(--ln);overflow:hidden}
-.step-bar i{display:block;height:100%;border-radius:inherit;background:var(--lime)}
+.step{padding:0 7px}
+.step-bar{position:relative;height:6px;border-radius:999px;background:var(--ln)}
+.step-bar i{display:block;height:100%;border-radius:inherit;background:var(--lime);animation:stepFill .9s cubic-bezier(.22,1,.36,1) both}
+.step-bar em{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 2px var(--ln)}
+.step-bar em.past,.step-bar em.now{background:var(--lime);box-shadow:none}
+.step-bar em.now::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--lime);animation:stepPing 1.8s cubic-bezier(0,0,.2,1) infinite}
+@keyframes stepFill{from{width:0}}
+@keyframes stepPing{from{transform:scale(1);opacity:.45}to{transform:scale(2.6);opacity:0}}
+@media(prefers-reduced-motion:reduce){.step-bar i,.step-bar em.now::after{animation:none}}
 .step ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;padding:0;list-style:none}
 .step li{display:flex;flex-direction:column;gap:2px}
 .step li:nth-child(2){align-items:center;text-align:center}.step li:nth-child(3){align-items:flex-end;text-align:right}
@@ -811,3 +818,8 @@ button.cb-v{background:none;border:0;padding:2px 0;cursor:pointer;text-decoratio
   .doc table.stack td::before{content:attr(data-label);color:var(--mut);font-size:14px}
   .doc table.stack td:first-child{font-weight:600}
 }
+
+/* 화면을 바꿀 때 서버에서 데이터를 받는 게 0.15초를 넘으면 맨 위 얇은 진행 막대 (router.ts render) */
+html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:3px;width:100%;background:var(--lime);transform-origin:left;animation:ldBar 1.2s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes ldBar{from{transform:scaleX(0)}to{transform:scaleX(.85)}}
+@media(prefers-reduced-motion:reduce){html.loading::before{animation:none;transform:scaleX(.6)}}
