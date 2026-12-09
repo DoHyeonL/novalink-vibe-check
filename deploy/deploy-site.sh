@@ -24,8 +24,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 STAMP=$(date +%Y%m%d-%H%M%S)
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-echo "▶ 1. 빌드 (SITE_URL=https://$DOMAIN)"
-( cd "$HERE/../site" && SITE_URL="https://$DOMAIN" npm run build --silent )
+# 화면은 기본으로 실서비스(진단 서버 연결) 빌드. 체험판(브라우저 안 가짜 데이터)으로 올릴 때만 VITE_API=0
+VITE_API="${VITE_API:-1}"
+[[ "$VITE_API" == 1 ]] && S3_BUCKET="${S3_BUCKET:-novalink-vibe-check-files}"
+echo "▶ 1. 빌드 (SITE_URL=https://$DOMAIN, $([[ "$VITE_API" == 1 ]] && echo 실서비스 || echo 체험판))"
+( cd "$HERE/../site" && SITE_URL="https://$DOMAIN" VITE_API="$VITE_API" npm run build --silent )
 DIST="$HERE/../site/dist"
 
 # index.html 머리의 인라인 스크립트만 해시로 허용 (서버 app.ts 의 CSP 와 같은 규칙)
@@ -34,7 +37,7 @@ const h=require("fs").readFileSync(process.argv[1],"utf8"),c=require("crypto");
 console.log([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"\x27sha256-"+c.createHash("sha256").update(m[1]).digest("base64")+"\x27").join(" "))' "$DIST/index.html")
 # 고객 ZIP 을 브라우저가 S3 로 바로 올리는 주소 (CSP connect-src). 서버 .env 의 S3_BUCKET 과 같은 값을 넘겨요:
 #   S3_BUCKET=버킷이름 bash deploy/deploy-site.sh <도메인>
-# 비우면 S3 업로드가 CSP 에 막혀요(화면 데모만 올릴 때는 괜찮음)
+# 실서비스 빌드(기본)는 S3_BUCKET 을 안 넘기면 novalink-vibe-check-files 를 써요
 S3_ORIGIN=""
 if [[ -n "${S3_BUCKET:-}" ]]; then
   [[ "$S3_BUCKET" =~ ^[a-z0-9.-]+$ ]] || { echo "S3_BUCKET 이름이 이상해요: $S3_BUCKET"; exit 1; }
@@ -85,6 +88,11 @@ if [[ -f "$SSLCONF" && $changed == 1 ]]; then
   CSP_BLOCK=$(awk '/# CSP-BEGIN/{f=1} f{print} /# CSP-END/{f=0}' "$CONF")
   cp "$SSLCONF" "$SSLCONF.bak-$STAMP"
   CSP_BLOCK="$CSP_BLOCK" awk '/# CSP-BEGIN/{skip=1} skip{if (/# CSP-END/) skip=0; next} /Content-Security-Policy/{next} {print} /DocumentRoot/{print ENVIRON["CSP_BLOCK"]}' "$SSLCONF.bak-$STAMP" > "$SSLCONF"
+fi
+# /api/ 를 진단 서버로 넘기는 두 줄도 HTTPS 설정에 맞춤(주석이면 켬). HTTP 설정에 켜져 있을 때만
+if [[ -f "$SSLCONF" ]] && grep -q '^    ProxyPass        /api/' "$CONF" && grep -q '# ProxyPass        /api/' "$SSLCONF"; then
+  [[ -f "$SSLCONF.bak-$STAMP" ]] || cp "$SSLCONF" "$SSLCONF.bak-$STAMP"
+  sed -i -e 's|# ProxyPass        /api/|ProxyPass        /api/|' -e 's|# ProxyPassReverse /api/|ProxyPassReverse /api/|' "$SSLCONF"
 fi
 rm -f "$NEWCONF"
 a2ensite -q "$(basename "$CONF")" >/dev/null
