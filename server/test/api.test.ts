@@ -887,7 +887,7 @@ test('인증번호를 한꺼번에 몰아 보내도 5번까지만 비교 (맞는
 test('본문이 JSON 객체가 아니면(null·배열·숫자) 500·오류 메일 없이 400', async () => {
   const before = outbox.length;
   for (const raw of ['null', '[]', '123', '"x"']) {
-    for (const url of ['/api/auth/login', '/api/auth/signup', '/api/auth/reset/send', '/api/auth/reset/verify', '/api/auth/reset/confirm']) {
+    for (const url of ['/api/auth/login', '/api/auth/signup', '/api/auth/find-email', '/api/auth/reset/send', '/api/auth/reset/verify', '/api/auth/reset/confirm']) {
       const r = await app.request(url, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: raw });
       assert.ok(r.status === 400 || r.status === 401 || r.status === 429, `${url} ${raw} → ${r.status}`);
     }
@@ -948,3 +948,17 @@ test('IP 하나가 5분에 정한 수보다 많이 요청하면 429 (DB 를 읽�
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));
+
+test('이메일 찾기: 이름+휴대폰이 맞으면 가린 이메일만, 틀리면 빈 목록, 많이 찍으면 429', async () => {
+  const c = browser();
+  const ok = await c('POST', '/api/auth/find-email', { name: '이도현', phone: '010-1234-5678' });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.json.emails.includes('b***@example.com'), JSON.stringify(ok.json)); // 3자 이하는 앞 1자만
+  assert.ok(!JSON.stringify(ok.json).includes('bob@example.com')); // 전체 주소는 보내지 않음
+  const no = await c('POST', '/api/auth/find-email', { name: '김철수', phone: '010-1234-5678' });
+  assert.deepEqual(no.json.emails, []);
+  assert.equal((await c('POST', '/api/auth/find-email', { name: '이도현', phone: '12' })).json.field, 'phone');
+  let last = 0;
+  for (let i = 0; i < 12; i++) last = (await c('POST', '/api/auth/find-email', { name: '박영희', phone: '010-9999-0000' })).status;
+  assert.equal(last, 429);
+});

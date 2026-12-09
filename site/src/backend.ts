@@ -58,6 +58,8 @@ export interface Backend {
   /** 진행 중인 진단이 있으면 실패 (open 에 목록) */
   withdraw(password: string): Promise<Res | (Fail & { open?: { id: string; name: string }[] })>;
   /** 비밀번호 찾기: 가입 여부와 관계없이 같은 답. 데모는 화면에 보여 줄 번호(demoCode) */
+  /** 이메일(아이디) 찾기: 이름+휴대폰이 맞는 회원의 이메일을 일부 가려서 (없으면 빈 목록) */
+  findEmail(name: string, phone: string): Promise<Res<{ emails: string[] }>>;
   resetSend(email: string): Promise<Res<{ demoCode?: string }>>;
   resetVerify(email: string, code: string): Promise<Res<{ resetToken: string }>>;
   resetConfirm(email: string, resetToken: string, password: string): Promise<Res>;
