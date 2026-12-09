@@ -14,6 +14,14 @@ export const HOME_HTML = view.innerHTML;
 
 /** 화면 가운데 확인 창 (브라우저 기본 confirm 대신). 제목·설명·버튼 둘. 확인이면 true
     Esc·바깥 누르기·취소 버튼은 false. 열릴 때 취소 버튼에 초점(실수로 Enter 눌러 나가지 않게) */
+/** 창 바깥(어두운 배경)을 눌렀을 때만 닫기. 누르기 시작한 곳도 바깥이어야 함:
+    입력 칸에서 글자를 끌어 선택하다 바깥에서 손을 떼면 브라우저는 바깥 클릭으로 보내서, 적던 창이 갑자기 닫혔어요 */
+export function onBackdrop(bg: HTMLElement, close: () => void): void {
+  let downOnBg = false;
+  bg.addEventListener('pointerdown', e => { downOnBg = e.target === bg; });
+  bg.addEventListener('click', e => { if (e.target === bg && downOnBg) close(); downOnBg = false; });
+}
+
 export function ask(title: string, desc: string, ok: string, cancel: string): Promise<boolean> {
   return new Promise(done => {
     const before = document.activeElement as HTMLElement | null;
@@ -31,10 +39,10 @@ export function ask(title: string, desc: string, ok: string, cancel: string): Pr
       }
     };
     addEventListener('keydown', key, true);
+    onBackdrop(box, () => end(false));
     box.addEventListener('click', e => {
       const b = (e.target as Element).closest<HTMLElement>('[data-ask]');
       if (b) end(b.dataset.ask === '1');
-      else if (e.target === box) end(false);
     });
     box.querySelector<HTMLElement>('[data-ask="0"]')!.focus();
   });
