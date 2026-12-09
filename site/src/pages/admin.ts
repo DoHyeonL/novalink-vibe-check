@@ -10,7 +10,7 @@
 import { S, be, me } from '../store';
 import type { AdminOrder, Res } from '../backend';
 import { bankLine } from '../data';
-import { view, ui, need, render } from '../router';
+import { view, ui, need, render, ask } from '../router';
 import type { Project } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
 import { busy } from './auth';
@@ -111,7 +111,7 @@ function detail(r: Row): string {
   } else if (p.status === 'wait') {
     act = `<h2>입금을 기다리고 있습니다</h2><p class="mut">통장에서 입금자명 <b>${esc(p.bank!.depositor)}</b>, 121,000원이 들어왔는지 확인해 주세요. 기한 ${esc(p.bank!.due)}이 지나면 자동으로 취소됩니다.</p><p class="mut sm">${esc(bankLine())}</p>
     <form id="dpf" novalidate><label class="cb" style="margin-top:16px"><input type="checkbox" id="dpc"><span>통장에서 입금자명과 금액을 확인했습니다.</span></label><p class="err" id="e-dpc"></p>
-    <button class="btn full" style="margin-top:12px">입금 확인, 결제완료로</button></form>
+    <button class="btn full" style="margin-top:12px">입금 확인, 결제완료</button></form>
     <details class="ad-rf"><summary>신청 취소</summary><form id="cxf" novalidate><p class="mut sm">고객이 전화 등으로 취소를 요청했을 때 씁니다. 이미 입금했다면 취소하지 말고 입금 확인 뒤 환불해 주세요.</p><button class="btn ghost full" style="margin-top:12px">신청 취소</button></form></details>`;
   } else if (p.refund) {
     act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}${p.refund.account ? `<br>환불 계좌 ${esc(p.refund.account)}` : ''}</p>`;
@@ -234,7 +234,7 @@ export function admin(): void {
   const cxf = document.getElementById('cxf') as HTMLFormElement | null;
   if (cxf) cxf.onsubmit = async e => {
     e.preventDefault();
-    if (!confirm(`${p.name} 신청을 취소할까요?`)) return;
+    if (!(await ask(`${p.name} 신청을 취소할까요?`, '고객이 전화·카톡·메일로 취소를 요청했을 때 대신 처리합니다. 입금 전 신청만 취소할 수 있고, 처리 기록에 남습니다.', '신청 취소', '닫기'))) return;
     await run(cxf, be.admin.cancel(p.id));
   };
   // 증빙 발급 표시 (홈택스에서 발급한 뒤)
@@ -343,7 +343,7 @@ export function admin(): void {
       $('e-rfa').textContent = account ? '' : '돌려줄 계좌를 적어 주세요.';
       if (!account) { rfa.focus(); return; }
     }
-    if (!confirm(`${p.name} 결제 121,000원을 전액 환불할까요? 되돌릴 수 없습니다.`)) return;
+    if (!(await ask(`${p.name} 결제 121,000원을 전액 환불할까요?`, p.method === '계좌이체' ? '환불로 바꾸면 되돌릴 수 없습니다. 적어 둔 계좌로 직접 이체해 주세요.' : '카드·간편결제 승인을 취소합니다. 되돌릴 수 없습니다.', '전액 환불', '닫기'))) return;
     await run(rff, be.admin.refund(p.id, reason, account), rfa ? $('e-rfa') : undefined);
   };
 }
