@@ -862,13 +862,11 @@ html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:
 .qf{margin-top:24px;padding-top:24px;border-top:1px solid var(--ln)}
 .qf textarea{width:100%;resize:vertical;min-height:140px}
 
-/* 마이페이지 환불 요청 (자료 보내기 아래, 접어 둠) */
-.rq{margin-top:32px;border-top:1px solid var(--ln);border-bottom:0}
-.rq summary{font-size:15px;font-weight:600;color:var(--mut);padding:16px 36px 16px 0}
-.rq summary::after{top:12px;font-size:20px}
-.rq[open] summary::after{content:'−'}
-.rq form{padding-bottom:8px}
-.rq-d{font-size:15px;line-height:1.6;color:var(--mut);margin-bottom:8px}
+/* 마이페이지 환불 요청: 「자료 제출하고 진단 시작」 옆 검은 알약 버튼 → 창(모달) */
+.fbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btn.dk{background:var(--ink);color:var(--bg)}.btn.dk:hover{background:color-mix(in srgb,var(--ink) 85%,var(--bg))}
+.rq-t{font-size:20px;font-weight:700}
+.rq-d{font-size:15px;line-height:1.6;color:var(--mut);margin:8px 0 4px}
 
 /* 관리자 계정: 헤더 「관리자」 표시, 진단 신청 버튼(헤더·모바일 하단 고정) 숨김 */
 .um-role{display:inline-flex;align-items:center;height:24px;padding:0 9px;margin-right:8px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;letter-spacing:0}

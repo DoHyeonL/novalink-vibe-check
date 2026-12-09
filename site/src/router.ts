@@ -62,6 +62,23 @@ export const go = (r: string): void => {
   if (location.hash === '#' + r) render();
   else location.hash = r;
 };
+/** 지금 화면을 기록에서 바꿔 끼움 (로그인·가입 화면처럼 뒤로 가기로 돌아오면 안 되는 화면에서 나갈 때) */
+export const goReplace = (r: string): void => {
+  toTop = true;
+  if (location.hash === '#' + r) render();
+  else location.replace('#' + r);
+};
+
+/* 상세 화면(마이페이지 프로젝트·관리자 신청)은 주소가 같아서 그냥 열면 브라우저 기록에 안 남아요.
+   그래서 뒤로 가기를 누르면 목록이 아니라 그 전 화면(로그인 등)으로 가 버렸어요.
+   열 때 기록에 한 칸 남기고(openDetail), 뒤로 가기가 그 칸을 지우면 main.ts popstate 가 목록으로 되돌려요 */
+export const openDetail = (): void => { if (!history.state?.detail) history.pushState({ detail: 1 }, '', location.href); };
+/** 화면 안 「← 목록」 버튼: 기록에 남긴 칸이 있으면 브라우저 뒤로 가기와 똑같이 (true). 없으면 false → 직접 닫기 */
+export const closeDetail = (): boolean => {
+  if (!history.state?.detail) return false;
+  history.back();
+  return true;
+};
 
 /** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false */
 export const need = (r: string): boolean => {
@@ -85,7 +102,14 @@ export function header(): void {
 }
 
 // 관리자 화면 코드는 관리자가 들어갈 때만 따로 받아요 (일반 방문자는 안 받음)
-const admin = () => { import('./pages/admin').then(m => m.admin()); };
+// 배포 전에 열어 둔 탭은 예전 관리자 파일 이름을 기억해서(배포하면 사라짐) 못 받아요 → 한 번만 새로고침해 새 화면을 받음
+const admin = () => {
+  import('./pages/admin').then(m => { sessionStorage.removeItem('adminReload'); m.admin(); }, () => {
+    if (sessionStorage.getItem('adminReload')) return;
+    sessionStorage.setItem('adminReload', '1');
+    location.reload();
+  });
+};
 
 const PAGES: Record<string, () => void> = { home, login, signup, find, 'find-email': findEmail, checkout, 'pay-done': payDone, 'pay-fail': payFail, mypage, admin };
 

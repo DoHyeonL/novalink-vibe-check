@@ -1,7 +1,7 @@
 // 시작점: 클릭·키보드 이벤트를 한 곳에서 받아 화면별 동작으로 나눠요.
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
 import { be, S, loadMe } from './store';
-import { modal, ui, go, render } from './router';
+import { modal, ui, go, render, openDetail, closeDetail } from './router';
 import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
@@ -26,7 +26,8 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
     ui.sel = null; ui.adSel = null; ui.tab = 'projects';
     go('home');
   },
-  back() { ui.sel = null; render(); },
+  // 「← 진단 프로젝트 내역」: 열 때 남긴 기록 칸이 있으면 브라우저 뒤로 가기와 같게 (popstate 가 목록으로)
+  back() { if (!closeDetail()) { ui.sel = null; render(); } },
   toProject() { ui.tab = 'projects'; go('mypage'); },
   close() { modal.innerHTML = ''; },
   copySql(t) {
@@ -67,7 +68,7 @@ function run(t: HTMLElement): void {
     if ((location.hash.slice(1) || 'home') !== 'home') { go('home'); setTimeout(s, 50); }
     else s();
   } else if (t.hasAttribute('data-buy')) go('checkout');
-  else if (d.open) { ui.sel = d.open; void render().then(() => window.scrollTo(0, 0)); }
+  else if (d.open) { ui.sel = d.open; openDetail(); void render().then(() => window.scrollTo(0, 0)); }
   else if (d.tab) { ui.tab = d.tab; ui.sel = null; render(); }
   else ACTS[d.act!]?.(t);
 }
@@ -87,6 +88,20 @@ addEventListener('hashchange', () => {
   }
   here = location.hash;
   void render();
+});
+// 상세 화면에서 뒤로 가기: 주소는 그대로고 열 때 남긴 기록 칸(router.ts openDetail)만 빠짐 → 목록으로.
+// 주소가 바뀌는 뒤로 가기는 위 hashchange 가 처리 (popstate 가 먼저 오므로 here 와 비교해 구분)
+addEventListener('popstate', () => {
+  if (location.hash !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
+  if (mustAsk()) {
+    // 자료를 적던 중이면 일단 머무르고(기록 칸 다시 남김) 물어본 뒤 나가기로 하면 목록으로
+    history.pushState({ detail: 1 }, '', location.href);
+    leave(() => { discard(); history.back(); });
+    return;
+  }
+  modal.innerHTML = '';
+  ui.sel = null; ui.adSel = null;
+  void render().then(() => window.scrollTo(0, 0));
 });
 // 로그인이 끝난 채로 서버를 부르면(세션 만료·다른 기기에서 비밀번호 변경) 로그인 화면으로. 다시 로그인하면 보던 화면으로 돌아옴
 addEventListener(EXPIRED, () => {
