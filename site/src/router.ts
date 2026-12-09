@@ -77,8 +77,10 @@ export function header(): void {
   const u = me();
   const icon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
   // 로그인: [이름님 + 아이콘 → 마이페이지] [로그아웃]  /  로그아웃 상태: [로그인 + 아이콘 → 로그인]
+  // 관리자: 이름 옆에 「관리자」 표시, 진단 신청 버튼은 숨김(관리자 계정은 신청하지 않음, styles.css .is-admin)
+  document.documentElement.classList.toggle('is-admin', !!u?.admin);
   $('acct').innerHTML = u
-    ? `<button class="um-btn" data-route="${u.admin ? 'admin' : 'mypage'}" aria-label="${u.admin ? '신청 관리' : '마이페이지'}"><span class="um-name">${esc(u.name)}님</span>${icon}</button><button data-act="logout">로그아웃</button>`
+    ? `<button class="um-btn" data-route="${u.admin ? 'admin' : 'mypage'}" aria-label="${u.admin ? '신청 관리' : '마이페이지'}">${u.admin ? '<span class="um-role">관리자</span>' : ''}<span class="um-name">${esc(u.name)}님</span>${icon}</button><button data-act="logout">로그아웃</button>`
     : `<button class="um-btn" data-route="login" aria-label="로그인"><span class="um-name">로그인</span>${icon}</button>`;
 }
 

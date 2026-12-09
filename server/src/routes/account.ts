@@ -4,7 +4,7 @@ import { randomInt } from 'node:crypto';
 import { checkEmail, checkName, checkPassword as checkPwRule, checkPhone, maskEmail } from '../../../shared/validate.ts';
 import { db } from '../db.ts';
 import { body } from '../body.ts';
-import { sendLater } from '../mail.ts';
+import { sendLater, sendMail } from '../mail.ts';
 import { resetCodeMail } from '../mailHtml.ts';
 import { config } from '../config.ts';
 import {
@@ -181,6 +181,27 @@ account.post('/reset/confirm', async c => {
   await endAllSessions(email); // 다른 곳의 로그인도 끊음
   clearHitsStartingWith(`login:${email}|`); // 본인 확인을 마쳤으니 로그인 잠금도 풀어 줌
   clearHits('loginall:' + email);
+  return c.json({ ok: true });
+});
+
+/* ───── 1:1 이메일 문의: 로그인한 회원이 사이트에서 쓰면 운영 메일(connect@)로 보냄. 답장 주소는 회원 이메일
+   (메일 앱이 없는 PC 에서는 mailto 링크가 아무 일도 안 해서 사이트 안에서 보냄). 한 사람 1시간 5번·하루 20번 ───── */
+account.post('/inquiry', needUser, async c => {
+  const u = c.var.user!;
+  const b = await body(c);
+  const subject = String(b.subject ?? '').trim().replace(/\s+/g, ' ');
+  const message = String(b.message ?? '').trim();
+  if (!subject) return c.json(bad('subject', '제목을 입력해 주세요.'), 400);
+  if (subject.length > 80) return c.json(bad('subject', '제목은 80자까지 쓸 수 있습니다.'), 400);
+  if (message.length < 5) return c.json(bad('message', '문의 내용을 5자 이상 적어 주세요.'), 400);
+  if (message.length > 2000) return c.json(bad('message', '문의 내용은 2,000자까지 쓸 수 있습니다.'), 400);
+  if (!allow('inq:' + u.email, 5, 3600_000) || !allow('inqday:' + u.email, 20, 86400_000))
+    return c.json({ error: '문의를 많이 보내셨습니다. 잠시 후 다시 보내 주시거나 전화(070-7537-0823)로 문의해 주세요.' }, 429);
+  const ok = await sendMail({
+    to: config.mail.staff, replyTo: u.email, subject: `[진단·문의] ${subject}`,
+    text: `${message}\n\n──\n보낸 회원: ${u.name} · ${u.email} · ${u.phone}\n보낸 시각: ${stamp()}\n이 메일에 답장하면 회원에게 갑니다.`,
+  });
+  if (!ok) return c.json({ error: '문의를 보내지 못했습니다. 잠시 후 다시 시도하거나 connect@novalink.co.kr 로 메일을 보내 주세요.' }, 502);
   return c.json({ ok: true });
 });
 

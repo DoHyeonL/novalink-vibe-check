@@ -962,3 +962,49 @@ test('이메일 찾기: 이름+휴대폰이 맞으면 가린 이메일만, 틀�
   for (let i = 0; i < 12; i++) last = (await c('POST', '/api/auth/find-email', { name: '박영희', phone: '010-9999-0000' })).status;
   assert.equal(last, 429);
 });
+
+test('1:1 이메일 문의: 로그인한 회원만, 운영 메일로 가고 답장은 회원에게, 칸 검사·횟수 제한', async () => {
+  const anon = browser();
+  assert.equal((await anon('POST', '/api/auth/inquiry', { subject: '문의', message: '환불 문의드립니다' })).status, 401);
+  const c = browser();
+  assert.equal((await signup(c, 'inq@example.com')).status, 201);
+  assert.equal((await c('POST', '/api/auth/inquiry', { subject: '', message: '내용입니다' })).json.field, 'subject');
+  assert.equal((await c('POST', '/api/auth/inquiry', { subject: '제목', message: '짧음' })).json.field, 'message');
+  const r = await c('POST', '/api/auth/inquiry', { subject: '환불 일정', message: '자료 보내기 전에 환불하면 언제 들어오나요?' });
+  assert.equal(r.status, 200);
+  const m = outbox.at(-1)!;
+  assert.equal(m.to, 'connect@novalink.co.kr');
+  assert.equal(m.replyTo, 'inq@example.com');
+  assert.match(m.subject, /환불 일정/);
+  assert.match(m.text, /언제 들어오나요/);
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await c('POST', '/api/auth/inquiry', { subject: '반복', message: '여러 번 보내 봅니다' })).status;
+  assert.equal(last, 429);
+});
+
+test('환불 요청: 자료 내기 전 본인만, 계좌이체는 계좌 필수, 한 번만, 요청 뒤 자료 제출 막힘, 관리자 신청 불가', async () => {
+  const boss = await bossLogin();
+  assert.equal((await boss('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'] })).status, 403);
+  // 카드: 계좌 없이 요청
+  const { cu, id } = await newPendingOrder('rreq@example.com');
+  assert.equal((await cu('POST', `/api/orders/${id}/refund-request`, {})).status, 404); // 결제 전
+  await cu('POST', `/api/orders/${id}/mock-pay`);
+  assert.equal((await browser()('POST', `/api/orders/${id}/refund-request`, {})).status, 401);
+  const r = await cu('POST', `/api/orders/${id}/refund-request`, { reason: '일정이 바뀌었어요' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.order.refundReq.account, undefined);
+  assert.match(outbox.at(-1)!.subject, /환불 요청/);
+  assert.equal((await cu('POST', `/api/orders/${id}/refund-request`, {})).status, 409);
+  assert.equal((await cu('POST', `/api/orders/${id}/submit`, { agree: true })).status, 409);
+  // 계좌이체: 입금 확인 뒤, 계좌 칸 검사
+  const bank = (await cu('POST', '/api/orders', { name: '앱2', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '김환불' })).json.id;
+  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, {})).status, 409); // 입금 전엔 신청 취소로
+  assert.equal((await boss('POST', `/api/admin/orders/${bank}/deposit`, { confirm: true })).status, 200);
+  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { number: '123-456-7890', holder: '김환불' })).json.field, 'bank');
+  assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, { bank: '국민', number: '12', holder: '김환불' })).json.field, 'number');
+  const ok = await cu('POST', `/api/orders/${bank}/refund-request`, { bank: '국민은행', number: '123456-01 123456', holder: '김환불' });
+  assert.equal(ok.json.order.refundReq.account, '국민은행 123456-01123456 김환불');
+  assert.match(outbox.at(-1)!.text, /국민은행 123456-01123456 김환불/);
+  // 관리자가 환불하면 끝
+  assert.equal((await boss('POST', `/api/admin/orders/${bank}/refund`, { reason: '고객 요청 (자료 제출 전)', account: ok.json.order.refundReq.account })).status, 200);
+});

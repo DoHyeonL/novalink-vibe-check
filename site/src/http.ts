@@ -70,6 +70,7 @@ export const http: Backend = {
   changePassword: (current, password) => call('POST', '/auth/password', { current, password }),
   withdraw: password => call('POST', '/auth/withdraw', { password, agree: true }),
   findEmail: (name, phone) => call('POST', '/auth/find-email', { name, phone }),
+  inquiry: (subject, message) => call('POST', '/auth/inquiry', { subject, message }),
   resetSend: email => call('POST', '/auth/reset/send', { email }),
   resetVerify: (email, code) => call('POST', '/auth/reset/verify', { email, code }),
   resetConfirm: (email, resetToken, password) => call('POST', '/auth/reset/confirm', { email, resetToken, password }),
@@ -105,6 +106,7 @@ export const http: Backend = {
     });
   },
   cancel: id => call('POST', `/orders/${encodeURIComponent(id)}/cancel`),
+  refundRequest: (id, d) => call('POST', `/orders/${encodeURIComponent(id)}/refund-request`, d),
   // ZIP 은 고를 때 이미 올라가 있음 (서버가 저장소에서 실제 크기·형식을 다시 확인)
   submit: (id, info, zip) => call('POST', `/orders/${encodeURIComponent(id)}/submit`, { ...info, zip: !!zip, agree: true }),
   openReport(p, dl) {

@@ -30,6 +30,12 @@ const AGREE = [
 export function checkout(): void {
   if (!need('checkout')) return;
   const u = me()!;
+  // 관리자 계정은 진단을 신청하지 않음 (서버도 막음). 홈의 신청 버튼을 눌러 들어온 경우 안내
+  if (u.admin) {
+    view.innerHTML = `<div class="wrap" style="max-width:560px;padding-top:96px;padding-bottom:120px;text-align:center"><h1 style="font-size:26px">관리자 계정으로는 진단을 신청할 수 없습니다</h1>
+    <p style="color:var(--mut);margin-top:10px">신청을 시험하려면 일반 회원 계정으로 로그인해 주세요.</p><div class="cta" style="justify-content:center;margin-top:28px"><button class="btn" data-route="admin">신청 관리로 가기</button></div></div>`;
+    return;
+  }
   view.innerHTML = `<div class="wrap" style="max-width:960px;padding-top:48px;padding-bottom:88px"><h1 style="font-size:32px">진단 신청</h1>
   <form id="f" novalidate style="display:flex;flex-wrap:wrap;gap:32px;margin-top:28px;align-items:flex-start">
   <div style="flex:999 1 420px">

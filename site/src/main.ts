@@ -5,7 +5,7 @@ import { modal, ui, go, render } from './router';
 import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
-import { leave, mustAsk, discard } from './pages/mypage';
+import { leave, mustAsk, discard, mailForm } from './pages/mypage';
 import { EXPIRED } from './backend';
 
 initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
@@ -18,7 +18,8 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   // 휴대폰(터치 화면)은 바로 전화 걸기, PC는 번호를 보여 줌
   qtel: t => { if (matchMedia('(pointer: coarse)').matches) location.href = 'tel:07075370823'; else inquiryMsg(t.dataset.act!); },
   qkakao: () => { window.open(KAKAO_CHAT, '_blank', 'noopener'); },
-  qmail() { location.href = 'mailto:connect@novalink.co.kr'; },
+  // 메일 앱이 없는 PC 에서는 mailto 가 아무 일도 안 해서, 사이트 안 문의 양식으로 보냄
+  qmail() { mailForm(); },
   async logout() {
     await be.logout();
     S.user = null; S.projects = []; S.admin = [];

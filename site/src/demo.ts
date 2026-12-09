@@ -170,6 +170,11 @@ export const demo: Backend = {
     S.session = null;
     return done();
   },
+  async inquiry(subject, message) {
+    if (!subject.trim()) return later(fail('제목을 입력해 주세요.', 'subject'));
+    if (message.trim().length < 5) return later(fail('문의 내용을 5자 이상 적어 주세요.', 'message'));
+    return later(done()); // 데모: 실제로 보내지 않음
+  },
   async findEmail(name, phone) {
     const rn = checkName(name), rp = checkPhone(phone);
     if (!rn.ok) return later(fail(rn.msg, 'name'));
@@ -232,9 +237,25 @@ export const demo: Backend = {
     logTo(p, CANCEL_BY_USER);
     return later(done());
   },
+  async refundRequest(id, d) {
+    const p = (S.projects[S.session!] || []).find(x => x.id === id);
+    if (!p || p.status !== 'paid' || p.refund || p.refundReq) return fail('자료를 내기 전 신청만 환불을 요청할 수 있습니다.');
+    let account: string | undefined;
+    if (p.method === '계좌이체') {
+      const num = (d.number || '').replace(/[^\d-]/g, '');
+      if (!d.bank?.trim()) return fail('은행 이름을 적어 주세요.', 'bank');
+      if (num.replace(/-/g, '').length < 8) return fail('계좌번호를 확인해 주세요.', 'number');
+      if (!d.holder?.trim()) return fail('예금주를 적어 주세요.', 'holder');
+      account = `${d.bank.trim()} ${num} ${d.holder.trim()}`;
+    }
+    p.refundReq = { at: today(), reason: d.reason || '고객 요청', account };
+    logTo(p, `고객이 환불 요청${d.reason ? ` · ${d.reason}` : ''}`);
+    return later(done());
+  },
   async submit(id, info, zip) {
     const p = (S.projects[S.session!] || []).find(x => x.id === id);
     if (!p || p.status !== 'paid' || p.refund) return fail('이미 자료를 제출했거나 진행할 수 없는 신청입니다.');
+    if (p.refundReq) return fail('환불 요청을 처리하고 있어 자료를 낼 수 없습니다. 계속 진단받으려면 문의해 주세요.');
     p.info = { ...info, zip };
     p.status = 'prep';
     p.prep = today();
