@@ -8,7 +8,7 @@ import { alertError } from './mail.ts';
 import { db } from './db.ts';
 import { files } from './files.ts';
 import { ZIP_MAX_MB, ZIP_MAX_TEXT } from '../../shared/data.ts';
-import { type Vars, loadUser } from './auth.ts';
+import { type Vars, loadUser, allow, clientIp } from './auth.ts';
 import { account } from './routes/account.ts';
 import { orders } from './routes/orders.ts';
 import { admin } from './routes/admin.ts';
@@ -46,6 +46,13 @@ app.use('/api/*', async (c, next) => {
   return bodyLimit({ maxSize, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next);
 });
 
+/* IP 하나가 5분에 config.apiPerIp 번까지 (로그인 확인보다 먼저 → 넘은 요청은 DB 를 읽지 않음) */
+app.use('/api/*', async (c, next) => {
+  if (config.apiPerIp && !allow('api:' + clientIp(c), config.apiPerIp, 300_000))
+    return c.json({ error: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
+  await next();
+});
+
 app.use('/api/*', loadUser);
 app.use('/api/*', async (c, next) => {
   await next();
@@ -72,10 +79,14 @@ if (!files.s3Origin) {
   });
 }
 /* 살아 있는지 확인 (외부 감시 서비스가 5분마다 부름). DB 까지 닿는지 보고, 안 되면 503 → 감시 서비스가 운영자에게 알림 */
+// 정상 결과는 30초 기억: 여러 번 불러도 DB 는 30초에 한 번만 읽음 (실패는 기억하지 않고 매번 다시 확인)
+let healthyUntil = 0;
 app.get('/api/health', async c => {
+  if (Date.now() < healthyUntil) return c.json({ ok: true });
   try {
     // 없는 회원 id 하나를 읽어 봄. __health__ 처럼 밑줄 두 개로 감싼 id 는 Firestore 예약어라 항상 오류 → 늘 503 이었음(12.08 고침)
     await Promise.race([db.get('users', 'health-check'), new Promise((_, no) => setTimeout(() => no(new Error('DB 응답 없음')), 5000))]);
+    healthyUntil = Date.now() + 30_000;
     return c.json({ ok: true });
   } catch (e) {
     void alertError('상태 확인(DB)', e); // 기다리지 않음 (감시 서비스에 바로 503)

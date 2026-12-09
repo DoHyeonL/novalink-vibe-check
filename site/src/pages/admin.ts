@@ -135,7 +135,7 @@ function detail(r: Row): string {
   } else {
     act = `<h2>진단 자료 자동 파기</h2><p>${p.purgeDue ? dday(p.purgeDue, '파기 예정') : ''}</p>
     <p class="mut sm">기한이 되면 받은 파일과 접근 정보가 자동으로 지워집니다.</p>
-    <details class="ad-rf"><summary>보고서 다시 올리기</summary>${reportForm('이 파일로 바꾸기')}<p class="mut sm">잘못 올린 파일을 바꿉니다. 전달일과 파기 기한은 그대로입니다.</p></details>
+    ${p.member ? `<details class="ad-rf"><summary>보고서 다시 올리기</summary>${reportForm('이 파일로 바꾸기')}<p class="mut sm">잘못 올린 파일을 바꿉니다. 전달일과 파기 기한은 그대로입니다.</p></details>` : ''}
     <details class="ad-rf"><summary>기한 전에 지금 파기</summary><form id="pgf" novalidate><label class="cb"><input type="checkbox" id="pgc"><span>저장소 접근 권한을 반납했고, 내려받은 사본을 지웠습니다.</span></label><p class="err" id="e-pgc"></p>
     <button class="btn full" style="margin-top:16px">지금 파기</button></form></details>${refundForm(p)}`;
   }
@@ -289,7 +289,9 @@ export function admin(): void {
   const zipdl = document.getElementById('zipdl');
   if (zipdl) zipdl.onclick = async e => {
     e.preventDefault();
-    await be.admin.zip(p.id);
+    zipdl.parentElement!.querySelector('.err')?.remove();
+    const r = await be.admin.zip(p.id);
+    if (!r.ok) { zipdl.insertAdjacentHTML('afterend', `<p class="err" role="alert">${esc(r.error)}</p>`); return; }
     setTimeout(render, 800); // 처리 기록(내려받음)이 보이게 잠시 뒤 다시 받기
   };
 

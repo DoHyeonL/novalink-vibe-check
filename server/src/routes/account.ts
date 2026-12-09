@@ -12,6 +12,7 @@ import {
   needUser, allow, clearHits, clearHitsStartingWith, clientIp, sha256, token,
 } from '../auth.ts';
 import { oneAtATime, logTo } from '../orders.ts';
+import { files } from '../files.ts';
 import { stamp } from '../days.ts';
 
 export const account = new Hono<{ Variables: Vars }>();
@@ -191,6 +192,12 @@ account.post('/withdraw', needUser, async c => {
       if (o.status === 'pending') return db.del('orders', o.id);
       o.email = '';
       logTo(o, '회원 탈퇴 → 계정과 연결 끊음 (결제 기록·신청 당시 연락처는 보관)', '시스템');
+      // 보고서 PDF 는 회원 탈퇴 때까지 보관(개인정보처리방침) → 파일을 지우고 이름·전달일만 기록에 남김
+      if (o.report) {
+        await files.del(o.report.key);
+        logTo(o, `보고서 파일 삭제 (회원 탈퇴, ${o.report.name})`, '시스템');
+        o.report = undefined;
+      }
       await db.put('orders', o.id, o);
     });
   }

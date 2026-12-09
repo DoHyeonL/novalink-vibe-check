@@ -19,7 +19,10 @@ const back = async () => {
 };
 
 export function login(): void {
-  view.innerHTML = `<div class="auth"><h1>로그인</h1><p style="color:var(--mut);margin-top:8px">진단 신청과 진행 상황 확인을 위해 로그인해 주세요.</p>
+  // 로그인이 끝나 이리로 온 경우(main.ts EXPIRED)는 안내 문장만 바꿔 한 번 보여 줌
+  const intro = ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
+  ui.expired = false;
+  view.innerHTML = `<div class="auth"><h1>로그인</h1><p style="color:var(--mut);margin-top:8px">${intro}</p>
   <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="email" required>
   <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>

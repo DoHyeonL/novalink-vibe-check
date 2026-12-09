@@ -5,7 +5,8 @@ import { modal, ui, go, render } from './router';
 import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
-import { leave, mustAsk } from './pages/mypage';
+import { leave, mustAsk, discard } from './pages/mypage';
+import { EXPIRED } from './backend';
 
 initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
 
@@ -85,6 +86,15 @@ addEventListener('hashchange', () => {
   }
   here = location.hash;
   void render();
+});
+// 로그인이 끝난 채로 서버를 부르면(세션 만료·다른 기기에서 비밀번호 변경) 로그인 화면으로. 다시 로그인하면 보던 화면으로 돌아옴
+addEventListener(EXPIRED, () => {
+  if (!S.user) return; // 이미 로그아웃 상태로 처리함
+  S.user = null; S.projects = []; S.admin = [];
+  discard(); // 적던 자료·올리던 ZIP 은 이어 갈 수 없으니 묻지 않고 넘어감
+  ui.after = location.hash.slice(1) || 'mypage';
+  ui.expired = true;
+  go('login');
 });
 // 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보)
 loadMe().then(render);

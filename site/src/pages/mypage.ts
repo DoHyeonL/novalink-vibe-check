@@ -3,7 +3,7 @@ import { bankDueText } from '../data';
 import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
-import type { Me } from '../backend';
+import { type Me, EXPIRED } from '../backend';
 import { view, modal, ui, need, header, render, ask } from '../router';
 import type { Project, ProjectInfo } from '../types';
 import { esc, $, dueDay, fsize } from '../util';
@@ -349,6 +349,13 @@ export function leave(then: () => void): void {
   });
 }
 
+/** 로그인이 끝나 이어 갈 수 없을 때: 묻지 않고 올리기 취소·표시 지움 */
+export function discard(): void {
+  uploading?.abort();
+  uploading = null;
+  document.querySelector<HTMLElement>('#ff[data-dirty]')?.removeAttribute('data-dirty');
+}
+
 // 자료 보내기 폼에 적던 내용이 있거나 올리는 중이면 창을 닫거나 새로고침할 때 브라우저가 한 번 물어봄
 addEventListener('beforeunload', e => { if (uploading || document.querySelector('#ff[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -378,6 +385,7 @@ function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { d
     method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name: f.name, size: f.size }), signal: ctl.signal,
   }).then(async r => {
+    if (r.status === 401) dispatchEvent(new Event(EXPIRED));
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'upload-form');
     const { url, fields } = await r.json() as { url: string; fields: Record<string, string> };
     const fd = new FormData();
@@ -439,7 +447,7 @@ function withdraw(u: Me, ps: Project[]): string {
     <button class="btn sm" style="margin-top:20px" data-tab="projects">진단 프로젝트 내역 보기</button></div>`;
   return `${head}<form id="wf" novalidate style="max-width:560px">
     <ul class="wd"><li>이름, 이메일, 휴대폰 번호는 바로 지워집니다. 같은 이메일로 다시 가입하면 새 계정이 됩니다.</li>
-    <li>신청 내역과 진단 보고서를 더 이상 볼 수 없습니다. 필요한 보고서는 탈퇴 전에 저장해 주세요.</li>
+    <li>신청 내역을 더 이상 볼 수 없고, 진단 보고서 파일도 함께 지워집니다. 필요한 보고서는 탈퇴 전에 저장해 주세요.</li>
     <li>결제·환불 기록은 전자상거래법에 따라 5년 동안 따로 보관한 뒤 지웁니다.</li></ul>
     <input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
     <label for="wp">비밀번호 확인</label><input id="wp" type="password" autocomplete="current-password"><p class="err" id="e-wp"></p>
