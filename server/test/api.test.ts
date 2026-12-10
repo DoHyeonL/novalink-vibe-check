@@ -703,12 +703,38 @@ test('자료 내기 전 환불: 받아 둔 업로드 양식으로 다시 올린 
 test('만료된 로그인·인증번호는 하루 한 번 지움', async () => {
   const { cleanExpired } = await import('../src/auth.ts');
   await db.put('sessions', 'old-session', { id: 'old-session', email: 'x@example.com', exp: Date.now() - 1000 });
-  await db.put('sessions', 'live-session', { id: 'live-session', email: 'x@example.com', exp: Date.now() + 60_000 });
+  await db.put('sessions', 'live-session', { id: 'live-session', email: 'x@example.com', exp: Date.now() + 60_000, seen: Date.now() });
   await db.put('codes', 'old@example.com', { email: 'old@example.com', hash: '', exp: Date.now() - 1000, tries: 0 });
   assert.ok((await cleanExpired()) >= 2);
   assert.equal(await db.get('sessions', 'old-session'), null);
   assert.ok(await db.get('sessions', 'live-session'));
   assert.equal(await db.get('codes', 'old@example.com'), null);
+});
+
+test('로그인은 오래 남지 않음: 브라우저를 닫으면 사라지는 쿠키, 2시간 안 쓰면·12시간 지나면·예전 14일 로그인은 끊김', async () => {
+  const { sha256, SESSION_IDLE_MS } = await import('../src/auth.ts');
+  const carol = browser();
+  const r = await signup(carol, 'carol@example.com');
+  assert.equal(r.status, 201);
+  assert.doesNotMatch(r.setCookie!, /Max-Age|Expires/i); // 기한 없는 쿠키
+  const sid = sha256(r.setCookie!.match(/nv_sid=([^;]*)/)![1]);
+  assert.ok((await carol('GET', '/api/auth/me')).json.user);
+  // 2시간 동안 안 씀 → 끊김
+  const s = (await db.get('sessions', sid))!;
+  await db.put('sessions', sid, { ...s, seen: Date.now() - SESSION_IDLE_MS - 1000 });
+  assert.equal((await carol('GET', '/api/auth/me')).json.user, null);
+  assert.equal(await db.get('sessions', sid), null);
+  // 로그인한 지 12시간 지남 → 끊김 (그 사이 계속 썼어도)
+  await carol('POST', '/api/auth/login', { email: 'carol@example.com', password: 'abc12345!' });
+  const [s2] = await db.where('sessions', 'email', 'carol@example.com');
+  await db.put('sessions', s2.id, { ...s2, exp: Date.now() - 1 });
+  assert.equal((await carol('GET', '/api/auth/me')).json.user, null);
+  // 예전 방식(seen 없는 14일 로그인)은 배포하면 끊김
+  await carol('POST', '/api/auth/login', { email: 'carol@example.com', password: 'abc12345!' });
+  const [s3] = await db.where('sessions', 'email', 'carol@example.com');
+  const { seen: _, ...old } = s3;
+  await db.put('sessions', s3.id, { ...old, exp: Date.now() + 14 * 86400_000 });
+  assert.equal((await carol('GET', '/api/auth/me')).json.user, null);
 });
 
 test('같은 주문을 동시에 고치면 하나씩: 환불을 두 번 눌러도 한 번만', async () => {
@@ -1010,4 +1036,17 @@ test('환불 요청: 자료 내기 전 본인만, 계좌이체는 계좌 필수,
   assert.match(outbox.at(-1)!.text, /KB국민은행 12345601123456 이 도현/);
   // 관리자가 환불하면 끝
   assert.equal((await boss('POST', `/api/admin/orders/${bank}/refund`, { reason: '고객 요청 (자료 제출 전)', account: ok.json.order.refundReq.account })).status, 200);
+});
+
+test('환불 계좌 예금주: 띄어쓰기·대소문자·회사 표기는 무시, 사업자 증빙 신청은 상호도 받음', async () => {
+  const { holderOk, refundHolders, holderErr } = await import('../../shared/data.ts');
+  assert.ok(holderOk('JOHN SMITH', refundHolders('John Smith')));
+  assert.ok(holderOk('이 도현', refundHolders('이도현')));
+  assert.equal(holderOk('김남', refundHolders('이도현')), false);
+  const biz = refundHolders('이도현', '노바링크');
+  assert.ok(holderOk('(주)노바링크', biz));
+  assert.ok(holderOk('㈜ 노바링크', biz));
+  assert.ok(holderOk('주식회사 노바링크', biz));
+  assert.equal(holderOk('주식회사 다른회사', biz), false);
+  assert.match(holderErr(biz), /사업자\(노바링크\)/);
 });

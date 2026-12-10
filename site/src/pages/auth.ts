@@ -32,8 +32,8 @@ export function login(): void {
   const intro = ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
   ui.expired = false;
   view.innerHTML = `<div class="auth"><h1>로그인</h1><p style="color:var(--mut);margin-top:8px">${intro}</p>
-  <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="email" required>
-  <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required>
+  <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+  <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="off" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
   <p class="fnd"><button class="lnk" data-route="find-email">이메일 찾기</button><button class="lnk" data-route="find">비밀번호 찾기</button></p>
   <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
@@ -222,7 +222,7 @@ export function find(): void {
   if (signedIn()) return;
   let email = '', token = '';
   view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
-  <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
+  <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
   <form id="f2" novalidate hidden><p class="ok" role="status" id="sent"></p>
   <label for="cd">인증번호</label><div class="fx"><span class="cd-w"><input id="cd" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"><span class="cd-t" id="cdt" role="timer"></span></span><button class="btn sm" id="cdok">확인</button></div><p class="err" id="e-cd"></p><div id="demo"></div></form>
   <form id="f3" novalidate hidden><p class="ok" role="status">인증되었습니다. 새 비밀번호를 만들어 주세요.</p><input type="email" autocomplete="username" id="un" hidden>

@@ -1,7 +1,7 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
 import { bankDueText } from '../data';
 import { bankInfo } from './checkout';
-import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, sameName } from '../data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
 import { type Me, EXPIRED } from '../backend';
 import { view, modal, ui, need, header, render, ask, onBackdrop } from '../router';
@@ -60,7 +60,7 @@ function refundAsk(p: Project): string {
     ${bank ? `<label for="rqb">은행</label><select id="rqb"><option value="">은행을 골라 주세요</option>${BANKS.map(b => `<option>${b}</option>`).join('')}</select><p class="err" id="e-rqb" role="alert"></p>
     <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="숫자만 입력" aria-describedby="h-rqn"><p class="hint" id="h-rqn">하이픈(-) 없이 숫자만 입력해 주세요.</p><p class="err" id="e-rqn" role="alert"></p>
     <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" value="${esc(p.applicant?.name || me()?.name || '')}"><p class="err" id="e-rqh" role="alert"></p>
-    <p class="hint">신청하신 분 본인 명의 계좌로만 돌려드립니다. 계좌번호와 예금주가 통장과 정확히 같은지 한 번 더 확인해 주세요. 잘못 적으면 환불이 늦어질 수 있습니다.</p>` : ''}
+    <p class="hint">${p.taxInfo?.bizName ? '신청하신 분 본인 또는 사업자 명의' : '신청하신 분 본인 명의'} 계좌로만 돌려드립니다. 계좌번호와 예금주가 통장과 정확히 같은지 한 번 더 확인해 주세요. 잘못 적으면 환불이 늦어질 수 있습니다.</p>` : ''}
     </div><div class="rq-ok" hidden><p class="rq-d">이 계좌로 121,000원을 돌려받을까요?</p><p class="rq-acc" id="rqa"></p><p class="hint">계좌가 틀리면 「고치기」를 눌러 주세요.</p></div>
     <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn" id="rqs">${bank ? '다음' : '환불 요청하기'}</button></div></form></div></div>`;
 }
@@ -69,6 +69,11 @@ function bindRefundAsk(p: Project): void {
   const open = document.getElementById('rqo');
   if (!open) return;
   open.onclick = () => {
+    // ZIP 을 올리는 중이면 먼저 묻고 올리기를 멈춤 (환불을 요청하면 자료를 낼 수 없어 계속 올릴 이유가 없음)
+    if (!uploading) return show();
+    void ask('ZIP 파일을 올리고 있어요', '환불을 요청하려면 올리기를 멈춰야 해요.', '올리기 멈추기', '계속 올리기').then(ok => { if (ok) { discard(); show(); } });
+  };
+  const show = () => {
     modal.innerHTML = refundAsk(p);
     const f = $<HTMLFormElement>('rqf');
     const close = () => { removeEventListener('keydown', esc_, true); modal.innerHTML = ''; open.focus({ preventScroll: true }); };
@@ -84,7 +89,7 @@ function bindRefundAsk(p: Project): void {
 function bindRefundForm(p: Project, f: HTMLFormElement, close: () => void): void {
   const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
   const bank = p.method === '계좌이체';
-  const owner = p.applicant?.name || me()?.name || '';
+  const owners = refundHolders(p.applicant?.name || me()?.name || '', p.taxInfo?.bizName);
   const inp = f.querySelector<HTMLElement>('.rq-in')!, okBox = f.querySelector<HTMLElement>('.rq-ok')!;
   const sub = $('rqs'), x = $('rqx');
   /** 입력 ↔ 확인 단계 (계좌이체만). 확인 단계에서 「고치기」 → 입력으로 */
@@ -107,7 +112,7 @@ function bindRefundForm(p: Project, f: HTMLFormElement, close: () => void): void
       const errs: [string, string][] = [
         ['rqb', v('rqb') ? '' : '은행을 골라 주세요.'],
         ['rqn', !digits ? '계좌번호를 입력해 주세요.' : digits.length < ACCOUNT_DIGITS.min || digits.length > ACCOUNT_DIGITS.max ? '계좌번호를 확인해 주세요. 은행 계좌번호는 보통 10~14자리입니다.' : ''],
-        ['rqh', !v('rqh') ? '예금주를 적어 주세요.' : !sameName(v('rqh'), owner) ? `신청하신 분(${owner}) 본인 명의 계좌로만 돌려드립니다.` : ''],
+        ['rqh', !v('rqh') ? '예금주를 적어 주세요.' : !holderOk(v('rqh'), owners) ? holderErr(owners) : ''],
       ];
       errs.forEach(([id, m]) => fieldErr($(id), m));
       const bad = errs.find(([, m]) => m);
@@ -126,6 +131,7 @@ function bindRefundForm(p: Project, f: HTMLFormElement, close: () => void): void
       return;
     }
     close();
+    discard(); // 적던 자료는 더 낼 수 없으니 "나갈까요?" 확인이 남지 않게
     void render().then(() => window.scrollTo(0, 0));
   };
 }

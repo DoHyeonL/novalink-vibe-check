@@ -1,8 +1,8 @@
 // 고객: 진단 신청(주문 만들기) · 결제 · 내 주문 · 자료 제출 · 보고서 받기
-// 문의는 사이트 폼 없이 전화·카카오톡 채널·이메일로 받아요 (2026.12.01 결정)
+// 문의는 전화·카카오톡 채널·이메일, 그리고 마이페이지 1:1 이메일 문의(routes/account.ts /inquiry, 2026.12.09 추가)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, sameName } from '../../../shared/data.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../../../shared/data.ts';
 import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
 import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { config } from '../config.ts';
@@ -206,7 +206,8 @@ orders.post('/:id/refund-request', needUser, c => oneAtATime(c.req.param('id'), 
     if (!BANKS.includes(bank)) return c.json({ field: 'bank', error: '은행을 골라 주세요.' }, 400);
     if (num.length < ACCOUNT_DIGITS.min || num.length > ACCOUNT_DIGITS.max) return c.json({ field: 'number', error: '계좌번호를 확인해 주세요.' }, 400);
     if (!holder) return c.json({ field: 'holder', error: '예금주를 적어 주세요.' }, 400);
-    if (!sameName(holder, o.applicant.name)) return c.json({ field: 'holder', error: `신청하신 분(${o.applicant.name}) 본인 명의 계좌로만 돌려드립니다.` }, 400);
+    const names = refundHolders(o.applicant.name, o.taxInfo?.bizName);
+    if (!holderOk(holder, names)) return c.json({ field: 'holder', error: holderErr(names) }, 400);
     account = `${bank} ${num} ${holder}`;
   }
   o.refundReq = { at: today(), reason: reason || '고객 요청', account };
