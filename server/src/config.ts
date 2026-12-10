@@ -43,6 +43,13 @@ export const config = {
     /** 서버 오류 알림을 받을 주소 */
     alert: env.ALERT_EMAIL || env.STAFF_EMAIL || 'connect@novalink.co.kr',
   },
+  /** 카카오 알림톡 (NHN Cloud). 비어 있으면 보내지 않고 기록만(개발·테스트). 실서비스에서 비어 있으면 메일만 나가요 */
+  kakao: {
+    appkey: env.NHN_ALIMTALK_APPKEY || '',
+    secret: env.NHN_ALIMTALK_SECRET || '',
+    senderKey: env.NHN_ALIMTALK_SENDER_KEY || '',
+    api: env.NHN_ALIMTALK_API || 'https://kakaotalk-bizmessage.api.nhncloudservice.com',
+  },
   nicepay: {
     /** mock: 결제 없이 통과(개발 전용) / sandbox / live */
     mode: (env.NICEPAY_MODE || (isProd ? 'live' : 'mock')) as 'mock' | 'sandbox' | 'live',

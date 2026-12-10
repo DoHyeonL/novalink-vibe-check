@@ -1,7 +1,7 @@
 // 이메일 발송 (Resend, 월 3,000통 무료). 키가 없으면(개발·테스트) 보내지 않고 outbox 에 쌓아 화면 대신 콘솔에 보여 줘요.
 // 메일은 꼭 필요한 것만: 비밀번호 찾기 인증번호, 결제 완료(계약 내용), 입금 안내·기한 취소, 운영자 알림(새 결제·자료 제출), 서버 오류.
 // 고객 메일 양식(HTML)은 mailHtml.ts 한 곳에 모아 둠.
-// 보고서 전달·보완 요청은 담당자가 전화로 해요.
+// 보완 요청·보고서 전달·환불 완료는 카카오 알림톡(kakao.ts)과 같은 내용의 메일을 함께 보내요 (routes/admin.ts tellCustomer).
 import { config, isTest } from './config.ts';
 
 export interface Mail {

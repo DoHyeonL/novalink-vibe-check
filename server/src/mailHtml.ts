@@ -198,3 +198,106 @@ export function resetCodeMail(code: string, site: string): MailBody {
     }),
   };
 }
+
+/* ───── 5~7. 관리자가 처리한 일 알림 (알림톡과 같은 내용, kakao.ts) ───── */
+/** 자료 보완 요청. 기한 = 보완을 받을 마지막 날 (그다음 날부터 약관 제7조 계약 해지·환불 가능) */
+export function holdMail(o: OrderDoc, site: string, lastDay: string): MailBody {
+  const what = o.hold!.what;
+  return {
+    subject: `[노바링크] 자료 보완 요청 (${o.name})`,
+    text: [
+      `${o.applicant.name}님, 진단 중인 프로젝트에 자료 보완이 필요합니다.`,
+      '',
+      `프로젝트: ${o.name}`,
+      `요청 내용: ${what}`,
+      '',
+      `${lastDay}까지 보완해 주시면 진단을 이어 갑니다. 보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다.`,
+      `보완할 내용은 전화(${BIZ.tel})나 카카오톡으로 알려 주시고, 코드 파일은 이 메일에 답장으로 보내 주세요.`,
+      ...textFooter,
+    ].join('\n'),
+    html: layout({
+      site,
+      preheader: `${lastDay}까지 보완해 주시면 진단을 이어 갑니다.`,
+      title: '자료 보완이 필요합니다',
+      body:
+        p(`${esc(o.applicant.name)}님, 진단 중인 프로젝트에 자료 보완이 필요합니다.<br><b style="color:${INK}">${esc(lastDay)}까지</b> 보완해 주시면 진단을 이어 갑니다.`) +
+        h2('요청 내용') +
+        rows([
+          ['프로젝트', esc(o.name)],
+          ['요청 내용', esc(what)],
+        ]) +
+        note([
+          '보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다.',
+          `보완할 내용은 전화(${esc(BIZ.tel)})나 카카오톡으로 알려 주시고, 코드 파일은 이 메일에 답장으로 보내 주세요.`,
+        ]) +
+        button('요청 내용 보기', `${site}/#mypage`),
+    }),
+  };
+}
+
+/** 보고서 전달 */
+export function reportMail(o: OrderDoc, site: string): MailBody {
+  return {
+    subject: `[노바링크] 진단 보고서가 준비되었습니다 (${o.name})`,
+    text: [
+      `${o.applicant.name}님, 신청하신 출시 전 진단 보고서가 준비되었습니다.`,
+      '',
+      `프로젝트: ${o.name}`,
+      `전달일: ${o.done}`,
+      '',
+      '마이페이지에서 보고서를 확인해 주세요. 보고서를 보다 궁금한 점이 생기면 마이페이지 문의하기로 남겨 주세요.',
+      `마이페이지: ${site}/#mypage`,
+      ...textFooter,
+    ].join('\n'),
+    html: layout({
+      site,
+      preheader: '마이페이지에서 보고서를 확인해 주세요.',
+      title: '진단 보고서가 준비되었습니다',
+      body:
+        p(`${esc(o.applicant.name)}님, 신청하신 출시 전 진단 보고서가 준비되었습니다.<br>마이페이지에서 보고서를 확인해 주세요.`) +
+        h2('전달 정보') +
+        rows([
+          ['프로젝트', esc(o.name)],
+          ['전달일', esc(o.done)],
+        ]) +
+        note(['보고서를 보다 궁금한 점이 생기면 마이페이지 문의하기로 남겨 주세요.']) +
+        button('보고서 보기', `${site}/#mypage`),
+    }),
+  };
+}
+
+/** 환불 완료. how = 카드 결제 취소 / 계좌 이체 */
+export function refundMail(o: OrderDoc, site: string, how: string): MailBody {
+  const card = o.method !== '계좌이체';
+  const tail = card ? '카드 결제는 카드사에 따라 취소가 반영되기까지 며칠 걸릴 수 있습니다.' : '알려 주신 계좌로 이체했습니다.';
+  return {
+    subject: `[노바링크] 환불이 완료되었습니다 (${o.id})`,
+    text: [
+      `${o.applicant.name}님, 신청하신 진단의 환불이 완료되었습니다.`,
+      '',
+      `주문번호: ${o.id}`,
+      `프로젝트: ${o.name}`,
+      `환불 금액: ${won(o.amount)}`,
+      `환불 방법: ${how}`,
+      '',
+      tail,
+      ...textFooter,
+    ].join('\n'),
+    html: layout({
+      site,
+      preheader: `${won(o.amount)} 환불이 완료되었습니다.`,
+      title: '환불이 완료되었습니다',
+      body:
+        p(`${esc(o.applicant.name)}님, 신청하신 진단의 환불이 완료되었습니다.`) +
+        h2('환불 정보') +
+        rows([
+          ['주문번호', esc(o.id)],
+          ['프로젝트', esc(o.name)],
+          ['환불 금액', `<b>${won(o.amount)}</b>`],
+          ['환불 방법', esc(how)],
+        ]) +
+        note([tail]) +
+        button('신청 내역 보기', `${site}/#mypage`),
+    }),
+  };
+}

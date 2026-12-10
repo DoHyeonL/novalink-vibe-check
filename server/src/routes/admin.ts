@@ -1,4 +1,5 @@
 // 관리자: 신청 목록·상세, 보고서 올리기·다시 올리기, 보완 요청·받음(전달 기한 멈춤), 메모, 자료 파기(기한 전 직접), 환불
+// 보완 요청·보고서 전달·환불 완료는 고객에게 카카오 알림톡 + 메일(tellCustomer)
 // 관리자 여부는 서버가 ADMIN_EMAILS 로만 정해요. 모든 처리는 처리 기록(처리자 = 관리자 이메일)에 남아요.
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -6,9 +7,12 @@ import { db } from '../db.ts';
 import { body } from '../body.ts';
 import { files } from '../files.ts';
 import { cancel, isCancelled } from '../nicepay.ts';
-import { alertError } from '../mail.ts';
+import { alertError, sendLater } from '../mail.ts';
+import { sendKakao, type TemplateCode } from '../kakao.ts';
+import { holdMail, reportMail, refundMail, type MailBody } from '../mailHtml.ts';
+import { config } from '../config.ts';
 import { type Vars, needAdmin } from '../auth.ts';
-import { today, bizDaysBetween, dueDay, holdEnd } from '../days.ts';
+import { today, bizDaysBetween, dueDay, holdEnd, holdLastDay } from '../days.ts';
 import { logTo, toAdmin, purge, markPaid, oneAtATime, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
 import { CANCEL_BY_USER } from '../../../shared/data.ts';
 import type { OrderDoc } from '../types.ts';
@@ -29,6 +33,16 @@ const onOrder = (work: (o: OrderDoc, c: C, by: string) => Promise<Response | voi
     if (!o || o.status === 'pending') return c.json(notFound, 404);
     return (await work(o, c, c.var.user!.email)) ?? c.json({ ok: true, order: toAdmin(o) });
   });
+
+/** 고객 알림: 카카오 알림톡 + 같은 내용 메일 (보완 요청·보고서 전달·환불 완료만).
+    알림톡 결과는 처리 기록에 남겨요(약관 제7조 "회원에게 알림"의 증빙). 실패해도 관리자 처리는 그대로.
+    탈퇴한 고객(email '')에게는 보내지 않음. 부른 뒤 주문을 저장해야 기록이 남아요 */
+async function tellCustomer(o: OrderDoc, template: TemplateCode, params: Record<string, string>, mail: MailBody, what: string) {
+  if (!o.email) return;
+  sendLater({ to: o.applicant.email, ...mail });
+  const r = await sendKakao({ template, to: o.applicant.phone, params: { 이름: o.applicant.name, 프로젝트: o.name, ...params } });
+  logTo(o, r.ok ? `고객 알림 · ${what} (알림톡·메일)` : `고객 알림 · ${what} (알림톡 실패: ${r.msg} → 메일만 보냄, 전화로 확인해 주세요)`, '시스템');
+}
 
 
 admin.get('/orders', async c => {
@@ -74,6 +88,8 @@ admin.post(
       o.done = today();
       o.report = { name, size: f.size, at: o.done, key };
       logTo(o, `보고서 전달 (${name}, ${size})`, by);
+      // 처음 전달할 때만 알림 (다시 올리기는 조용히)
+      await tellCustomer(o, 'VC_REPORT', { 전달일: o.done! }, reportMail(o, config.publicUrl), '보고서 전달');
     }
     await db.put('orders', o.id, o);
   }),
@@ -102,7 +118,7 @@ admin.get('/orders/:id/zip', onOrder(async (o, c, by) => {
   });
 }));
 
-/* 보완 요청: 자료가 부족하거나 접근이 안 될 때 (고객에게는 담당자가 전화). 요청일을 남기고 전달 기한을 멈춤 */
+/* 보완 요청: 자료가 부족하거나 접근이 안 될 때. 요청일을 남기고 전달 기한을 멈춤, 고객에게 알림톡·메일 */
 admin.post('/orders/:id/hold', onOrder(async (o, c, by) => {
   if (o.status !== 'prep' || o.refund) return c.json({ error: '진단 중인 신청에만 보완을 요청할 수 있습니다.' }, 409);
   if (o.hold) return c.json({ error: '이미 보완을 기다리고 있습니다.' }, 409);
@@ -111,6 +127,8 @@ admin.post('/orders/:id/hold', onOrder(async (o, c, by) => {
   if (what.length > 200) return c.json({ field: 'what', error: '200자까지 쓸 수 있습니다.' }, 400);
   o.hold = { at: today(), what };
   logTo(o, `보완 요청 · ${what} (전달 기한 멈춤, 보완이 없으면 ${holdEnd(o.hold.at)}부터 계약 해지·환불 가능)`, by);
+  const last = holdLastDay(o.hold.at);
+  await tellCustomer(o, 'VC_HOLD', { 요청내용: what, 기한: last }, holdMail(o, config.publicUrl, last), '자료 보완 요청');
   await db.put('orders', o.id, o);
 }));
 
@@ -213,5 +231,7 @@ admin.post('/orders/:id/refund', onOrder(async (o, c, by) => {
     o.upload = undefined;
     logTo(o, '올려 두었던 코드 파일 삭제 (자료 제출 전 환불)', '시스템');
   }
+  const how = account ? '계좌 이체' : '카드 결제 취소';
+  await tellCustomer(o, 'VC_REFUND', { 금액: o.amount.toLocaleString('ko-KR'), 방법: how }, refundMail(o, config.publicUrl, how), '환불 완료');
   await db.put('orders', o.id, o);
 }));
