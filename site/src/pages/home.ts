@@ -4,6 +4,7 @@ import { view, HOME_HTML } from '../router';
 import { scFit, scGo, scopeFx, mqFill } from '../scope';
 import { $, reducedMotion } from '../util';
 import { reportFx } from '../report';
+import { scopeBg } from '../scope-bg';
 
 let first = true;
 
@@ -20,6 +21,7 @@ export function home(): void {
   });
   scFit();
   scopeFx();
+  scopeBg(); // 진단 영역 배경 격자
   mqFill();
   reportFx(); // 결과물: 샘플 보고서 자동 넘김·크게 보기
 

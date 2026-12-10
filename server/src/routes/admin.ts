@@ -12,7 +12,7 @@ import { sendKakao, type TemplateCode } from '../kakao.ts';
 import { holdMail, reportMail, refundMail, type MailBody } from '../mailHtml.ts';
 import { config } from '../config.ts';
 import { type Vars, needAdmin } from '../auth.ts';
-import { today, bizDaysBetween, dueDay, holdEnd, holdLastDay } from '../days.ts';
+import { today, stamp, bizDaysBetween, dueDay, holdEnd, holdLastDay } from '../days.ts';
 import { logTo, toAdmin, purge, markPaid, oneAtATime, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
 import { CANCEL_BY_USER } from '../../../shared/data.ts';
 import type { OrderDoc } from '../types.ts';
@@ -222,7 +222,7 @@ admin.post('/orders/:id/refund', onOrder(async (o, c, by) => {
         return c.json({ error: r.msg ? `결제 취소에 실패했습니다: ${r.msg}` : '결제사 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 502);
     }
   }
-  o.refund = { at: today(), reason, account };
+  o.refund = { at: today(), reason, account, time: stamp() }; // time: 시트 환불일시
   o.hold = undefined;
   logTo(o, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}${already ? ' (결제사에는 이미 취소돼 있어 기록만 남김)' : ''}`, by);
   // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 180일 뒤 자동 파기)

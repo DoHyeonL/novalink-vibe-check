@@ -41,7 +41,7 @@ export function sheetStatus(o: OrderDoc): string {
 export function sheetRow(o: OrderDoc): (string | number)[] {
   const v = o.visit || {};
   return [serial(o.createdAt), serial(o.paidAt || o.paid), o.id, o.name, o.applicant.name, o.applicant.email, o.applicant.phone, o.amount, o.method,
-    sheetStatus(o), serial(o.refund?.at), v.via || '', v.utm_content || '', landingName(v.landing), v.utm_source || '', v.utm_medium || '', v.utm_campaign || '', v.utm_term || ''];
+    sheetStatus(o), serial(o.refund?.time || o.refund?.at), v.via || '', v.utm_content || '', landingName(v.landing), v.utm_source || '', v.utm_medium || '', v.utm_campaign || '', v.utm_term || ''];
 }
 
 /* ───── 구글 API ───── */
@@ -74,19 +74,21 @@ async function api(method: string, path: string, body?: object) {
 const range = (cells: string) => encodeURIComponent(`'${TAB}'!${cells}`);
 
 let tabReady = false;
-/** 탭이 없으면 만들기: 제목 줄 고정 + 신청일시 · 결제일시 · 환불일 열 날짜 서식 */
+/** 탭이 없으면 만들고(제목 줄 고정), 서버가 켜진 뒤 처음 쓸 때마다 신청일시 · 결제일시 · 환불일 열에 날짜 서식을 다시 걸어 둠
+ *  (시트에서 서식이 지워져도 46366 같은 숫자로 보이지 않게) */
 export async function ensureTab() {
   if (tabReady) return;
-  const meta = await api('GET', '?fields=sheets.properties.title');
-  if (!meta.sheets?.some(s => s.properties.title === TAB)) {
+  const meta = (await api('GET', '?fields=sheets.properties(title,sheetId)')) as { sheets?: { properties: { title: string; sheetId: number } }[] };
+  let sheetId = meta.sheets?.find(s => s.properties.title === TAB)?.properties.sheetId;
+  if (sheetId === undefined) {
     const r = (await api('POST', ':batchUpdate', { requests: [{ addSheet: { properties: { title: TAB, gridProperties: { frozenRowCount: 1 } } } }] })) as { replies?: { addSheet?: { properties: { sheetId: number } } }[] };
-    const sheetId = r.replies?.[0]?.addSheet?.properties.sheetId;
-    const fmt = (col: number, pattern: string) => ({
-      repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: col, endColumnIndex: col + 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern } } }, fields: 'userEnteredFormat.numberFormat' },
-    });
-    await api('POST', ':batchUpdate', { requests: [fmt(0, 'yyyy-mm-dd hh:mm'), fmt(1, 'yyyy-mm-dd hh:mm'), fmt(10, 'yyyy-mm-dd')] });
+    sheetId = r.replies?.[0]?.addSheet?.properties.sheetId;
     await api('PUT', `/values/${range(`A1:${LAST}1`)}?valueInputOption=RAW`, { values: [HEADER] });
   }
+  const fmt = (col: number) => ({
+    repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: col, endColumnIndex: col + 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'yyyy-mm-dd hh:mm' } } }, fields: 'userEnteredFormat.numberFormat' },
+  });
+  await api('POST', ':batchUpdate', { requests: [fmt(0), fmt(1), fmt(10)] });
   tabReady = true;
 }
 
