@@ -34,20 +34,28 @@ export const burnTime = async (pw: string) => checkPassword(pw, (dummy ||= await
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
 
-/* ───── 세션: 쿠키에는 무작위 토큰만, DB 에는 그 해시만 저장 (DB 가 새도 쿠키를 만들 수 없음) ───── */
+/* ───── 세션: 쿠키에는 무작위 토큰만, DB 에는 그 해시만 저장 (DB 가 새도 쿠키를 만들 수 없음)
+   로그인은 오래 남기지 않아요 (컴퓨터를 껐다 켜도 로그인돼 있으면 안 됨):
+   - 쿠키에 유효 기간을 주지 않음 → 브라우저를 닫으면 사라짐
+   - 브라우저가 "이전 탭 다시 열기"로 쿠키를 되살려도, 서버가 2시간 동안 안 쓴 로그인·로그인한 지 12시간 지난 로그인은 끊음
+   - 탭(사이트)만 닫았다 다시 연 경우는 화면이 끊음 (site/src/store.ts startMe) ───── */
 const COOKIE = 'nv_sid';
-const SESSION_DAYS = 14;
+export const SESSION_MAX_MS = 12 * 3600_000;
+export const SESSION_IDLE_MS = 2 * 3600_000;
+/** 마지막 사용 시각은 5분에 한 번만 고쳐 씀 (요청마다 쓰면 Firestore 쓰기 한도를 씀) */
+const TOUCH_MS = 5 * 60_000;
 
 export async function startSession(c: Context, email: string) {
   const t = token();
   const id = sha256(t);
-  await db.put('sessions', id, { id, email, exp: Date.now() + SESSION_DAYS * 86400_000 });
+  const now = Date.now();
+  await db.put('sessions', id, { id, email, exp: now + SESSION_MAX_MS, seen: now });
   setCookie(c, COOKIE, t, {
     httpOnly: true, // 화면 스크립트에서 못 읽음
     secure: config.cookieSecure,
     sameSite: 'Lax', // 다른 사이트가 보내는 요청에는 안 붙음
     path: '/',
-    maxAge: SESSION_DAYS * 86400,
+    // maxAge 없음 = 브라우저를 닫으면 사라지는 쿠키
   });
 }
 
@@ -71,10 +79,15 @@ export const loadUser: MiddlewareHandler<{ Variables: Vars }> = async (c, next) 
   // 우리가 만든 토큰 모양(43자)일 때만 DB 를 읽어요. 아무 값이나 붙인 요청으로 Firestore 무료 읽기 한도를 쓰지 못하게
   if (t && /^[A-Za-z0-9_-]{43}$/.test(t)) {
     const s = await db.get('sessions', sha256(t));
-    if (s && s.exp > Date.now()) {
+    const now = Date.now();
+    if (s && s.exp > now && s.seen && now - s.seen < SESSION_IDLE_MS) {
       const u = await db.get('users', s.email);
       if (u) c.set('user', { ...u, admin: config.adminEmails.includes(u.email) });
-    } else if (s) await db.del('sessions', sha256(t));
+      if (now - s.seen > TOUCH_MS) await db.put('sessions', s.id, { ...s, seen: now });
+    } else if (s) {
+      await db.del('sessions', sha256(t));
+      deleteCookie(c, COOKIE, { path: '/' });
+    }
   }
   await next();
 };
@@ -118,7 +131,7 @@ export const clearHitsStartingWith = (prefix: string) => {
    세션은 만료돼도 그 쿠키로 다시 오기 전엔 안 지워져서 쌓여요. 쌓이면 "모든 로그인 끊기"가 읽는 양(Firestore 읽기 한도)이 늘어요 */
 export async function cleanExpired(now = Date.now()) {
   let n = 0;
-  for (const s of await db.all('sessions')) if (s.exp < now) (await db.del('sessions', s.id), n++);
+  for (const s of await db.all('sessions')) if (s.exp < now || !s.seen || now - s.seen >= SESSION_IDLE_MS) (await db.del('sessions', s.id), n++);
   for (const d of await db.all('codes')) if (Math.max(d.exp, d.reset?.exp ?? 0) < now) (await db.del('codes', d.email), n++);
   return n;
 }

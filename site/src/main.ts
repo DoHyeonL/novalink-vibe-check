@@ -1,6 +1,6 @@
 // 시작점: 클릭·키보드 이벤트를 한 곳에서 받아 화면별 동작으로 나눠요.
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
-import { be, S, loadMe } from './store';
+import { be, S, startMe } from './store';
 import { modal, ui, go, render, openDetail, closeDetail } from './router';
 import { SUPABASE_SQL } from './data';
 import { initScrollFx } from './scope';
@@ -92,7 +92,8 @@ addEventListener('hashchange', () => {
 // 상세 화면에서 뒤로 가기: 주소는 그대로고 열 때 남긴 기록 칸(router.ts openDetail)만 빠짐 → 목록으로.
 // 주소가 바뀌는 뒤로 가기는 위 hashchange 가 처리 (popstate 가 먼저 오므로 here 와 비교해 구분)
 addEventListener('popstate', () => {
-  if (location.hash !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
+  // back: 위 hashchange 가 "머무르기"로 주소를 되돌리는 중. 되돌리기도 popstate 를 보내서, 무시하지 않으면 확인 창이 두 번 떴어요
+  if (back || location.hash !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
   if (mustAsk()) {
     // 자료를 적던 중이면 일단 머무르고(기록 칸 다시 남김) 물어본 뒤 나가기로 하면 목록으로
     history.pushState({ detail: 1 }, '', location.href);
@@ -112,5 +113,5 @@ addEventListener(EXPIRED, () => {
   ui.expired = true;
   go('login');
 });
-// 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보)
-loadMe().then(render);
+// 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보. 탭을 닫았다 다시 열었으면 로그아웃, store.ts startMe)
+startMe().then(render);

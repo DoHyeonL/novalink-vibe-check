@@ -15,8 +15,10 @@ export interface SessionDoc {
   /** 문서 id 와 같음 (쿠키 토큰의 해시) */
   id: string;
   email: string;
-  /** 만료 시각 (ms) */
+  /** 만료 시각 (ms). 로그인한 때 + 12시간 */
   exp: number;
+  /** 마지막으로 쓴 시각 (ms). 2시간 동안 안 쓰면 끝. 없으면(예전 14일 로그인) 끝난 것으로 봄 */
+  seen?: number;
 }
 
 /** 비밀번호 찾기 인증번호 / 재설정 허가 */
