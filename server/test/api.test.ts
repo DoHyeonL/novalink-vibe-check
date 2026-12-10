@@ -1099,3 +1099,41 @@ test('알림톡 보내기: NHN API 모양(발신 키·템플릿 코드·숫자�
     Object.assign(config.kakao, saved);
   }
 });
+
+test('구글 시트 한 줄: 상태 이름 · 날짜 · 유입 경로', async () => {
+  const { sheetRow, sheetStatus, HEADER } = await import('../src/sheet.ts');
+  const { parseVisit, describeVisit } = await import('../../shared/visit.ts');
+  const v = parseVisit({ utm_source: 'ig', utm_medium: 'paid_social', utm_campaign: 'c1', utm_content: '광고A', landing: 'checkout', bogus: 'x', referrer: 5 });
+  assert.deepEqual(Object.keys(v).sort(), ['landing', 'utm_campaign', 'utm_content', 'utm_medium', 'utm_source']);
+  assert.equal(describeVisit(v, 'vibe.novalink.co.kr'), '캠페인 링크 (ig · paid_social / c1)');
+  assert.equal(describeVisit({ referrer: 'https://www.novalink.co.kr/service/mvp' }, 'vibe.novalink.co.kr'), '노바링크 공홈');
+  assert.equal(describeVisit({ referrer: 'https://vibe.novalink.co.kr/' }, 'vibe.novalink.co.kr', 'Mozilla KAKAOTALK'), '카카오톡 (게시물·프로필·공유 링크)');
+  const base = { id: 'NL-1', name: '앱', amount: 121000, method: '계좌이체', createdAt: '2026.12.11 10:05', applicant: { name: '홍길동', email: 'a@b.kr', phone: '010-1111-2222' }, visit: { ...v, via: '캠페인 링크' } } as never as import('../src/types.ts').OrderDoc;
+  assert.equal(sheetStatus({ ...base, status: 'wait' }), '입금 대기');
+  assert.equal(sheetStatus({ ...base, status: 'wait', cancel: { at: '2026.12.16', why: '입금 기한이 지나 자동 취소' } }), '기한 만료 취소');
+  assert.equal(sheetStatus({ ...base, status: 'wait', cancel: { at: '2026.12.12', why: '고객이 입금 전 취소' } }), '신청 취소');
+  assert.equal(sheetStatus({ ...base, status: 'paid', refund: { at: '2026.12.13', reason: 'x' } }), '환불');
+  const row = sheetRow({ ...base, status: 'paid', paidAt: '2026.12.11 11:00', refund: { at: '2026.12.13', reason: 'x' } });
+  assert.equal(row.length, HEADER.length);
+  const { serial } = await import('../src/sheet.ts');
+  assert.equal(serial('2026.12.11 10:05'), Date.UTC(2026, 11, 11, 10, 5) / 86400000 + 25569);
+  assert.equal(serial(''), '');
+  assert.deepEqual(row.slice(0, 11), [serial('2026.12.11 10:05'), serial('2026.12.11 11:00'), 'NL-1', '앱', '홍길동', 'a@b.kr', '010-1111-2222', 121000, '계좌이체', '환불', serial('2026.12.13')]);
+  assert.deepEqual(row.slice(11), ['캠페인 링크', '광고A', '진단 신청', 'ig', 'paid_social', 'c1', '']);
+});
+
+test('주문 저장 때 시트 훅이 불리고, 신청에 유입 경로가 저장됨', async () => {
+  const { hooks } = await import('../src/db.ts');
+  const seen: string[] = [];
+  hooks.orderSaved = o => seen.push(o.status);
+  try {
+    const a = browser();
+    await signup(a, 'sheet@example.com');
+    const r = await a('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '앨리스', visit: { utm_source: 'ig', landing: 'home' } });
+    assert.equal(r.status, 201);
+    const o = (await db.get('orders', r.json.id))!;
+    assert.equal(o.visit?.utm_source, 'ig');
+    assert.equal(o.visit?.via, '캠페인 링크 (ig)');
+    assert.ok(seen.includes('wait'));
+  } finally { delete hooks.orderSaved; }
+});

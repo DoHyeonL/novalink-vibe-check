@@ -1,5 +1,6 @@
 // DB에 저장하는 모양. 화면에 내보낼 때는 orders.ts 의 toCustomer·toAdmin 으로 필요한 칸만 골라요.
 import type { ProjectInfo, BankPay, TaxInfo } from '../../shared/types.ts';
+import type { Visit } from '../../shared/visit.ts';
 
 export interface UserDoc {
   email: string;
@@ -67,6 +68,10 @@ export interface OrderDoc {
   note?: string;
   createdAt: string;
   paid?: string;
+  /** 돈이 들어온 시각 (카드 승인 · 관리자 입금 확인). 구글 시트 결제일시 */
+  paidAt?: string;
+  /** 처음 들어온 경로 (UTM · 직전 사이트 · 도착 화면, via = 한 줄 요약). 구글 시트 유입 열 */
+  visit?: Visit;
   prep?: string;
   done?: string;
   /** 나이스페이 거래 번호 (환불할 때 필요) */
