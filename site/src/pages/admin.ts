@@ -130,10 +130,10 @@ function detail(r: Row): string {
   } else if (p.status === 'prep') {
     act = `<h2>보고서 올리기</h2><p>${dday(dueDay(p.prep!, p.paused), '전달 기한')}</p>
     ${reportForm('올리고 고객에게 전달')}
-    <p class="mut sm">전달하면 고객 마이페이지에 보고서가 열립니다. 고객에게 전화로 알려 주세요.</p>
+    <p class="mut sm">전달하면 고객 마이페이지에 보고서가 열리고, 고객에게 카카오 알림톡과 메일이 자동으로 갑니다.</p>
     <details class="ad-rf"><summary>보완 요청</summary><form id="hdf" novalidate>
     <label for="hdw">고객에게 요청한 내용</label><input id="hdw" type="text" maxlength="200" placeholder="예: GitHub 초대 수락이 안 됨" aria-describedby="e-hdw"><p class="err" id="e-hdw"></p>
-    <p class="mut sm">고객에게 전화로 요청한 뒤 남겨 주세요. 보완을 받을 때까지 전달 기한이 멈춥니다.</p>
+    <p class="mut sm">기록하면 요청 내용이 고객에게 카카오 알림톡과 메일로 자동으로 갑니다. 보완을 받을 때까지 전달 기한이 멈춥니다.</p>
     <button class="btn ghost full" style="margin-top:12px">보완 요청 기록</button></form></details>${refundForm(p)}`;
   } else if (p.purged) {
     act = `<h2>처리 끝</h2><p class="mut">${esc(p.done)} 보고서 전달, ${esc(p.purged)} 진단 자료 파기.</p>${refundForm(p)}`;
@@ -180,7 +180,7 @@ function detail(r: Row): string {
     ]) + (info.dbText ? `<details class="ad-raw"><summary>DB 구조 보기</summary><pre>${esc(info.dbText)}</pre></details>` : '')
       + (info.accounts ? `<details class="ad-raw"><summary>점검용 계정 보기</summary><pre>${esc(info.accounts)}</pre></details>` : '') : '<p class="mut">아직 제출하지 않았습니다.</p>'}</section>
     ${p.report ? `<section><h2>보고서</h2>${kv([['파일', esc(p.report.name)], ['크기', fsize(p.report.size)], ['전달일', esc(p.report.at)]])}</section>` : ''}
-    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보고서 전달 안내 전화 완료" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? `고객 · ${esc(l.by)}` : l.by === '시스템' ? '자동 처리' : `관리자 · ${esc(l.by)}`}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
+    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보완 자료 메일로 받음" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? `고객 · ${esc(l.by)}` : l.by === '시스템' ? '자동 처리' : `관리자 · ${esc(l.by)}`}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
   </div><aside class="ad-act">${act}</aside></div>`;
 }
 

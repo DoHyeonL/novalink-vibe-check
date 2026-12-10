@@ -48,6 +48,8 @@ export const dueDay = (prep: string, paused = 0) => addBizDays(prep, 7 + paused)
 /** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있음 (약관 제7조, 7일) */
 export const HOLD_DAYS = 7;
 export const holdEnd = (at: string) => addDays(at, HOLD_DAYS);
+/** 고객에게 알리는 보완 기한 ("이날까지 보완해 주세요") = holdEnd 하루 전 */
+export const holdLastDay = (at: string) => addDays(at, HOLD_DAYS - 1);
 
 /** 진단 자료 파기일: 보고서 전달(또는 환불) 후 180일 (약관 제8조, 개인정보처리방침 2조) */
 export const PURGE_DAYS = 180;

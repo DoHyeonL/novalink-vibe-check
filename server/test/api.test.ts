@@ -12,6 +12,8 @@ process.env.DATA_DIR = dir;
 process.env.ADMIN_EMAILS = 'boss@novalink.kr';
 const { app } = await import('../src/app.ts');
 const { outbox } = await import('../src/mail.ts');
+const { kakaoOutbox, sendKakao } = await import('../src/kakao.ts');
+const { config } = await import('../src/config.ts');
 const { db } = await import('../src/db.ts');
 const { runPurge, purge } = await import('../src/orders.ts');
 const { files } = await import('../src/files.ts');
@@ -212,6 +214,10 @@ test('보완 요청: 기한 멈춤·고객 화면 기한 숨김, 7일 전엔 그
   assert.equal(h.status, 200);
   assert.equal(h.json.order.hold.at, today());
   assert.equal(h.json.order.due, undefined);
+  // 고객에게 알림톡(기한 = 보완받을 마지막 날, 7일째부터 환불 가능) + 같은 내용 메일, 처리 기록에 남김
+  assert.deepEqual(kakaoOutbox.at(-1), { template: 'VC_HOLD', to: '010-9999-8888', params: { 이름: '앨리스', 프로젝트: h.json.order.name, 요청내용: 'GitHub 초대 수락 안 됨', 기한: addDays(today(), 6) } });
+  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /자료 보완 요청/.test(m.subject) && m.text.includes(addDays(today(), 6) + '까지')));
+  assert.match(h.json.order.log.at(-1).what, /^고객 알림 · 자료 보완 요청 \(알림톡·메일\)/);
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/hold`, { what: '또' })).status, 409);
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.pdf'))).status, 409);
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '보완 요청 후 7일 동안 보완 없음' })).json.field, 'reason');
@@ -239,6 +245,10 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'done');
   assert.equal(r.json.order.purgeDue, addDays(today(), PURGE_DAYS));
+  assert.deepEqual(kakaoOutbox.at(-1)!.params, { 이름: '앨리스', 프로젝트: r.json.order.name, 전달일: today() });
+  assert.equal(kakaoOutbox.at(-1)!.template, 'VC_REPORT');
+  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /보고서가 준비되었습니다/.test(m.subject)));
+  const sentBefore = kakaoOutbox.length;
   const dl = await alice('GET', `/api/orders/${orderId}/report`);
   assert.equal(dl.status, 200);
   assert.equal(dl.res.headers.get('content-type'), 'application/pdf');
@@ -250,13 +260,14 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   assert.equal((await bob('GET', `/api/orders/${orderId}/report?download=1`)).status, 404);
   assert.equal((await bob('GET', `/api/orders/${orderId}/report`)).status, 404);
   const o = await db.get('orders', orderId);
-  assert.equal(o!.log.at(-1)!.by, 'boss@novalink.kr');
+  assert.equal(o!.log.at(-2)!.by, 'boss@novalink.kr'); // 마지막은 고객 알림(시스템)
   // 잘못 올린 파일 바꾸기: 전달일은 그대로, 기록 남김
   const again = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서_수정.pdf'));
   assert.equal(again.status, 200);
   assert.equal(again.json.order.report.name, '카페_진단보고서_수정.pdf');
   assert.equal(again.json.order.done, today());
   assert.match(again.json.order.log.at(-1).what, /^보고서 다시 올림/);
+  assert.equal(kakaoOutbox.length, sentBefore); // 다시 올리기는 알리지 않음
 });
 
 test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, 두 번 안 됨', async () => {
@@ -265,6 +276,8 @@ test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, �
   const r = await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '보고서 전달 기한(7영업일) 초과' });
   assert.equal(r.status, 200);
   assert.equal(r.json.order.refund.reason, '보고서 전달 기한(7영업일) 초과');
+  assert.deepEqual(kakaoOutbox.at(-1), { template: 'VC_REFUND', to: '010-9999-8888', params: { 이름: '앨리스', 프로젝트: r.json.order.name, 금액: '121,000', 방법: '카드 결제 취소' } });
+  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /환불이 완료되었습니다/.test(m.subject) && m.text.includes('121,000원')));
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '회사 사정으로 진단 불가' })).status, 409);
 });
 
@@ -845,7 +858,7 @@ test('카드 환불: 지난번에 결제사 취소만 되고 기록이 안 남�
     assert.equal((await rf()).status, 200);
     const o = (await db.get('orders', id))!;
     assert.ok(o.refund);
-    assert.match(o.log.at(-1)!.what, /이미 취소돼 있어 기록만/);
+    assert.match(o.log.at(-2)!.what, /이미 취소돼 있어 기록만/); // 마지막은 고객 알림
   }, { cancel: already, status: 'cancelled' });
 });
 
@@ -1057,4 +1070,28 @@ test('환불 계좌 예금주: 띄어쓰기·대소문자·회사 표기는 무�
   assert.ok(holderOk('주식회사 노바링크', biz));
   assert.equal(holderOk('주식회사 다른회사', biz), false);
   assert.match(holderErr(biz), /사업자\(노바링크\)/);
+});
+
+test('알림톡 보내기: NHN API 모양(발신 키·템플릿 코드·숫자만 번호·변수), 실패하면 오류 없이 ok=false', async () => {
+  const saved = { ...config.kakao }, realFetch = globalThis.fetch;
+  Object.assign(config.kakao, { appkey: 'APP', secret: 'SEC', senderKey: 'SND', api: 'https://nhn.test' });
+  let req: { url: string; init: RequestInit } | undefined;
+  try {
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      req = { url, init };
+      return new Response(JSON.stringify({ header: { isSuccessful: true }, message: { sendResults: [{ resultCode: 0 }] } }), { status: 200 });
+    }) as typeof fetch;
+    const ok = await sendKakao({ template: 'VC_REPORT', to: '010-1234-5678', params: { 이름: '이도현', 프로젝트: '카페', 전달일: '2026.12.10' } });
+    assert.deepEqual(ok, { ok: true, msg: '' });
+    assert.equal(req!.url, 'https://nhn.test/alimtalk/v2.3/appkeys/APP/messages');
+    assert.equal((req!.init.headers as Record<string, string>)['X-Secret-Key'], 'SEC');
+    assert.deepEqual(JSON.parse(req!.init.body as string), { senderKey: 'SND', templateCode: 'VC_REPORT', recipientList: [{ recipientNo: '01012345678', templateParameter: { 이름: '이도현', 프로젝트: '카페', 전달일: '2026.12.10' } }] });
+    globalThis.fetch = (async () => new Response(JSON.stringify({ header: { isSuccessful: true }, message: { sendResults: [{ resultCode: -3000, resultMessage: '템플릿 승인 전' }] } }), { status: 200 })) as typeof fetch;
+    assert.deepEqual(await sendKakao({ template: 'VC_REPORT', to: '010-1234-5678', params: {} }), { ok: false, msg: '템플릿 승인 전' });
+    globalThis.fetch = (async () => { throw new Error('down'); }) as typeof fetch;
+    assert.deepEqual(await sendKakao({ template: 'VC_REPORT', to: '010-1234-5678', params: {} }), { ok: false, msg: '연결 실패' });
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(config.kakao, saved);
+  }
 });
