@@ -2,6 +2,7 @@
 // 화면은 어떤 값도 믿게 하지 않아요: 금액·관리자 여부·처리 기록은 전부 서버가 정해요.
 import { type Backend, type Fail, type Me, type AdminOrder, EXPIRED } from './backend';
 import type { Project } from './types';
+import { readVisit } from './visit';
 
 const OFFLINE = '연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.';
 
@@ -79,7 +80,7 @@ export const http: Backend = {
     return r.ok ? r.orders : [];
   },
   async order(d) {
-    const r = await call<{ id: string; bank?: boolean; amount: number; goodsName: string; clientId: string; mode: string }>('POST', '/orders', d);
+    const r = await call<{ id: string; bank?: boolean; amount: number; goodsName: string; clientId: string; mode: string }>('POST', '/orders', { ...d, visit: readVisit() });
     if (!r.ok) return r;
     // 무통장입금: 서버가 입금 대기로 만들고 입금 안내 메일을 보냄 → 결제창 없이 입금 안내 화면으로
     if (r.bank) return { ok: true, id: r.id };

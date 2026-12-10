@@ -19,6 +19,8 @@ export const config = {
   siteOrigins: list(env.SITE_ORIGIN || 'http://localhost:5173'),
   /** 결제 후 돌아갈 화면 주소 */
   publicUrl: env.PUBLIC_URL || 'http://localhost:5173',
+  /** 신청 기록 구글 시트 (「개발외주 문의 접수」 스프레드시트 id). 비우면 안 씀. 서비스 계정(GOOGLE_APPLICATION_CREDENTIALS)을 시트 편집자로 공유해야 함 */
+  sheetId: env.SHEET_ID || '',
   /** 로그인 쿠키를 HTTPS에서만 보냄 (실서비스는 반드시 true) */
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProd,
   /** 프록시(Apache 등) 뒤에 있을 때 X-Forwarded-For 를 믿을지.

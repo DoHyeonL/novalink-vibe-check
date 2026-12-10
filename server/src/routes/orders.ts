@@ -5,6 +5,7 @@ import { Hono, type Context } from 'hono';
 import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../../../shared/data.ts';
 import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
 import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
+import { parseVisit, describeVisit } from '../../../shared/visit.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
 import { body } from '../body.ts';
@@ -106,6 +107,10 @@ orders.post('/', needUser, async c => {
     note: note || undefined,
     createdAt: stamp(),
     applicant: { name: u.name, email: u.email, phone: u.phone },
+    visit: (() => {
+      const v = parseVisit(b.visit);
+      return { ...v, via: describeVisit(v, new URL(config.publicUrl).hostname, c.req.header('user-agent') || '') };
+    })(),
     log: [],
   };
   if (bank) {

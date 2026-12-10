@@ -7,6 +7,11 @@ import { runPurge } from './orders.ts';
 import { alertError } from './mail.ts';
 import { cleanExpired } from './auth.ts';
 import { runBackup } from './backup.ts';
+import { hooks } from './db.ts';
+import { syncSheet } from './sheet.ts';
+
+/* 주문이 저장될 때마다 구글 시트 「바이브코딩 진단」 탭의 그 줄을 고침 (sheet.ts, SHEET_ID 가 있을 때만) */
+hooks.orderSaved = syncSheet;
 
 /* 입금 기한 취소·자료 파기 (orders.ts runPurge)
    켜질 때 + 하루마다: 전체를 읽어 자료 파기까지 → 이어서 백업(파기한 자료가 백업에 들어가지 않게 파기 뒤에)

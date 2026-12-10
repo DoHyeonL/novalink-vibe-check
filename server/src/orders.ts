@@ -77,6 +77,7 @@ export function sendBankInfo(o: OrderDoc) {
 export async function markPaid(o: OrderDoc, tid: string | undefined, by = o.email) {
   o.status = 'paid';
   o.paid = today();
+  o.paidAt = stamp();
   o.tid = tid;
   logTo(o, tid ? PAID : BANK_OK, by);
   await db.put('orders', o.id, o);

@@ -7,7 +7,9 @@ import { initScrollFx } from './scope';
 import { reducedMotion } from './util';
 import { leave, mustAsk, discard, mailForm } from './pages/mypage';
 import { EXPIRED } from './backend';
+import { captureVisit } from './visit';
 
+captureVisit(); // 유입 경로 (진단 신청 때 같이 보냄 → 구글 시트)
 initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
 
 /** 노바링크 카카오톡 채널 1:1 상담 (공홈과 같은 채널) */

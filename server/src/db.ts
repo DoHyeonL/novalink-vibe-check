@@ -130,12 +130,16 @@ async function firestore(): Promise<Store> {
 export const validId = (id: string) =>
   typeof id === 'string' && id.length > 0 && Buffer.byteLength(id) <= 1500 && !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/.test(id);
 
+/** 주문을 저장한 뒤 부르는 곳 (index.ts 가 구글 시트 기록을 넣음. 테스트 · 되살리기 스크립트에는 없음) */
+export const hooks: { orderSaved?: (o: OrderDoc) => void } = {};
+
 function checked(s: Store): Store {
   return {
     get: (col, id) => (validId(id) ? s.get(col, id) : Promise.resolve(null)),
     put: async (col, id, doc) => {
       if (!validId(id)) throw new Error(`저장할 수 없는 문서 id: ${col}/${JSON.stringify(id)}`);
-      return s.put(col, id, doc);
+      await s.put(col, id, doc);
+      if (col === 'orders') hooks.orderSaved?.(doc as OrderDoc);
     },
     del: async (col, id) => (validId(id) ? s.del(col, id) : undefined),
     all: col => s.all(col),
