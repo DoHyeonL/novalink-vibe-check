@@ -358,7 +358,7 @@ export function admin(): void {
       $('e-rfa').textContent = account ? '' : '환불할 계좌를 적어 주세요.';
       if (!account) { rfa.focus(); return; }
     }
-    if (!(await ask(`${p.name} 결제 121,000원을 전액 환불할까요?`, p.method === '계좌이체' ? '환불로 바꾸면 되돌릴 수 없습니다. 적어 둔 계좌로 직접 이체해 주세요.' : '카드·간편결제 승인을 취소합니다. 되돌릴 수 없습니다.', '전액 환불', '닫기'))) return;
+    if (!(await ask(`${p.name} 결제 121,000원을 전액 환불할까요?`, p.method === '계좌이체' ? '환불로 바꾸면 되돌릴 수 없습니다. 적어 둔 계좌로 직접 이체해 주세요.' : '카드 결제 승인을 취소합니다. 되돌릴 수 없습니다.', '전액 환불', '닫기'))) return;
     await run(rff, be.admin.refund(p.id, reason, account), rfa ? $('e-rfa') : undefined);
   };
 }

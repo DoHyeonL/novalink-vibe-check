@@ -93,7 +93,7 @@ orders.post('/', needUser, async c => {
     // 카드·간편결제는 결제창을 거쳐야 해서 pending, 무통장입금은 바로 입금 대기(고객에게 보임)
     status: bank ? 'wait' : 'pending',
     amount: config.price.total,
-    method: pick(b.method, ['카드', '간편결제', '계좌이체'], '카드'),
+    method: pick(b.method, ['카드', '계좌이체'], '카드'),
     // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙
     tax,
     taxInfo,

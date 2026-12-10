@@ -93,8 +93,8 @@ export const http: Backend = {
     return new Promise(resolve => {
       window.AUTHNICE!.requestPay({
         clientId: r.clientId,
-        // 간편결제는 카드와 간편결제(카카오페이·네이버페이 등)를 함께 보여 주는 창. 어떤 간편결제가 보일지는 나이스페이 계약에 따름
-        method: d.method === '간편결제' ? 'cardAndEasyPay' : 'card',
+        // 간편결제는 계약에 없어 카드만 (2026.12.10). 계약하면 'cardAndEasyPay' 와 결제 화면 선택지를 다시 넣음
+        method: 'card',
         orderId: r.id,
         amount: r.amount,
         goodsName: r.goodsName,
