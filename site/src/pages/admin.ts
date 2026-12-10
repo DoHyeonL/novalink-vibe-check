@@ -82,7 +82,7 @@ function list(): string {
   const all = rows();
   const tab = TABS.find(t => t[0] === ui.adTab) || TABS[0];
   const shown = all.filter(r => tab[2](r.p));
-  const tabs = TABS.map(([k, l, f]) => `<button class="${k === tab[0] ? 'on' : ''}" data-adtab="${k}">${l}<em>${all.filter(r => f(r.p)).length}</em></button>`).join('');
+  const tabs = TABS.map(([k, l, f]) => { const n = all.filter(r => f(r.p)).length; return `<button class="${k === tab[0] ? 'on' : ''}" data-adtab="${k}">${l}<em class="${n ? 'c-' + k : 'z'}">${n}</em></button>`; }).join('');
   const body = shown.length
     ? shown.map(({ email, p, user }) => `<tr data-adopen="${esc(p.id)}" tabindex="0">
         <td class="mono">${esc(p.id)}</td>
