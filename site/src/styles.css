@@ -478,12 +478,12 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .vs-ic{width:72px;height:72px;margin:-36px auto 0;border-radius:50%;background:#111;display:grid;place-items:center;box-shadow:0 0 0 8px var(--sf)}
 .vs-st:last-child .vs-ic{background:var(--lime)}
 .vs-ic svg{width:30px;height:30px;fill:none;stroke:var(--limet);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.vs-st:last-child .vs-ic svg{stroke:#fff}
-.vs-step{margin-top:18px;font-size:13px;font-weight:700;color:var(--mut);letter-spacing:.02em}
-.vs-st h3{font-size:22px;letter-spacing:-0.03em;margin-top:2px}
+.vs-step{margin-top:18px;font-size:14px;font-weight:700;color:var(--mut);letter-spacing:.02em}
+.vs-st h3{font-size:24px;letter-spacing:-0.03em;margin-top:2px}
 .vs-st ul{list-style:none;margin:22px 0 0;padding:0;text-align:left;display:grid;gap:0}
 .vs-st li{padding:16px 0 16px 34px;border-top:1px solid var(--ln);position:relative}
 .vs-st li::before{content:'';position:absolute;left:0;top:18px;width:22px;height:22px;border-radius:50%;background:var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/14px no-repeat}
-.vs-st li b{display:block;font-size:17px}.vs-st li span{font-size:15px;color:var(--mut)}
+.vs-st li b{display:block;font-size:18px}.vs-st li span{font-size:16px;line-height:1.6;color:var(--mut)}
 @media(max-width:860px){.cv{grid-template-columns:minmax(0,1fr);gap:56px}.cv::before{display:none}}
 .panel h3{margin-top:10px}.panel .wn{font-size:14px;font-weight:700;color:#8fb4ff}.ex{margin-top:26px}.ex li{line-height:1.5}
 .acct .um-btn{font-weight:600;color:var(--ink)}
@@ -627,7 +627,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .cv{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -24px;padding:36px 24px 8px;scrollbar-width:none}
   .cv::-webkit-scrollbar{display:none}
   .cv>li{flex:0 0 84%;scroll-snap-align:center;margin-top:0}
-  .vs-st h3{font-size:20px}.vs-st li b{font-size:16px}.vs-st li span{font-size:14px}
+  .vs-st h3{font-size:22px}.vs-st li b{font-size:17px}.vs-st li span{font-size:15px}
   /* 진행 과정: 가운데 큰 단계 대신 왼쪽 번호 + 오른쪽 설명 */
   .tl{grid-template-columns:minmax(0,1fr);gap:28px}
   .tl::before{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed light-dark(#BDBDB7,#444)}
