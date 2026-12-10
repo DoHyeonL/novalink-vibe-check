@@ -85,6 +85,8 @@ export interface Backend {
     zip(id: string): Promise<Res>;
     hold(id: string, what: string): Promise<Res>;
     resume(id: string): Promise<Res>;
+    /** 고객이 환불 요청을 거둠(전화 등으로 확인) → 다시 자료를 낼 수 있음 */
+    unrefundReq(id: string): Promise<Res>;
     note(id: string, text: string): Promise<Res>;
     purge(id: string): Promise<Res>;
     /** 계좌이체는 관리자가 직접 이체한 계좌(account)를 적음. 카드·간편결제는 서버가 나이스페이 취소 */

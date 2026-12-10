@@ -124,7 +124,7 @@ admin.post('/orders/:id/resume', onOrder(async (o, c, by) => {
   await db.put('orders', o.id, o);
 }));
 
-/* 메모: 전화(보고서 전달 안내·보완 요청·결과 브리핑) 같은 일을 처리 기록에 남김. 분쟁 때 증빙 */
+/* 메모: 전화(보고서 전달 안내·보완 요청·보완 자료 삭제) 같은 일을 처리 기록에 남김. 분쟁 때 증빙 */
 admin.post('/orders/:id/note', onOrder(async (o, c, by) => {
   const text = String((await body(c)).text ?? '').trim();
   if (!text) return c.json({ field: 'text', error: '메모를 적어 주세요.' }, 400);
@@ -148,6 +148,14 @@ admin.post('/orders/:id/cancel', onOrder(async (o, c, by) => {
   if (o.status !== 'wait' || o.cancel) return c.json({ error: '입금을 기다리는 신청만 취소할 수 있습니다.' }, 409);
   o.cancel = { at: today(), why: CANCEL_BY_USER };
   logTo(o, `${CANCEL_BY_USER} (관리자가 대신 처리)`, by);
+  await db.put('orders', o.id, o);
+}));
+
+/* 환불 요청 철회: 고객이 전화 등으로 "계속 진단받을게요" 하면 요청을 지움 → 다시 자료를 낼 수 있음 */
+admin.post('/orders/:id/refund-request/withdraw', onOrder(async (o, c, by) => {
+  if (o.status !== 'paid' || !o.refundReq || o.refund) return c.json({ error: '처리 중인 환불 요청이 없습니다.' }, 409);
+  logTo(o, `환불 요청 철회 (고객 확인함, ${o.refundReq.at} 요청)`, by);
+  o.refundReq = undefined;
   await db.put('orders', o.id, o);
 }));
 

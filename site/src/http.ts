@@ -135,6 +135,7 @@ export const http: Backend = {
     },
     hold: (id, what) => call('POST', `/admin/orders/${encodeURIComponent(id)}/hold`, { what }),
     resume: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/resume`),
+    unrefundReq: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/refund-request/withdraw`),
     note: (id, text) => call('POST', `/admin/orders/${encodeURIComponent(id)}/note`, { text }),
     purge: id => call('POST', `/admin/orders/${encodeURIComponent(id)}/purge`, { confirm: true }),
     refund: (id, reason, account) => call('POST', `/admin/orders/${encodeURIComponent(id)}/refund`, { reason, account }),

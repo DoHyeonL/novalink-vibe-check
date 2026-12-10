@@ -119,7 +119,8 @@ function detail(r: Row): string {
     act = `<h2>환불 완료</h2><p class="mut">${esc(p.refund.at)} · ${esc(p.refund.reason)}${p.refund.account ? `<br>환불 계좌 ${esc(p.refund.account)}` : ''}</p>`;
   } else if (p.status === 'paid' && p.refundReq) {
     act = `<h2>환불 요청이 들어왔습니다</h2><p class="mut">${esc(p.refundReq.at)}에 고객이 마이페이지에서 요청했습니다. 3영업일 안에 처리해 주세요.</p>
-    <p class="ad-hold">사유: ${esc(p.refundReq.reason)}${p.refundReq.account ? `<br>환불 계좌: <b>${esc(p.refundReq.account)}</b>` : ''}</p>${refundForm(p)}`;
+    <p class="ad-hold">사유: ${esc(p.refundReq.reason)}${p.refundReq.account ? `<br>환불 계좌: <b>${esc(p.refundReq.account)}</b>` : ''}</p>${refundForm(p)}
+    <details class="ad-rf"><summary>환불 요청 철회</summary><form id="urf" novalidate><p class="mut sm">고객이 전화 등으로 계속 진단받겠다고 했을 때 씁니다. 요청이 지워지고 고객이 다시 자료를 낼 수 있으며, 처리 기록에 남습니다.</p><button class="btn ghost full" style="margin-top:12px">환불 요청 철회</button></form></details>`;
   } else if (p.status === 'paid') {
     act = `<h2>고객 자료를 기다리고 있습니다</h2><p class="mut">결제 ${esc(p.paid)}. 고객이 자료를 내면 진단 중으로 바뀝니다.</p>${refundForm(p)}`;
   } else if (p.hold) {
@@ -311,6 +312,14 @@ export function admin(): void {
     await run(hdf, be.admin.hold(p.id, what), $('e-hdw'));
   };
 
+  // 환불 요청 철회 (고객이 계속 진단받겠다고 함)
+  const urf = document.getElementById('urf') as HTMLFormElement | null;
+  if (urf) urf.onsubmit = async e => {
+    e.preventDefault();
+    if (!(await ask(`${p.name} 환불 요청을 철회할까요?`, '고객에게 계속 진단받겠다는 확인을 받았을 때만 눌러 주세요. 고객은 다시 자료를 낼 수 있습니다.', '환불 요청 철회', '닫기'))) return;
+    await run(urf, be.admin.unrefundReq(p.id));
+  };
+
   // 보완 받음: 멈춘 영업일만큼 기한을 미룸
   const rsf = document.getElementById('rsf') as HTMLFormElement | null;
   if (rsf) rsf.onsubmit = async e => {
@@ -346,7 +355,7 @@ export function admin(): void {
     const rfa = document.getElementById('rfa') as HTMLInputElement | null;
     const account = rfa?.value.trim();
     if (rfa) {
-      $('e-rfa').textContent = account ? '' : '돌려줄 계좌를 적어 주세요.';
+      $('e-rfa').textContent = account ? '' : '환불할 계좌를 적어 주세요.';
       if (!account) { rfa.focus(); return; }
     }
     if (!(await ask(`${p.name} 결제 121,000원을 전액 환불할까요?`, p.method === '계좌이체' ? '환불로 바꾸면 되돌릴 수 없습니다. 적어 둔 계좌로 직접 이체해 주세요.' : '카드·간편결제 승인을 취소합니다. 되돌릴 수 없습니다.', '전액 환불', '닫기'))) return;
