@@ -132,7 +132,7 @@ function detail(r: Row): string {
     ${reportForm('올리고 고객에게 전달')}
     <p class="mut sm">전달하면 고객 마이페이지에 보고서가 열리고, 고객에게 카카오 알림톡과 메일이 자동으로 갑니다.</p>
     <details class="ad-rf"><summary>보완 요청</summary><form id="hdf" novalidate>
-    <label for="hdw">고객에게 요청한 내용</label><input id="hdw" type="text" maxlength="200" placeholder="예: GitHub 초대 수락이 안 됨" aria-describedby="e-hdw"><p class="err" id="e-hdw"></p>
+    <label for="hdw">고객에게 요청한 내용</label><input id="hdw" autocomplete="nl-hdw" type="text" maxlength="200" placeholder="예: GitHub 초대 수락이 안 됨" aria-describedby="e-hdw"><p class="err" id="e-hdw"></p>
     <p class="mut sm">기록하면 요청 내용이 고객에게 카카오 알림톡과 메일로 자동으로 갑니다. 보완을 받을 때까지 전달 기한이 멈춥니다.</p>
     <button class="btn ghost full" style="margin-top:12px">보완 요청 기록</button></form></details>${refundForm(p)}`;
   } else if (p.purged) {
@@ -180,7 +180,7 @@ function detail(r: Row): string {
     ]) + (info.dbText ? `<details class="ad-raw"><summary>DB 구조 보기</summary><pre>${esc(info.dbText)}</pre></details>` : '')
       + (info.accounts ? `<details class="ad-raw"><summary>점검용 계정 보기</summary><pre>${esc(info.accounts)}</pre></details>` : '') : '<p class="mut">아직 제출하지 않았습니다.</p>'}</section>
     ${p.report ? `<section><h2>보고서</h2>${kv([['파일', esc(p.report.name)], ['크기', fsize(p.report.size)], ['전달일', esc(p.report.at)]])}</section>` : ''}
-    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보완 자료 메일로 받음" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? `고객 · ${esc(l.by)}` : l.by === '시스템' ? '자동 처리' : `관리자 · ${esc(l.by)}`}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
+    <section><h2>처리 기록</h2><form id="ntf" class="ad-note" novalidate><input id="ntt" autocomplete="nl-ntt" type="text" maxlength="200" aria-label="메모" placeholder="예: 보완 자료 메일로 받음" aria-describedby="e-ntt"><button class="btn sm">메모 남기기</button></form><p class="err" id="e-ntt"></p>${(p.log || []).length ? `<ol class="ad-log">${[...p.log!].reverse().map(l => `<li><span>${esc(l.at)}</span>${esc(l.what)}<small>${l.by === email ? `고객 · ${esc(l.by)}` : l.by === '시스템' ? '자동 처리' : `관리자 · ${esc(l.by)}`}</small></li>`).join('')}</ol>` : '<p class="mut">기록이 없습니다.</p>'}</section>
   </div><aside class="ad-act">${act}</aside></div>`;
 }
 
@@ -202,7 +202,7 @@ function refundForm(p: Project): string {
   // 고객이 환불을 요청했으면 펼쳐 두고 고객이 적은 계좌를 미리 채움
   return `<details class="ad-rf"${p.refundReq ? ' open' : ''}><summary>환불 처리</summary><form id="rff" novalidate>${note}
     <label for="rfr">사유</label><select id="rfr">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa" value="' + esc(p.refundReq?.account || '') + '"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 이체할 때 은행 앱에 뜨는 받는 분 이름이 예금주·신청자와 같은지 확인하고, 다르면 이체하지 말고 고객에게 연락해 주세요. 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
+    ${p.method === '계좌이체' ? '<label for="rfa">환불 계좌</label><input id="rfa" autocomplete="nl-rfa" type="text" maxlength="60" placeholder="예: 국민은행 123456-01-123456 홍길동" aria-describedby="e-rfa" value="' + esc(p.refundReq?.account || '') + '"><p class="err" id="e-rfa"></p><p class="mut sm">고객 계좌로 121,000원을 직접 이체한 뒤 눌러 주세요(3영업일 안). 이체할 때 은행 앱에 뜨는 받는 분 이름이 예금주·신청자와 같은지 확인하고, 다르면 이체하지 말고 고객에게 연락해 주세요. 현금영수증을 발급했다면 홈택스에서 취소 발급해 주세요.</p>' : '<p class="mut sm">결제 금액 121,000원 전액을 결제한 수단으로 취소합니다.</p>'}
     <button class="btn ghost full" style="margin-top:12px">전액 환불</button></form></details>`;
 }
 

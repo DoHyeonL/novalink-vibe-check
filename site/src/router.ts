@@ -22,12 +22,13 @@ export function onBackdrop(bg: HTMLElement, close: () => void): void {
   bg.addEventListener('click', e => { if (e.target === bg && downOnBg) close(); downOnBg = false; });
 }
 
+/** cancel 을 비우면 버튼 하나짜리 알림 창 */
 export function ask(title: string, desc: string, ok: string, cancel: string): Promise<boolean> {
   return new Promise(done => {
     const before = document.activeElement as HTMLElement | null;
     modal.innerHTML = `<div class="modal ask" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD"><div>
       <h3 id="askT">${esc(title)}</h3><p id="askD">${esc(desc)}</p>
-      <div class="ask-b"><button type="button" class="btn ghost" data-ask="0">${esc(cancel)}</button><button type="button" class="btn" data-ask="1">${esc(ok)}</button></div></div></div>`;
+      <div class="ask-b">${cancel ? `<button type="button" class="btn ghost" data-ask="0">${esc(cancel)}</button>` : ''}<button type="button" class="btn" data-ask="1">${esc(ok)}</button></div></div></div>`;
     const box = modal.firstElementChild as HTMLElement;
     const end = (v: boolean) => { removeEventListener('keydown', key, true); modal.innerHTML = ''; before?.focus?.({ preventScroll: true }); done(v); };
     const key = (e: KeyboardEvent) => {
@@ -44,7 +45,7 @@ export function ask(title: string, desc: string, ok: string, cancel: string): Pr
       const b = (e.target as Element).closest<HTMLElement>('[data-ask]');
       if (b) end(b.dataset.ask === '1');
     });
-    box.querySelector<HTMLElement>('[data-ask="0"]')!.focus();
+    box.querySelector<HTMLElement>(cancel ? '[data-ask="0"]' : '[data-ask="1"]')!.focus();
   });
 }
 

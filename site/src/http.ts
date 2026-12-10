@@ -66,7 +66,7 @@ export const http: Backend = {
     await call('POST', '/auth/logout');
   },
   updateMe: (name, phone) => call('PUT', '/auth/me', { name, phone }),
-  changePassword: (current, password) => call('POST', '/auth/password', { current, password }),
+  changePassword: (current, password, check) => call('POST', '/auth/password', { current, password, check: !!check }),
   withdraw: password => call('POST', '/auth/withdraw', { password, agree: true }),
   findEmail: (name, phone) => call('POST', '/auth/find-email', { name, phone }),
   inquiry: (subject, message) => call('POST', '/auth/inquiry', { subject, message }),

@@ -40,33 +40,33 @@ export function checkout(): void {
   <form id="f" novalidate style="display:flex;flex-wrap:wrap;gap:32px;margin-top:28px;align-items:flex-start">
   <div style="flex:999 1 420px">
   <div class="box locked" style="margin-top:0"><h2 style="font-size:18px">신청자 정보</h2>
-  <label for="nm">이름</label><input id="nm" type="text" value="${esc(u.name)}" readonly tabindex="-1">
-  <label for="em">이메일</label><input id="em" type="email" value="${esc(u.email)}" readonly tabindex="-1">
-  <label for="ph">휴대폰 번호</label><input id="ph" type="tel" value="${esc(u.phone)}" readonly tabindex="-1"></div>
+  <label for="nm">이름</label><input id="nm" autocomplete="nl-nm" type="text" value="${esc(u.name)}" readonly tabindex="-1">
+  <label for="em">이메일</label><input id="em" autocomplete="nl-em" type="email" value="${esc(u.email)}" readonly tabindex="-1">
+  <label for="ph">휴대폰 번호</label><input id="ph" autocomplete="nl-ph" type="tel" value="${esc(u.phone)}" readonly tabindex="-1"></div>
   <div class="box"><h2 style="font-size:18px">프로젝트 간단 정보</h2>
   <div class="qg"><h3 class="qn"><i>1</i>프로젝트 정보</h3>
-   <label for="pn">프로젝트 이름${req}</label><input id="pn" type="text" placeholder="예: 동네 카페 주문 웹" aria-required="true">${err('pn')}
-   <label for="c1">서비스 주소 <span class="opt">선택</span></label><input id="c1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="예: https://myapp.vercel.app">${err('c1')}
-   <label for="c2">어떤 서비스인가요? <span class="opt">선택</span></label><textarea id="c2" placeholder="예: 동네 미용실 예약을 받는 웹입니다."></textarea>${err('c2')}
+   <label for="pn">프로젝트 이름${req}</label><input id="pn" autocomplete="nl-pn" type="text" placeholder="예: 동네 카페 주문 웹" aria-required="true">${err('pn')}
+   <label for="c1">서비스 주소 <span class="opt">선택</span></label><input id="c1" autocomplete="nl-c1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="예: https://myapp.vercel.app">${err('c1')}
+   <label for="c2">어떤 서비스인가요? <span class="opt">선택</span></label><textarea id="c2" autocomplete="nl-c2" placeholder="예: 동네 미용실 예약을 받는 웹입니다."></textarea>${err('c2')}
    <label>현재 상태${req}</label>${chips('stage', STAGES, 'radio')}</div>
   <div class="qg"><h3 class="qn"><i>2</i>사용한 AI 도구${req} <span class="opt">여러 개 선택 가능</span></h3>
    <p class="hint">결제 후 고른 도구에 맞는 코드 제출 방법을 안내합니다.</p>${chips('tool', TOOLS)}${err('tool0')}</div>
   <div class="qg"><h3 class="qn"><i>3</i>가장 걱정되는 점${req} <span class="opt">여러 개 선택 가능</span></h3>
    ${chips('worry', WORRIES)}${err('worry0')}
-   <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>${err('c3')}
+   <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" autocomplete="nl-c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>${err('c3')}
    <p class="co-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><b>코드와 DB 구조</b>는 결제 후 마이페이지에서, 고른 도구에 맞는 방법으로 안내해 드립니다.</span></p></div></div>
   <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="계좌이체">계좌이체 (무통장입금)</label></div>
   <div class="co-tax">
-   <label for="dep">입금자명${req}</label><input id="dep" type="text" value="${esc(u.name)}" aria-describedby="h-dep">
+   <label for="dep">입금자명${req}</label><input id="dep" autocomplete="nl-dep" type="text" value="${esc(u.name)}" aria-describedby="h-dep">
    <p class="hint" id="h-dep">통장에 찍히는 이름이에요. 회사 이름 등 다른 이름으로 보내면 바꿔 주세요.</p>${err('dep')}
    <label>증빙</label><div class="chips"><label><input type="radio" name="tax" value="없음" checked>발급 안 함</label><label><input type="radio" name="tax" value="현금영수증">현금영수증</label><label><input type="radio" name="tax" value="세금계산서">세금계산서 (사업자)</label></div>
    <div class="tx-cash"><label>현금영수증 받을 번호</label><div class="chips"><label><input type="radio" name="cby" value="phone" checked>휴대폰 번호</label><label><input type="radio" name="cby" value="biz">사업자등록번호 (지출증빙)</label></div>
-    <div class="cb-phone"><label for="txp">휴대폰 번호${req}</label><input id="txp" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="010-1234-5678">${err('txp')}</div>
-    <div class="cb-biz"><label for="txq">사업자등록번호${req}</label><input id="txq" type="text" inputmode="numeric" placeholder="000-00-00000">${err('txq')}</div></div>
-   <div class="tx-biz"><label for="txn">상호${req}</label><input id="txn" type="text" autocomplete="organization">${err('txn')}
-    <label for="txb">사업자등록번호${req}</label><input id="txb" type="text" inputmode="numeric" placeholder="000-00-00000">${err('txb')}
-    <label for="txc">대표자${req}</label><input id="txc" type="text">${err('txc')}
-    <label for="txe">세금계산서 받을 이메일${req}</label><input id="txe" type="email" autocomplete="email" value="${esc(u.email)}">${err('txe')}</div></div></div>
+    <div class="cb-phone"><label for="txp">휴대폰 번호${req}</label><input id="txp" autocomplete="nl-txp" type="tel" inputmode="numeric" placeholder="010-1234-5678">${err('txp')}</div>
+    <div class="cb-biz"><label for="txq">사업자등록번호${req}</label><input id="txq" autocomplete="nl-txq" type="text" inputmode="numeric" placeholder="000-00-00000">${err('txq')}</div></div>
+   <div class="tx-biz"><label for="txn">상호${req}</label><input id="txn" autocomplete="nl-txn" type="text">${err('txn')}
+    <label for="txb">사업자등록번호${req}</label><input id="txb" autocomplete="nl-txb" type="text" inputmode="numeric" placeholder="000-00-00000">${err('txb')}
+    <label for="txc">대표자${req}</label><input id="txc" autocomplete="nl-txc" type="text">${err('txc')}
+    <label for="txe">세금계산서 받을 이메일${req}</label><input id="txe" autocomplete="nl-txe" type="email" value="${esc(u.email)}">${err('txe')}</div></div></div>
   </div>
   <aside style="flex:1 1 300px;margin-top:0" class="box co-sum"><h2 style="font-size:18px;margin-bottom:12px">주문 요약</h2>
   <p style="font-weight:600">바이브코딩 출시 전 전문 진단</p><p style="font-size:14px;color:var(--mut);margin-bottom:12px">실무 개발자 검토 · 7개 영역 진단 보고서<br>자료를 보낸 날부터 7영업일 안에 전달</p>

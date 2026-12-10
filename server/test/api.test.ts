@@ -507,15 +507,19 @@ test('무통장입금: 입금자명·증빙 검사, 입금 대기로 바로 보�
   assert.equal((await db.get('orders', late))!.taxIssued, today());
 });
 
-test('비밀번호 바꾸기: 지금 비밀번호 확인, 규칙 검사, 다른 기기 로그인 끊고 이 기기는 유지', async () => {
+test('비밀번호 바꾸기: 지금 비밀번호 확인(확인만 하기 포함), 규칙 검사, 바꾸면 이 기기까지 모든 로그인 끊김', async () => {
   const a = browser(), other = browser();
   await signup(a, 'pw@example.com');
   await other('POST', '/api/auth/login', { email: 'pw@example.com', password: 'abc12345!' });
+  assert.equal((await a('POST', '/api/auth/password', { current: 'wrong1234!', password: 'short', check: true })).json.field, 'current');
+  assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'short', check: true })).status, 200);
+  assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'new12345!', check: true })).status, 200); // 확인만: 바뀌지 않음
+  assert.equal((await browser()('POST', '/api/auth/login', { email: 'pw@example.com', password: 'abc12345!' })).status, 200);
   assert.equal((await a('POST', '/api/auth/password', { current: 'wrong1234!', password: 'new12345!' })).json.field, 'current');
   assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'short' })).json.field, 'password');
   assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'abc12345!' })).json.field, 'password');
   assert.equal((await a('POST', '/api/auth/password', { current: 'abc12345!', password: 'new12345!' })).status, 200);
-  assert.equal((await a('GET', '/api/auth/me')).json.user.email, 'pw@example.com');
+  assert.equal((await a('GET', '/api/auth/me')).json.user, null);
   assert.equal((await other('GET', '/api/auth/me')).json.user, null);
   assert.equal((await browser()('POST', '/api/auth/login', { email: 'pw@example.com', password: 'new12345!' })).status, 200);
 });

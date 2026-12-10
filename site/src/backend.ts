@@ -54,7 +54,8 @@ export interface Backend {
   signup(d: { name: string; email: string; phone: string; password: string; marketing: boolean }): Promise<Res>;
   logout(): Promise<void>;
   updateMe(name: string, phone: string): Promise<Res>;
-  changePassword(current: string, password: string): Promise<Res>;
+  /** check: 바꾸지 않고 지금 비밀번호가 맞는지만 (새 비밀번호가 규칙에 안 맞을 때 오류를 같이 보여 주려고). 바꾸면 모든 로그인이 끊김 */
+  changePassword(current: string, password: string, check?: boolean): Promise<Res>;
   /** 진행 중인 진단이 있으면 실패 (open 에 목록) */
   withdraw(password: string): Promise<Res | (Fail & { open?: { id: string; name: string }[] })>;
   /** 비밀번호 찾기: 가입 여부와 관계없이 같은 답. 데모는 화면에 보여 줄 번호(demoCode) */

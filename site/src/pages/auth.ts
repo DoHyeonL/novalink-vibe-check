@@ -32,7 +32,7 @@ export function login(): void {
   const intro = ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
   ui.expired = false;
   view.innerHTML = `<div class="auth"><h1>로그인</h1><p style="color:var(--mut);margin-top:8px">${intro}</p>
-  <form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+  <form id="f" novalidate><label for="em">이메일</label><input id="em" autocomplete="nl-em" type="email" autocapitalize="off" spellcheck="false" required>
   <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="off" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
   <p class="fnd"><button class="lnk" data-route="find-email">이메일 찾기</button><button class="lnk" data-route="find">비밀번호 찾기</button></p>
@@ -62,9 +62,9 @@ export function signup(): void {
   if (signedIn()) return;
   const req = '<span class="req" aria-hidden="true">*</span>';
   view.innerHTML = `<div class="auth"><h1>회원가입</h1><p style="color:var(--mut);margin-top:8px">가입하면 진단 신청 내역과 진행 상황을 마이페이지에서 볼 수 있습니다.</p>
-  <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" type="text" autocomplete="name" aria-required="true"><p class="err" id="e-nm"></p>
-  <label for="em">이메일${req}</label><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-required="true" placeholder="name@example.com"><p class="err" id="e-em"></p>
-  <label for="ph">휴대폰 번호${req}</label><input id="ph" type="tel" autocomplete="tel-national" inputmode="numeric" aria-required="true" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
+  <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" autocomplete="nl-nm" type="text" aria-required="true"><p class="err" id="e-nm"></p>
+  <label for="em">이메일${req}</label><input id="em" autocomplete="nl-em" type="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-required="true" placeholder="name@example.com"><p class="err" id="e-em"></p>
+  <label for="ph">휴대폰 번호${req}</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" aria-required="true" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
   <label for="pw">비밀번호${req}</label><input id="pw" type="password" autocomplete="new-password" aria-required="true" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
   <label for="pw2">비밀번호 확인${req}</label><input id="pw2" type="password" autocomplete="new-password" aria-required="true"><p class="err" id="e-pw2"></p>
   <div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
@@ -164,8 +164,8 @@ export function signup(): void {
 export function findEmail(): void {
   if (signedIn()) return;
   view.innerHTML = `<div class="auth"><h1>이메일 찾기</h1><p style="color:var(--mut);margin-top:8px">가입할 때 입력한 이름과 휴대폰 번호를 넣어 주세요.</p>
-  <form id="f" novalidate><label for="nm">이름</label><input id="nm" type="text" autocomplete="name"><p class="err" id="e-nm"></p>
-  <label for="ph">휴대폰 번호</label><input id="ph" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
+  <form id="f" novalidate><label for="nm">이름</label><input id="nm" autocomplete="nl-nm" type="text"><p class="err" id="e-nm"></p>
+  <label for="ph">휴대폰 번호</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">이메일 찾기</button></form>
   <div id="res" role="status"></div>
   <p class="fnd"><button class="lnk" data-route="login">로그인</button><button class="lnk" data-route="find">비밀번호 찾기</button></p></div>`;
@@ -222,7 +222,7 @@ export function find(): void {
   if (signedIn()) return;
   let email = '', token = '';
   view.innerHTML = `<div class="auth"><h1>비밀번호 찾기</h1><p style="color:var(--mut);margin-top:8px">가입한 이메일로 인증번호를 보내 드립니다. 확인하면 이 화면에서 바로 새 비밀번호를 만들 수 있습니다.</p>
-  <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" type="email" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
+  <form id="f1" novalidate><label for="em">이메일</label><div class="fx"><input id="em" autocomplete="nl-em" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"><button class="btn sm" id="send">인증번호 받기</button></div><p class="err" id="e-em"></p></form>
   <form id="f2" novalidate hidden><p class="ok" role="status" id="sent"></p>
   <label for="cd">인증번호</label><div class="fx"><span class="cd-w"><input id="cd" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"><span class="cd-t" id="cdt" role="timer"></span></span><button class="btn sm" id="cdok">확인</button></div><p class="err" id="e-cd"></p><div id="demo"></div></form>
   <form id="f3" novalidate hidden><p class="ok" role="status">인증되었습니다. 새 비밀번호를 만들어 주세요.</p><input type="email" autocomplete="username" id="un" hidden>

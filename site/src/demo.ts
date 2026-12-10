@@ -154,10 +154,12 @@ export const demo: Backend = {
     u.phone = phone;
     return done();
   },
-  async changePassword(current, password) {
+  async changePassword(current, password, check) {
     const u = user()!;
     if (current !== u.pw) return fail('지금 비밀번호가 맞지 않습니다.', 'current');
+    if (check) return ok;
     u.pw = password;
+    S.session = null; // 실서비스와 같게 이 기기도 로그아웃
     return done();
   },
   async withdraw(password) {
