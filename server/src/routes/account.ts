@@ -83,20 +83,23 @@ account.put('/me', needUser, async c => {
   return c.json({ ok: true });
 });
 
-/* 비밀번호 바꾸기 (로그인한 상태): 지금 비밀번호 확인 → 가입과 같은 규칙 → 다른 기기의 로그인은 끊고 지금 기기는 새로 로그인 */
+/* 비밀번호 바꾸기 (로그인한 상태): 지금 비밀번호 확인 → 가입과 같은 규칙 → 이 기기까지 모든 로그인을 끊음(바뀐 비밀번호로 다시 로그인) */
 account.post('/password', needUser, async c => {
   const b = await body(c);
   const u = c.var.user!;
-  if (!allow('pwchange:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
+  if (!allow('pwchange:' + u.email, 10, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (!(await checkPassword(String(b.current ?? '').slice(0, 64), u.pw))) return c.json(bad('current', '지금 비밀번호가 맞지 않습니다.'), 400);
+  // check: 화면에서 새 비밀번호가 규칙에 안 맞을 때, 지금 비밀번호가 맞는지만 같이 알려 주려고 확인만 (바꾸지 않음. 시도 횟수는 같이 셈)
+  if (b.check === true) return c.json({ ok: true });
   const rw = checkPwRule(String(b.password ?? ''));
   if (!rw.ok) return c.json(bad('password', rw.msg), 400);
   if (rw.value === b.current) return c.json(bad('password', '지금 비밀번호와 다른 비밀번호로 만들어 주세요.'), 400);
   const doc = (await db.get('users', u.email))!;
   doc.pw = await hashPassword(rw.value);
   await db.put('users', u.email, doc);
+  // 이 기기까지 모든 로그인을 끊음 → 화면이 「바뀐 비밀번호로 다시 로그인」 안내 후 로그인 화면으로
   await endAllSessions(u.email);
-  await startSession(c, u.email);
+  await endSession(c);
   clearHits('pwchange:' + u.email);
   return c.json({ ok: true });
 });

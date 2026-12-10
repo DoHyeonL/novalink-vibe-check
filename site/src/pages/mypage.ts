@@ -4,7 +4,7 @@ import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../data';
 import { S, be, me, myProjects, loadMe } from '../store';
 import { type Me, EXPIRED } from '../backend';
-import { view, modal, ui, need, header, render, ask, onBackdrop } from '../router';
+import { view, modal, ui, need, header, render, ask, onBackdrop, go } from '../router';
 import type { Project, ProjectInfo } from '../types';
 import { esc, $, dueDay, fsize } from '../util';
 import { busy } from './auth';
@@ -57,10 +57,10 @@ function refundAsk(p: Project): string {
   return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rqT"><div><form id="rqf" novalidate>
     <h3 id="rqT" class="rq-t">환불을 요청할까요?</h3>
     <p class="rq-d">자료를 내기 전이라 전액(121,000원) 환불받을 수 있습니다. 확인 후 3영업일 안에 ${bank ? '아래 계좌로 환불해 드립니다' : '결제를 취소해 드립니다'}. 요청하면 자료를 낼 수 없습니다.</p>
-    <div class="rq-in"><label for="rqr">사유 (선택)</label><input id="rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
+    <div class="rq-in"><label for="rqr">사유 (선택)</label><input id="rqr" autocomplete="nl-rqr" type="text" maxlength="200" placeholder="예: 일정이 바뀌었어요"><p class="err" id="e-rqr" role="alert"></p>
     ${bank ? `<label for="rqb">은행</label><select id="rqb"><option value="">은행을 골라 주세요</option>${BANKS.map(b => `<option>${b}</option>`).join('')}</select><p class="err" id="e-rqb" role="alert"></p>
-    <label for="rqn">계좌번호</label><input id="rqn" type="text" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="숫자만 입력" aria-describedby="h-rqn"><p class="hint" id="h-rqn">하이픈(-) 없이 숫자만 입력해 주세요.</p><p class="err" id="e-rqn" role="alert"></p>
-    <label for="rqh">예금주</label><input id="rqh" type="text" maxlength="40" value="${esc(p.applicant?.name || me()?.name || '')}"><p class="err" id="e-rqh" role="alert"></p>
+    <label for="rqn">계좌번호</label><input id="rqn" autocomplete="nl-rqn" type="text" inputmode="numeric" maxlength="30" placeholder="숫자만 입력" aria-describedby="h-rqn"><p class="hint" id="h-rqn">하이픈(-) 없이 숫자만 입력해 주세요.</p><p class="err" id="e-rqn" role="alert"></p>
+    <label for="rqh">예금주</label><input id="rqh" autocomplete="nl-rqh" type="text" maxlength="40" value="${esc(p.applicant?.name || me()?.name || '')}"><p class="err" id="e-rqh" role="alert"></p>
     <p class="hint">${p.taxInfo?.bizName ? '신청하신 분 본인 또는 사업자 명의' : '신청하신 분 본인 명의'} 계좌로만 환불할 수 있습니다. 계좌번호와 예금주가 통장과 정확히 같은지 한 번 더 확인해 주세요. 잘못 적으면 환불이 늦어질 수 있습니다.</p>` : ''}
     </div><div class="rq-ok" hidden><p class="rq-d">이 계좌로 121,000원을 환불받을까요?</p><p class="rq-acc" id="rqa"></p><p class="hint">계좌가 틀리면 「고치기」를 눌러 주세요.</p></div>
     <p class="err" id="e-rqf" role="alert"></p><div class="ask-b" style="margin-top:20px"><button type="button" class="btn ghost" id="rqx">닫기</button><button class="btn" id="rqs">${bank ? '다음' : '환불 요청하기'}</button></div></form></div></div>`;
@@ -194,20 +194,20 @@ function materialsForm(p: Project): string {
    ${guides}
    <label>보내는 방법</label>${radios('cm', [['zip', 'ZIP 파일'], ['git', 'GitHub 주소'], ['none', '서비스 주소']], 'zip')}
    <div class="sub s-zip"><label class="drop" for="m4"><span id="m4t">.zip 파일을 골라 주세요 (${ZIP_MAX_TEXT}까지)</span><input id="m4" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><p class="err" id="e-m4" role="alert"></p><div class="zst" id="zst" hidden></div><p class="hint">.env 파일과 node_modules 폴더는 빼고 압축해 주세요. 폴더가 여러 개라면 한 폴더에 모아 압축해 주세요.</p></div>
-   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="github.com/아이디/저장소이름"><p class="err" id="e-m5" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, <b class="mt-red">진단이 끝나면 꼭 초대를 해제해 주세요.</b></span></p></div>
-   <div class="sub s-none"><label for="m1">서비스 주소</label><input id="m1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://myapp.vercel.app"><p class="err" id="e-m1" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>서비스 주소만 보내면 밖에서 보이는 문제를 진단합니다. <b>코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</b></span></p></div>
+   <div class="sub s-git"><label for="m5">GitHub 저장소 주소</label><input id="m5" autocomplete="nl-m5" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="github.com/아이디/저장소이름"><p class="err" id="e-m5" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>비공개 저장소라면 제출 후 초대할 계정을 안내해 드립니다. 개인 저장소 초대는 수정 권한까지 함께 열리니, <b class="mt-red">진단이 끝나면 꼭 초대를 해제해 주세요.</b></span></p></div>
+   <div class="sub s-none"><label for="m1">서비스 주소</label><input id="m1" autocomplete="nl-m1" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://myapp.vercel.app"><p class="err" id="e-m1" role="alert"></p><p class="co-next mt-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>서비스 주소만 보내면 밖에서 보이는 문제를 진단합니다. <b>코드가 있으면 훨씬 많은 문제를 찾을 수 있어요.</b></span></p></div>
    <div class="att" id="att" aria-live="polite"></div><p class="err" id="e-cm" role="alert"></p></div>
   <div class="qg"><h3 class="qn"><i>2</i><span>DB 구조 보내기<span class="req" aria-hidden="true">*</span></span></h3><p class="hint">실제 회원 데이터가 아니라, 어떤 표가 있고 누가 볼 수 있게 설정됐는지만 받습니다.</p>
    <label>어떤 DB를 쓰나요?</label>${radios('db', [['supabase', 'Supabase'], ['firebase', 'Firebase'], ['no', '없음·모르겠어요']], '')}<p class="err" id="e-db" role="alert"></p>
    <div class="sub s-sb"><ol class="steps"><li>supabase.com에서 프로젝트를 열고 왼쪽 메뉴의 <b>SQL Editor</b>를 누릅니다.</li><li>아래 내용을 복사해 붙여 넣고 <b>Run</b>을 누릅니다. 데이터는 바뀌지 않습니다.</li><li>나온 결과를 복사해 아래 칸에 붙여 넣습니다.</li></ol>
     <div class="sql"><p><span>SQL Editor에 붙여 넣을 내용</span><button type="button" class="cpy" data-act="copySql">복사</button></p><pre>${esc(SUPABASE_SQL)}</pre></div>
-    <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea><p class="err" id="e-m6" role="alert"></p>
+    <label for="m6">실행 결과 붙여 넣기</label><textarea id="m6" autocomplete="nl-m6" placeholder='{"tables": [...] 로 시작하는 결과'></textarea><p class="err" id="e-m6" role="alert"></p>
     <p class="hint">Settings → API 화면의 service_role 키는 절대 붙여 넣지 마세요.</p></div>
    <div class="sub s-fb"><ol class="steps"><li>Firebase 콘솔에서 Firestore Database, Storage, Realtime Database를 차례로 엽니다.</li><li>쓰는 것마다 <b>규칙(Rules)</b> 탭의 내용을 복사해, 이름과 함께 아래 칸에 붙여 넣습니다.</li></ol>
-    <label for="m7">규칙 붙여 넣기</label><textarea id="m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea><p class="err" id="e-m7" role="alert"></p></div>
+    <label for="m7">규칙 붙여 넣기</label><textarea id="m7" autocomplete="nl-m7" placeholder="[Firestore]&#10;rules_version = '2'; ..."></textarea><p class="err" id="e-m7" role="alert"></p></div>
    <div class="sub s-no"><p class="hint">괜찮습니다. 코드 안에 DB 구조가 들어 있는 경우가 많아, 코드로 확인합니다.</p></div></div>
   <div class="qg"><h3 class="qn"><i>3</i><span>점검용 계정 <span class="opt">(선택)</span></span></h3><p class="hint">로그인이 있는 서비스라면, 점검용으로 <b>새로 만든</b> 계정 2개를 알려 주세요. 평소 쓰는 계정은 안 됩니다. 진단이 끝나면 삭제해 주세요.</p>
-   <label for="m8">점검용 계정</label><textarea id="m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea><p class="err" id="e-m8" role="alert"></p></div>
+   <label for="m8">점검용 계정</label><textarea id="m8" autocomplete="nl-m8" placeholder="계정1: test1@example.com / 점검용 비밀번호&#10;계정2: test2@example.com / 점검용 비밀번호"></textarea><p class="err" id="e-m8" role="alert"></p></div>
   <label class="cb" style="margin-top:24px"><input type="checkbox" id="fa"><span>자료를 제출하면 바로 진단이 시작되어, 그 뒤에는 환불되지 않는다는 점을 확인했어요.</span></label><p class="err" id="e-fa" role="alert"></p>
   <div class="fbtns"><button class="btn" id="fsub">자료 제출하고 진단 시작</button><button type="button" class="btn dk" id="rqo">환불 요청</button></div></form></div>`;
 }
@@ -527,8 +527,8 @@ export function mailForm(): void {
   if (!box) return;
   if (box.querySelector('#qf')) { $<HTMLInputElement>('qs').focus(); return; }
   box.innerHTML = `<form id="qf" class="qf" novalidate>
-    <label for="qs">제목</label><input id="qs" type="text" maxlength="80" placeholder="예: 환불 일정 문의"><p class="err" id="e-qs" role="alert"></p>
-    <label for="qm">문의 내용</label><textarea id="qm" maxlength="2000" rows="6" placeholder="주문번호가 있으면 함께 적어 주세요."></textarea><p class="err" id="e-qm" role="alert"></p>
+    <label for="qs">제목</label><input id="qs" autocomplete="nl-qs" type="text" maxlength="80" placeholder="예: 환불 일정 문의"><p class="err" id="e-qs" role="alert"></p>
+    <label for="qm">문의 내용</label><textarea id="qm" autocomplete="nl-qm" maxlength="2000" rows="6" placeholder="주문번호가 있으면 함께 적어 주세요."></textarea><p class="err" id="e-qm" role="alert"></p>
     <p class="hint">답변은 가입한 이메일(${esc(me()?.email || '')})로 보내 드립니다.</p>
     <p class="err" id="e-qf" role="alert"></p><button class="btn" style="margin-top:16px">문의 보내기</button></form>`;
   const f = $<HTMLFormElement>('qf'), qs = $<HTMLInputElement>('qs'), qm = $<HTMLTextAreaElement>('qm');
@@ -615,7 +615,7 @@ export function mypage(): void {
   const u = me()!, ps = myProjects();
   let body: string;
   if (ui.tab === 'inquiry') body = inquiry();
-  else if (ui.tab === 'account') body = `<h1 style="font-size:28px">회원 정보</h1><form id="af" novalidate style="max-width:440px"><label for="an">이름</label><input id="an" type="text" autocomplete="name" value="${esc(u.name)}"><p class="err" id="e-an"></p><label for="ae">이메일</label><input id="ae" type="email" value="${esc(u.email)}" disabled><label for="ap">휴대폰 번호</label><input id="ap" type="tel" autocomplete="tel-national" inputmode="numeric" value="${esc(u.phone)}"><p class="err" id="e-ap"></p><button class="btn" style="margin-top:20px">저장</button><div id="am"></div></form>
+  else if (ui.tab === 'account') body = `<h1 style="font-size:28px">회원 정보</h1><form id="af" novalidate style="max-width:440px"><label for="an">이름</label><input id="an" autocomplete="nl-an" type="text" value="${esc(u.name)}"><p class="err" id="e-an"></p><label for="ae">이메일</label><input id="ae" autocomplete="nl-ae" type="email" value="${esc(u.email)}" disabled><label for="ap">휴대폰 번호</label><input id="ap" autocomplete="nl-ap" type="tel" inputmode="numeric" value="${esc(u.phone)}"><p class="err" id="e-ap"></p><button class="btn" style="margin-top:20px">저장</button><div id="am"></div></form>
   <h2 style="font-size:20px;margin-top:56px">비밀번호 바꾸기</h2><form id="pf" novalidate style="max-width:440px"><input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
   <label for="pc">지금 비밀번호</label><input id="pc" type="password" autocomplete="current-password"><p class="err" id="e-pc"></p>
   <label for="pn1">새 비밀번호</label><input id="pn1" type="password" autocomplete="new-password" aria-describedby="h-pn1"><p class="hint" id="h-pn1">${PASSWORD_RULE}</p><p class="err" id="e-pn1"></p>
@@ -664,8 +664,15 @@ export function mypage(): void {
         [p1, !r.ok ? r.msg : p1.value === pc.value ? '지금 비밀번호와 다른 비밀번호로 만들어 주세요.' : ''],
         [p2, !p2.value ? '새 비밀번호를 한 번 더 입력해 주세요.' : p1.value !== p2.value ? '비밀번호가 서로 다릅니다.' : ''],
       ];
-      errs.forEach(([el, m]) => fieldErr(el, m));
       $('pm').innerHTML = '';
+      // 새 비밀번호가 틀렸어도 지금 비밀번호가 맞는지 같이 알려 줌 (하나 고치고 나서야 다른 오류가 나오지 않게). 서버는 확인만 하고 바꾸지 않음
+      if (pc.value && errs.some(([, m]) => m)) {
+        busy(pf, true);
+        const k = await be.changePassword(pc.value, p1.value, true);
+        busy(pf, false);
+        if (!k.ok) errs[0][1] = k.error;
+      }
+      errs.forEach(([el, m]) => fieldErr(el, m));
       const bad = errs.find(([, m]) => m);
       if (bad) { goToError(bad[0]); return; }
       busy(pf, true);
@@ -677,8 +684,12 @@ export function mypage(): void {
         goToError(el);
         return;
       }
+      // 서버가 이 기기까지 로그아웃시킴 → 안내 후 로그인 화면, 다시 로그인하면 회원 정보로
       pf.reset();
-      $('pm').innerHTML = '<p class="ok">비밀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.</p>';
+      await ask('비밀번호를 바꿨어요', '바뀐 비밀번호로 다시 로그인해 주세요.', '로그인하기', '');
+      S.user = null; S.projects = []; S.admin = [];
+      ui.after = 'mypage';
+      go('login');
     };
   }
 
