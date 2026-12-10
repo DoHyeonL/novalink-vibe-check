@@ -39,7 +39,8 @@ export const token = () => randomBytes(32).toString('base64url');
    - 쿠키에 유효 기간을 주지 않음 → 브라우저를 닫으면 사라짐
    - 브라우저가 "이전 탭 다시 열기"로 쿠키를 되살려도, 서버가 2시간 동안 안 쓴 로그인·로그인한 지 12시간 지난 로그인은 끊음
    - 탭(사이트)만 닫았다 다시 연 경우는 화면이 끊음 (site/src/store.ts startMe) ───── */
-const COOKIE = 'nv_sid';
+// 실서비스(HTTPS)는 __Host- 접두사: 다른 하위 도메인(공홈 등)이 이 쿠키를 덮어쓰거나 심지 못함
+const COOKIE = config.cookieSecure ? '__Host-nv_sid' : 'nv_sid';
 export const SESSION_MAX_MS = 12 * 3600_000;
 export const SESSION_IDLE_MS = 2 * 3600_000;
 /** 마지막 사용 시각은 5분에 한 번만 고쳐 씀 (요청마다 쓰면 Firestore 쓰기 한도를 씀) */
@@ -62,7 +63,7 @@ export async function startSession(c: Context, email: string) {
 export async function endSession(c: Context) {
   const t = getCookie(c, COOKIE);
   if (t) await db.del('sessions', sha256(t));
-  deleteCookie(c, COOKIE, { path: '/' });
+  deleteCookie(c, COOKIE, { path: '/', secure: config.cookieSecure });
 }
 
 /** 한 회원의 모든 로그인 끊기 (비밀번호 변경·탈퇴) */
@@ -86,7 +87,7 @@ export const loadUser: MiddlewareHandler<{ Variables: Vars }> = async (c, next) 
       if (now - s.seen > TOUCH_MS) await db.put('sessions', s.id, { ...s, seen: now });
     } else if (s) {
       await db.del('sessions', sha256(t));
-      deleteCookie(c, COOKIE, { path: '/' });
+      deleteCookie(c, COOKIE, { path: '/', secure: config.cookieSecure });
     }
   }
   await next();

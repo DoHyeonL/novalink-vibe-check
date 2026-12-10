@@ -90,11 +90,11 @@ orders.post('/', needUser, async c => {
     id: newOrderId(),
     email: u.email,
     name,
-    // 카드·간편결제는 결제창을 거쳐야 해서 pending, 무통장입금은 바로 입금 대기(고객에게 보임)
+    // 카드는 결제창을 거쳐야 해서 pending, 무통장입금은 바로 입금 대기(고객에게 보임)
     status: bank ? 'wait' : 'pending',
     amount: config.price.total,
     method: pick(b.method, ['카드', '계좌이체'], '카드'),
-    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드·간편결제는 카드 영수증이 증빙
+    // 현금영수증·세금계산서는 계좌이체(현금)일 때만. 카드는 카드 영수증이 증빙
     tax,
     taxInfo,
     bank: bank ? { depositor, due: stamp(Date.now() + BANK_DAYS * 86400_000) } : undefined,

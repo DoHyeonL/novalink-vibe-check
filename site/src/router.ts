@@ -105,7 +105,7 @@ export function header(): void {
   // 관리자: 이름 옆에 「관리자」 표시, 진단 신청 버튼은 숨김(관리자 계정은 신청하지 않음, styles.css .is-admin)
   document.documentElement.classList.toggle('is-admin', !!u?.admin);
   $('acct').innerHTML = u
-    ? `<button class="um-btn" data-route="${u.admin ? 'admin' : 'mypage'}" aria-label="${u.admin ? '신청 관리' : '마이페이지'}">${u.admin ? '<span class="um-role">관리자</span>' : ''}<span class="um-name">${esc(u.name)}님</span>${icon}</button><button data-act="logout">로그아웃</button>`
+    ? `<button class="um-btn" data-route="${u.admin ? 'admin' : 'mypage'}" aria-label="${u.admin ? '신청 관리' : '마이페이지'}">${u.admin ? '<span class="um-role">관리자</span>' : ''}<span class="um-name">${u.admin ? '노바링크' : esc(u.name)}님</span>${icon}</button><button data-act="logout">로그아웃</button>`
     : `<button class="um-btn" data-route="login" aria-label="로그인"><span class="um-name">로그인</span>${icon}</button>`;
 }
 

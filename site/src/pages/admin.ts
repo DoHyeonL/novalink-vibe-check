@@ -6,15 +6,14 @@
 // - 관리자 여부는 서버가 로그인 토큰으로 판단. 이 화면의 확인(me().admin)은 화면 보여 주기용일 뿐 보안이 아니에요
 // - 상태 변경·환불·파기는 서버 API에서 권한을 다시 확인하고, 처리 기록(log)도 서버가 남겨요
 // - 환불은 나이스페이 취소 API를 서버에서 호출한 뒤 성공했을 때만 기록
-// - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 열 수 있는 짧은 만료 주소로 보여 줘요
+// - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 서버를 거쳐 받을 수 있어요
 import { S, be, me } from '../store';
 import type { AdminOrder, Res } from '../backend';
-import { bankLine } from '../data';
 import { view, ui, need, render, ask, openDetail, closeDetail } from '../router';
 import type { Project } from '../types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
 import { busy } from './auth';
-import { refundReasonsFor } from '../data';
+import { refundReasonsFor, bankLine } from '../data';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;

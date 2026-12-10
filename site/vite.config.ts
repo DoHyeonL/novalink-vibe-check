@@ -8,6 +8,7 @@
 //  4. 도메인(SITE_URL)이 있으면 canonical·og:url·og:image를 넣고, 빌드 결과에 sitemap.xml을 만들어요
 //
 // 도메인이 정해지면: SITE_URL=https://도메인 npm run build  (끝에 / 없이)
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { pillsHtml, areasHtml, faqHtml, bizHtml, jsonLd } from './src/prerender';
 
@@ -55,8 +56,11 @@ function prerender(site: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const site = (loadEnv(mode, process.cwd(), '').SITE_URL || '').replace(/\/+$/, '');
+  const env = loadEnv(mode, process.cwd(), '');
+  const site = (env.SITE_URL || '').replace(/\/+$/, '');
   if (site && !/^https:\/\//.test(site)) throw new Error('SITE_URL 은 https:// 로 시작해야 해요 (카톡·페이스북 미리보기)');
   // 화면·서버 공통 파일(../shared)을 개발 서버가 내보낼 수 있게
-  return { plugins: [prerender(site)], server: { fs: { allow: ['.', '../shared'] } } };
+  // 실서비스 빌드는 체험판(demo.ts)을 빈 자리로 바꿔 JS 에서 빼요 (샘플 계정·가짜 데이터가 배포본에 안 들어가게)
+  const alias = env.VITE_API === '1' ? [{ find: /^\.\/demo$/, replacement: fileURLToPath(new URL('./src/demo-off.ts', import.meta.url)) }] : [];
+  return { plugins: [prerender(site)], resolve: { alias }, server: { fs: { allow: ['.', '../shared'] } } };
 });

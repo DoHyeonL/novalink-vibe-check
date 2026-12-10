@@ -37,8 +37,7 @@ const download = (url: string) => {
 
 /* ───── 나이스페이 결제창 ─────
    서버가 주문(결제 대기)을 만들고 clientId·금액을 주면, 결제창을 열어요. 결제가 끝나면 나이스페이가 서버(/api/orders/pay/return)로
-   결과를 보내고, 서버가 승인 API 로 금액을 확인한 뒤 /?order=주문번호#pay-done 으로 돌려보내요. 화면은 결과를 믿지 않아요.
-   샌드박스 키를 받으면 결제 수단 값(간편결제)과 스크립트 주소를 다시 확인해요 */
+   결과를 보내고, 서버가 승인 API 로 금액을 확인한 뒤 /?order=주문번호#pay-done 으로 돌려보내요. 화면은 결과를 믿지 않아요. */
 declare global {
   interface Window {
     AUTHNICE?: { requestPay(o: Record<string, unknown>): void };
