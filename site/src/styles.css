@@ -626,7 +626,11 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   /* 결과물: 보고서 쪽 이미지 → 목차 순서로 쌓기 */
   .rs{gap:32px;margin-top:32px}.rs-stage{padding:0 16px 16px 0}.rs-stage::before{inset:16px 0 0 16px}.rs-stage::after{inset:8px}
   .rs-list button,.rs-more{grid-template-columns:56px minmax(0,1fr);padding:18px 0}.rs-list .n{font-size:28px}.rs-list b{font-size:17px}.rs-list b+span{font-size:14.5px}
-  .rlb-sc img{width:100%}.rlb-prev,.rlb-next{top:auto;bottom:20px;transform:none}.rlb-prev{left:20px;right:auto}.rlb-next{right:20px;left:auto}.rlb-sc{padding-bottom:96px}
+  /* 크게 보기 ‹ ›: 첫 쪽이 길어 아래 버튼이 안 보였음 → 화면 세로 가운데 양옆, 글을 가리지 않게 반투명. 넘길 수 없는 쪽 버튼은 숨김 */
+  .rlb-sc img{width:100%}.rlb-sc{padding-bottom:48px}
+  .rlb-prev,.rlb-next{top:50%;bottom:auto;transform:translateY(-50%);width:40px;height:40px;background:rgba(17,17,17,.45)!important;opacity:.7}
+  .rlb-prev{left:8px;right:auto}.rlb-next{right:8px;left:auto}
+  .rlb-prev:disabled,.rlb-next:disabled{visibility:hidden}
   /* 운영사 약속 3단계: 옆으로 넘기는 카드 */
   .cv{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -24px;padding:36px 24px 8px;scrollbar-width:none}
   .cv::-webkit-scrollbar{display:none}
