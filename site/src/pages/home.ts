@@ -35,6 +35,14 @@ export function home(): void {
     });
     [heroCta, fin].forEach(t => t && io.observe(t));
   }
+  // 파란 가격 박스 위를 지나는 동안은 떠 있는 버튼을 흰색으로 (같은 파랑이 겹쳐 안 보였음)
+  const blue = document.querySelector('#price .d-main');
+  if (mc && blue) {
+    let q = 0;
+    const tint = () => { q = 0; const a = mc.getBoundingClientRect(), b = blue.getBoundingClientRect(); mc.classList.toggle('on-blue', a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right); };
+    addEventListener('scroll', () => { if (!q && mc.isConnected) q = requestAnimationFrame(tint); }, { passive: true });
+    tint();
+  }
   if (document.fonts) document.fonts.ready.then(mqFill);
 
   const faq = $('faqList');
