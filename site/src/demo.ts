@@ -30,7 +30,7 @@ const seed = (): DemoState => ({
         log: [L(today() + ' 10:00', D, BANK_APPLY(stampAt(Date.now() + BANK_DAYS * 86400000), '김데모'))] },
       { id: 'NL-1124-03', name: '동네 카페 주문 웹', status: 'paid', paid: '2026.11.24', method: '카드', tools: ['Lovable'], stage: '지인끼리 사용', worries: ['해킹·개인정보 유출'], svcUrl: 'https://cafe-order.lovable.app',
         log: [L('2026.11.24 14:02', D, PAID)] },
-      { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '간편결제', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
+      { id: 'NL-1118-02', name: 'AI 일기 앱', status: 'prep', paid: '2026.11.18', prep: '2026.11.19', method: '카드', tools: ['Cursor'], stage: '아직 공개 전', worries: ['해킹·개인정보 유출', '이대로 공개·판매해도 되는지'], svcUrl: 'https://diary-demo.app', note: '로그인과 결제 연동이 안전한지 궁금합니다.',
         info: { repo: 'https://github.com/demo/ai-diary', url: 'https://diary-demo.app', db: 'supabase', dbText: '{"tables": [{"table": "diaries", "rls": true}], "policies": []}', accounts: '계정1: test1@diary-demo.app / 점검용 비밀번호\n계정2: test2@diary-demo.app / 점검용 비밀번호' },
         log: [L('2026.11.18 21:40', D, PAID), L('2026.11.19 10:15', D, SUBMIT)] },
       { id: 'NL-1103-01', name: '예약 관리 SaaS', status: 'done', paid: '2026.11.03', prep: '2026.11.04', done: '2026.11.10', method: '카드', tools: ['Claude·Claude Code'], stage: '유료 판매 중', worries: ['사용자가 늘면 멈춤'], svcUrl: 'https://booking-demo.app',

@@ -55,7 +55,7 @@ export function checkout(): void {
    ${chips('worry', WORRIES)}${err('worry0')}
    <label for="c3">따로 알려 주고 싶은 점 <span class="opt">선택</span></label><textarea id="c3" placeholder="예: 결제 후 주문 내역이 가끔 안 남아요."></textarea>${err('c3')}
    <p class="co-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><b>코드와 DB 구조</b>는 결제 후 마이페이지에서, 고른 도구에 맞는 방법으로 안내해 드립니다.</span></p></div></div>
-  <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="간편결제">간편결제</label><label><input type="radio" name="pay" value="계좌이체">계좌이체 (무통장입금)</label></div>
+  <div class="box"><h2 style="font-size:18px">결제 수단</h2><div class="chips" style="margin-top:12px"><label><input type="radio" name="pay" value="카드" checked>신용·체크카드</label><label><input type="radio" name="pay" value="계좌이체">계좌이체 (무통장입금)</label></div>
   <div class="co-tax">
    <label for="dep">입금자명${req}</label><input id="dep" type="text" value="${esc(u.name)}" aria-describedby="h-dep">
    <p class="hint" id="h-dep">통장에 찍히는 이름이에요. 회사 이름 등 다른 이름으로 보내면 바꿔 주세요.</p>${err('dep')}
