@@ -579,7 +579,14 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
    - 주요 행동(진단 신청)은 화면 아래 고정 버튼 하나
    - 여러 개를 쭉 쌓지 않고: 진단 영역은 탭, 운영사 약속 3단계는 옆으로 넘기는 카드
    - 숫자 3개는 한 줄, 문단은 화면 폭에 맞춰 자연스럽게 줄바꿈(PC용 강제 줄바꿈은 풀고 어절 단위로) */
-.mcta{display:none}.m-only{display:none}
+.m-only{display:none}
+/* 떠 있는 진단 신청 버튼 (PC: 오른쪽 아래 알약 / 모바일: 아래 전체 폭, 모바일 블록에서 덮어씀).
+   히어로 신청 버튼·마지막 신청 섹션이 보이면 숨김(.hide, home.ts), 파란 가격 박스 위를 지날 땐 흰 버튼(.on-blue) */
+.mcta{position:fixed;right:32px;bottom:32px;z-index:50;transition:transform .3s,opacity .3s}
+.mcta .btn{min-height:56px;padding:0 26px;font-size:16px;font-weight:700;gap:8px;box-shadow:0 12px 28px -10px color-mix(in srgb,var(--lime) 65%,transparent);transition:background .25s,color .25s,box-shadow .25s}
+.mcta .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mcta.hide{transform:translateY(calc(100% + 48px));opacity:0;pointer-events:none}
+.mcta.on-blue .btn{background:#fff;color:var(--lime);box-shadow:0 12px 28px -10px rgba(0,0,0,.35)}
 @media(max-width:600px){
   body{word-break:keep-all}
   /* 좌우만 24px. 위아래는 화면마다 정한 여백(.doc·.app·.adm 등)을 그대로 둬요 (padding 한 줄로 쓰면 위아래가 0이 돼 헤더·푸터에 붙음) */
@@ -645,9 +652,9 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .tl h3{font-size:18px;margin-top:8px}.tl p{font-size:15px;margin:4px 0 0;max-width:none}
   /* 아래 고정 신청 버튼 */
   /* 배경 없이 버튼만 띄움(다크 섹션을 가리지 않게), 바닥에서 20px 위 */
-  .mcta{display:block;position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;transition:transform .3s,opacity .3s}
-  .mcta .btn{width:100%;justify-content:center;min-height:52px;font-size:16px;box-shadow:0 8px 24px -8px color-mix(in srgb,var(--lime) 60%,transparent)}
-  .mcta.hide{transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
+  .mcta{left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom))}
+  .mcta .btn{width:100%;justify-content:center;min-height:52px;padding:0 20px;font-size:16px}
+  .mcta .btn svg{display:none}
   body:has(.mcta) footer{padding-bottom:96px}
   .mt-box{padding:26px 20px 22px}.mt-h{font-size:21px}.mt-lead{font-size:15px}
 }
