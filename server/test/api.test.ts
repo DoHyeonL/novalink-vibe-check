@@ -1022,6 +1022,14 @@ test('환불 요청: 자료 내기 전 본인만, 계좌이체는 계좌 필수,
   assert.match(outbox.at(-1)!.subject, /환불 요청/);
   assert.equal((await cu('POST', `/api/orders/${id}/refund-request`, {})).status, 409);
   assert.equal((await cu('POST', `/api/orders/${id}/submit`, { agree: true })).status, 409);
+  // 고객이 마음을 바꾸면 관리자가 요청을 거둠 → 다시 요청 가능, 고객은 직접 못 거둠
+  assert.equal((await cu('POST', `/api/admin/orders/${id}/refund-request/withdraw`)).status, 403);
+  const w = await boss('POST', `/api/admin/orders/${id}/refund-request/withdraw`);
+  assert.equal(w.status, 200);
+  assert.equal(w.json.order.refundReq, undefined);
+  assert.match(w.json.order.log.at(-1).what, /환불 요청 철회/);
+  assert.equal((await boss('POST', `/api/admin/orders/${id}/refund-request/withdraw`)).status, 409);
+  assert.equal((await cu('POST', `/api/orders/${id}/refund-request`, {})).status, 200);
   // 계좌이체: 입금 확인 뒤, 계좌 칸 검사
   const bank = (await cu('POST', '/api/orders', { name: '앱2', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '김환불' })).json.id;
   assert.equal((await cu('POST', `/api/orders/${bank}/refund-request`, {})).status, 409); // 입금 전엔 신청 취소로

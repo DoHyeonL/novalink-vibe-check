@@ -317,6 +317,13 @@ export const demo: Backend = {
       logTo(p, `보완 받음 → 진단 다시 시작 (멈춘 영업일 ${n}일, 새 전달 기한 ${dueDay(p.prep!, p.paused)})`);
       return done();
     },
+    async unrefundReq(id) {
+      const p = find(id)!;
+      if (p.status !== 'paid' || !p.refundReq || p.refund) return fail('처리 중인 환불 요청이 없습니다.');
+      logTo(p, `환불 요청 철회 (고객 확인함, ${p.refundReq.at} 요청)`);
+      p.refundReq = undefined;
+      return done();
+    },
     async note(id, text) {
       logTo(find(id)!, `메모 · ${text}`);
       return done();

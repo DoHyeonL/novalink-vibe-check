@@ -111,4 +111,4 @@ export const sameName = (a: string, b: string): boolean => holderKey(a) === hold
 export const refundHolders = (applicant: string, bizName?: string): string[] => (bizName ? [applicant, bizName] : [applicant]);
 export const holderOk = (holder: string, names: string[]): boolean => names.some(n => sameName(holder, n));
 export const holderErr = (names: string[]): string =>
-  names.length > 1 ? `신청하신 분(${names[0]}) 또는 사업자(${names[1]}) 명의 계좌로만 돌려드립니다.` : `신청하신 분(${names[0]}) 본인 명의 계좌로만 돌려드립니다.`;
+  names.length > 1 ? `신청하신 분(${names[0]}) 또는 사업자(${names[1]}) 명의 계좌로만 환불할 수 있습니다.` : `신청하신 분(${names[0]}) 본인 명의 계좌로만 환불할 수 있습니다.`;
