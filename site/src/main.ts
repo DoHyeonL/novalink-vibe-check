@@ -78,24 +78,26 @@ function run(t: HTMLElement): void {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.innerHTML) modal.innerHTML = ''; });
 
 // 브라우저 뒤로 가기도 같은 확인. 머무르기로 하면 주소를 되돌림
-let here = location.hash, back = false;
+/** 지금 화면 주소. 홈은 #home 이 지워지므로 '' 와 같게 봄 */
+const hashNow = () => (location.hash === '#home' ? '' : location.hash);
+let here = hashNow(), back = false;
 addEventListener('hashchange', () => {
   if (back) { back = false; return; }
   if (mustAsk()) {
     const to = location.hash;
     back = true;
-    location.hash = here; // 묻는 동안은 지금 화면 그대로
+    location.hash = here || 'home'; // 묻는 동안은 지금 화면 그대로
     leave(() => (location.hash = to));
     return;
   }
-  here = location.hash;
+  here = hashNow();
   void render();
 });
 // 상세 화면에서 뒤로 가기: 주소는 그대로고 열 때 남긴 기록 칸(router.ts openDetail)만 빠짐 → 목록으로.
 // 주소가 바뀌는 뒤로 가기는 위 hashchange 가 처리 (popstate 가 먼저 오므로 here 와 비교해 구분)
 addEventListener('popstate', () => {
   // back: 위 hashchange 가 "머무르기"로 주소를 되돌리는 중. 되돌리기도 popstate 를 보내서, 무시하지 않으면 확인 창이 두 번 떴어요
-  if (back || location.hash !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
+  if (back || hashNow() !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
   if (mustAsk()) {
     // 자료를 적던 중이면 일단 머무르고(기록 칸 다시 남김) 물어본 뒤 나가기로 하면 목록으로
     history.pushState({ detail: 1 }, '', location.href);
