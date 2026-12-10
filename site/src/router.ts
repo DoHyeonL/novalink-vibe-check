@@ -131,6 +131,8 @@ async function load(r: string): Promise<void> {
 
 let seq = 0, drawn = '';
 export async function render(): Promise<void> {
+  // 홈은 주소 뒤에 #home 을 붙이지 않음(vibe.novalink.co.kr 그대로). 들어온 기록 칸의 주소만 바꿔 끼우므로 뒤로 가기는 그대로
+  if (location.hash === '#home') history.replaceState(history.state, '', location.pathname + location.search);
   const r = location.hash.slice(1) || 'home';
   const n = ++seq;
   // 데이터 받는 게 0.15초를 넘으면 화면 맨 위에 얇은 진행 막대 (눌렀는데 멈춘 것처럼 보이지 않게)
