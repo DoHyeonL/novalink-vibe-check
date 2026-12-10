@@ -67,7 +67,7 @@ export interface Backend {
   resetConfirm(email: string, resetToken: string, password: string): Promise<Res>;
 
   myOrders(): Promise<Project[]>;
-  /** 신청 → 결제. 성공하면 주문번호: 카드·간편결제는 결제 완료(실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴),
+  /** 신청 → 결제. 성공하면 주문번호: 카드는 결제 완료(실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴),
    *  계좌이체는 입금 대기 (입금 안내 메일은 서버가 보냄) */
   order(d: OrderForm): Promise<Res<{ id: string }>>;
   /** 입금 전 신청 취소 (무통장입금, 본인) */
@@ -89,7 +89,7 @@ export interface Backend {
     unrefundReq(id: string): Promise<Res>;
     note(id: string, text: string): Promise<Res>;
     purge(id: string): Promise<Res>;
-    /** 계좌이체는 관리자가 직접 이체한 계좌(account)를 적음. 카드·간편결제는 서버가 나이스페이 취소 */
+    /** 계좌이체는 관리자가 직접 이체한 계좌(account)를 적음. 카드는 서버가 나이스페이 취소 */
     refund(id: string, reason: string, account?: string): Promise<Res>;
     /** 무통장입금: 통장에서 입금을 확인 → 결제완료 (결제 완료 메일은 서버가) */
     deposit(id: string): Promise<Res>;

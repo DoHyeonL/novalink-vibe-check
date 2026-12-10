@@ -31,7 +31,7 @@ echo "▶ 1. 빌드 (SITE_URL=https://$DOMAIN, $([[ "$VITE_API" == 1 ]] && echo 
 ( cd "$HERE/../site" && SITE_URL="https://$DOMAIN" VITE_API="$VITE_API" npm run build --silent )
 DIST="$HERE/../site/dist"
 
-# index.html 머리의 인라인 스크립트만 해시로 허용 (서버 app.ts 의 CSP 와 같은 규칙)
+# index.html 머리의 인라인 스크립트만 해시로 허용 (화면 CSP 는 Apache 한 곳)
 HASHES=$(node -e '
 const h=require("fs").readFileSync(process.argv[1],"utf8"),c=require("crypto");
 console.log([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"\x27sha256-"+c.createHash("sha256").update(m[1]).digest("base64")+"\x27").join(" "))' "$DIST/index.html")

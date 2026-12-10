@@ -9,9 +9,9 @@ import { today, stamp, dueDay, purgeDay, addDays } from './days.ts';
 import type { OrderDoc } from './types.ts';
 import { CANCEL_EXPIRED } from '../../shared/data.ts';
 
-/** 처리 기록 문구 (화면 store.ts 와 같은 문구) */
+/** 처리 기록 문구 (체험판 site/src/demo.ts 와 같은 문구) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
-/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 (화면 store.ts 와 같은 문구) */
+/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 (체험판 site/src/demo.ts 와 같은 문구) */
 export const BANK_APPLY = (due: string, depositor: string) => `무통장입금 신청 (입금자명 ${depositor}, 입금 기한 ${due}, 환불 규정·진단 시작 후 환불 불가 안내에 동의)`;
 export const BANK_OK = '입금 확인 → 결제 완료';
 export const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
@@ -135,7 +135,7 @@ export async function runPurge(now = Date.now(), daily = true) {
     n += await oneAtATime(listed.id, async () => {
       const o = await db.get('orders', listed.id);
       if (!o) return 0;
-      // 입금 기한(그날 자정)이 지난 무통장입금 신청은 자동 취소하고 메일로 알림
+      // 입금 기한(신청 시각 + 5일, 분 단위)이 지난 무통장입금 신청은 자동 취소하고 메일로 알림
       if (expired(o)) {
         o.cancel = { at: t, why: CANCEL_EXPIRED };
         logTo(o, `${CANCEL_EXPIRED} (기한 ${o.bank!.due})`, '시스템');

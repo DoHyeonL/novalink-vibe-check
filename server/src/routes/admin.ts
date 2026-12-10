@@ -175,7 +175,7 @@ admin.post('/orders/:id/purge', onOrder(async (o, c, by) => {
   await purge(o, by, '진단 자료 파기 (기한 전 직접 처리: 저장소 권한 반납, 받은 파일·접근 정보 삭제)');
 }));
 
-/* 전액 환불: 카드·간편결제는 나이스페이 취소가 성공했을 때만 기록.
+/* 전액 환불: 카드는 나이스페이 취소가 성공했을 때만 기록.
    무통장입금은 관리자가 고객 계좌로 직접 이체한 뒤 그 계좌를 적어 기록 (전자상거래법 제18조: 3영업일 안) */
 admin.post('/orders/:id/refund', onOrder(async (o, c, by) => {
   if (o.refund) return c.json({ error: '이미 환불했습니다.' }, 409);

@@ -5,7 +5,7 @@ import type { Project } from './types';
 import { demo } from './demo';
 import { http } from './http';
 
-/** VITE_API=1 로 빌드하면 서버 연결, 아니면 체험판 (안 쓰는 쪽은 빌드에서 빠짐) */
+/** VITE_API=1 로 빌드하면 서버 연결, 아니면 체험판. 실서비스 빌드에서는 demo.ts 가 빈 자리(demo-off.ts)로 바뀜 (vite.config.ts) */
 export const be: Backend = import.meta.env.VITE_API === '1' ? http : demo;
 
 export const S = {

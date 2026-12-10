@@ -1,4 +1,4 @@
-// 데모 데이터 모양. 실서비스로 갈 때 서버 응답 타입의 기준이 돼요.
+// 화면이 쓰는 데이터 모양 (서버 응답 = Project 등, 체험판 저장 = DemoState).
 
 /** 진행 상태: (무통장입금이면 입금 대기 →) 결제완료 → 보고서 준비중 → 보고서 전달완료 */
 export type Status = 'wait' | 'paid' | 'prep' | 'done';
@@ -7,7 +7,7 @@ export type Status = 'wait' | 'paid' | 'prep' | 'done';
 export interface BankPay {
   /** 입금자명 (통장에 찍힐 이름) */
   depositor: string;
-  /** 입금 기한 (이날 자정까지, 지나면 신청 자동 취소) */
+  /** 입금 기한 (신청 시각 + 5일, 분 단위. 지나면 신청 자동 취소) */
   due: string;
 }
 
@@ -90,7 +90,7 @@ export interface Project {
   log?: { at: string; by: string; what: string }[];
 }
 
-/** 상담 예약 */
+/** 체험판(demo.ts) localStorage 저장 모양 */
 export interface DemoState {
   users: User[];
   session: string | null;
