@@ -3,7 +3,7 @@
 // 문구는 아래 HTML 을 고치면 돼요. 빌드할 때 그대로 페이지에 들어가요(검색 노출).
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-export const selfCheckHtml = (): string => `<section class="band alt">
+export const selfCheckHtml = (): string => `<section class="band alt sc-blue">
 <div class="wrap head">
 <span class="lab">잠깐, 이 중에 내 얘기도 있나요?</span>
 <h2 class="t">화면은 잘 돌아가는데,<br><span class="t2">왜 출시만 하면 문제가 생길까요?</span></h2>
