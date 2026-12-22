@@ -27,9 +27,9 @@ const boxesHtml = (): string =>
 export const areasHtml = (): string => `<section class="inv" id="scope">
 <div class="sc-bg" aria-hidden="true"><canvas id="scBg"></canvas></div>
 <div class="sc-hw" id="scHw"><div class="sc-hb" id="scHead"><div class="wrap head">
-<span class="lab">개발자가 가장 먼저 여는 7곳</span>
-<h2 class="t">AI가 말해주지 않는 문제, 출시 전에 찾아<br><span class="t2">안전하게 배포하세요.</span></h2>
-<p class="lead">AI는 만들어 주지만, 판단까지 해 주지는 않습니다.<br>사람이 직접 보고 확인해야 할 부분은 꼭 있습니다.</p>
+<span class="lab">출시 전 점검 범위</span>
+<h2 class="t">돌아가는 것과<br><span class="t2">출시해도 되는 것은 다릅니다</span></h2>
+<p class="lead">AI가 짠 코드가 실제 사용자 앞에서도 안전한지, 실무 개발자가 일곱 영역에 걸쳐 직접 확인합니다.</p>
 </div></div></div>
 <div class="wrap sc" id="scGrid">
 <div class="sc-l"><nav class="sc-pills" id="scPills" aria-label="진단 영역">${pillsHtml()}</nav></div>

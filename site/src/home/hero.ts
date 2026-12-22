@@ -5,8 +5,8 @@
 export const heroHtml = (): string => `<section class="hz">
 <div class="wrap hero">
 <div class="hl">
-<span class="lab">AI로 다 만들었는데, 이대로 올려도 될까요?</span>
-<h1>AI로 만든 웹·앱,<br><mark>출시 전에 실무 개발자가</mark><br>진단해 드립니다.</h1>
+<span class="lab">바이브코딩 1:1 진단</span>
+<h1>내가 만든 AI 앱·웹<br><mark>출시 전, 마지막 점검</mark><br>실무 개발자가 함께합니다</h1>
 <p class="lead">Claude Code, Cursor, Lovable로 만든 서비스를<br>실제 운영 경험이 있는 개발자가 직접 확인합니다.<br>출시해도 되는지, 무엇부터 고칠지 보고서로 알려 드립니다.</p>
 <div class="cta"><button class="btn" data-buy>110,000원에 진단 신청하기 <span aria-hidden="true">→</span></button></div>
 <p class="fine">VAT 별도(결제 금액 121,000원), 운영사 노바링크</p>

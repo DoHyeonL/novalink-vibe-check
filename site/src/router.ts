@@ -1,6 +1,7 @@
 // 화면 전환 (해시 라우팅: #login, #mypage …) 과 상단 계정 영역
 import { S, be, me } from './store';
 import { esc, $ } from './lib/util';
+import { entry, restore } from './lib/scroll-pos';
 import { home } from './home/home';
 import { login, signup, find, findEmail } from './pages/auth';
 import { checkout, payDone, payFail } from './pages/checkout';
@@ -130,12 +131,13 @@ async function load(r: string): Promise<void> {
   else if (r === 'admin' && S.user.admin) S.admin = await be.admin.list();
 }
 
-let seq = 0, drawn = '';
+let seq = 0;
 export async function render(): Promise<void> {
   // 홈은 주소 뒤에 #home 을 붙이지 않음(vibe.novalink.co.kr 그대로). 들어온 기록 칸의 주소만 바꿔 끼우므로 뒤로 가기는 그대로
   if (location.hash === '#home') history.replaceState(history.state, '', location.pathname + location.search);
   const r = location.hash.slice(1) || 'home';
   const n = ++seq;
+  const at = entry(); // 기록 칸: 처음 보는 칸이면 맨 위, 다시 온 칸(새로고침·뒤로 가기)이면 머물던 자리
   // 데이터 받는 게 0.15초를 넘으면 화면 맨 위에 얇은 진행 막대 (눌렀는데 멈춘 것처럼 보이지 않게)
   const slow = setTimeout(() => document.documentElement.classList.add('loading'), 150);
   try {
@@ -151,8 +153,7 @@ export async function render(): Promise<void> {
   else (PAGES[r] || home)();
   // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 화면을 그렸으니 풀기
   document.documentElement.classList.remove('sub');
-  // go() 로 왔거나 다른 화면으로 넘어왔으면 다 그린 뒤 맨 위에서 시작
-  if (toTop || (drawn && r !== drawn)) window.scrollTo(0, 0); // 첫 화면은 브라우저가 기억한 위치 그대로
+  // go() 로 왔거나 새로 들어온 화면이면 맨 위, 새로고침·뒤로 가기·앞으로 가기면 그 칸에서 머물던 자리 (lib/scroll-pos.ts)
+  restore(at.id, toTop || at.fresh);
   toTop = false;
-  drawn = r;
 }

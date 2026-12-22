@@ -4,8 +4,7 @@
 
 export const pricingHtml = (): string => `<section class="band">
 <div class="wrap head">
-<span class="lab">견적 문의 없이 정찰가</span>
-<p class="pre">어디가 문제인지 모르니, 견적이 얼마나 나올지도 모르죠.<br>개발사에 문의하는 게 가장 두려운 이유입니다.</p>
+<span class="lab">진단만, 깔끔하게</span>
 <h2 class="t">노바링크 바이브코딩 진단은<br><span class="t2">추가 요금 없는 안심 정찰제입니다.</span></h2>
 <p class="lead">처음부터 다시 만들자고 하지 않습니다.<br>진단만 받아도 되고, 고칠 부분만 골라 맡겨도 됩니다.</p>
 </div>
