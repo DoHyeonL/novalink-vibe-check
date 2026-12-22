@@ -2,13 +2,13 @@
 // 실서비스(http.ts): 금액은 서버가 정하고, 나이스페이 결제 결과를 서버가 승인 API 로 확인한 뒤에만 결제완료
 // 신청자 정보는 회원 정보를 그대로 보여 주기만 함(칸만 회색, 고칠 수 없음). 연락처는 마이페이지 회원 정보에서만 바꿈
 // 프로젝트 간단 정보: 디자인 초안(2026.12.02)의 번호 묶음 배치 + 기존 칸 이름(프로젝트 이름, 사용한 AI 도구 등)
-import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../data';
+import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../shared/data';
 import { be, me, myProjects } from '../store';
 import { view, modal, ui, need, go, goReplace } from '../router';
-import { esc, $ } from '../util';
-import { checkUrl, checkBizNo, checkEmail, checkPhone, looksSecret, SECRET_MSG } from '../validate';
-import { fieldErr, goToError, phoneOnly, isBulkInput } from '../form';
-import type { TaxInfo } from '../types';
+import { esc, $ } from '../lib/util';
+import { checkUrl, checkBizNo, checkEmail, checkPhone, looksSecret, SECRET_MSG } from '../shared/validate';
+import { fieldErr, goToError, phoneOnly, isBulkInput } from '../lib/form';
+import type { TaxInfo } from '../shared/types';
 
 // 첫 번째 칩에 id(tool0 등)를 달아 오류 문구(e-tool0)와 이동 위치로 씀
 const chips = (name: string, arr: string[], type: 'checkbox' | 'radio' = 'checkbox') =>

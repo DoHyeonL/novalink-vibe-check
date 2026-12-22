@@ -9,14 +9,14 @@ import { today, stamp, dueDay, purgeDay, addDays } from './days.ts';
 import type { OrderDoc } from './types.ts';
 import { CANCEL_EXPIRED } from '../../shared/data.ts';
 
-/** 처리 기록 문구 (체험판 site/src/demo.ts 와 같은 문구) */
+/** 처리 기록 문구 (체험판 site/src/api/demo.ts 와 같은 문구) */
 export const PAID = '결제 완료 (환불 규정·진단 시작 후 환불 불가 안내에 동의)';
-/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 (체험판 site/src/demo.ts 와 같은 문구) */
+/** 무통장입금: 신청 때 / 관리자가 통장에서 입금을 확인했을 때 (체험판 site/src/api/demo.ts 와 같은 문구) */
 export const BANK_APPLY = (due: string, depositor: string) => `무통장입금 신청 (입금자명 ${depositor}, 입금 기한 ${due}, 환불 규정·진단 시작 후 환불 불가 안내에 동의)`;
 export const BANK_OK = '입금 확인 → 결제 완료';
 export const SUBMIT = '고객이 자료 제출 → 진단 시작 (환불 불가 안내 확인)';
 
-/** 환불 사유·상태별 고를 수 있는 사유: 화면과 같은 목록 (site/src/data.ts) */
+/** 환불 사유·상태별 고를 수 있는 사유: 화면과 같은 목록 (shared/data.ts) */
 export { REFUND_REASONS, refundReasonsFor } from '../../shared/data.ts';
 
 /** 주문번호: NL-261201-K7Q2XM — 날짜 + 짐작할 수 없는 6자 (번호만 바꿔 남의 주문을 찾을 수 없게) */

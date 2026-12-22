@@ -1,16 +1,16 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
-import { bankDueText } from '../data';
+import { bankDueText } from '../shared/data';
 import { bankInfo } from './checkout';
-import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
 import { S, be, me, myProjects, loadMe } from '../store';
-import { type Me, EXPIRED } from '../backend';
+import { type Me, EXPIRED } from '../api/backend';
 import { view, modal, ui, need, header, render, ask, onBackdrop, go } from '../router';
-import type { Project, ProjectInfo } from '../types';
-import { esc, $, dueDay, fsize } from '../util';
+import type { Project, ProjectInfo } from '../shared/types';
+import { esc, $, dueDay, fsize } from '../lib/util';
 import { busy } from './auth';
-import { BIZ } from '../biz';
-import { fieldErr, goToError, limitTyping, phoneOnly } from '../form';
-import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../validate';
+import { BIZ } from '../shared/biz';
+import { fieldErr, goToError, limitTyping, phoneOnly } from '../lib/form';
+import { LIMITS, PASSWORD_RULE, checkName, checkPassword, checkPhone, checkRepo, checkUrl, looksSecret, SECRET_MSG } from '../shared/validate';
 
 /* ───── 프로젝트 내역 (상태별 3열 보드) ───── */
 

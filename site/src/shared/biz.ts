@@ -1,7 +1,7 @@
 // 사업자 정보 (하단 띠·약관·검색엔진용 회사 정보가 모두 여기 값을 씀)
 // 화면(document)에 의존하지 않는 순수 코드 → 빌드 때(vite.config.ts) 하단 띠를 HTML에 미리 넣는 데도 씀
-import { esc } from './util';
-import { BIZ } from '../../shared/bizInfo';
+import { esc } from '../lib/util';
+import { BIZ } from '../../../shared/bizInfo';
 
 /** 사업자 정보 값은 shared/bizInfo.ts 에 (서버 메일 양식도 같은 값을 씀) */
 export { BIZ };

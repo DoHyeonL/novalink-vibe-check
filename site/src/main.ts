@@ -1,16 +1,17 @@
 // 시작점: 클릭·키보드 이벤트를 한 곳에서 받아 화면별 동작으로 나눠요.
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
 import { be, S, startMe } from './store';
+import { initHeader } from './lib/header';
 import { modal, ui, go, render, openDetail, closeDetail } from './router';
-import { SUPABASE_SQL } from './data';
-import { initScrollFx } from './scope';
-import { reducedMotion } from './util';
+import { SUPABASE_SQL } from './shared/data';
+import { initHomeEvents } from './home/home';
+import { reducedMotion } from './lib/util';
 import { leave, mustAsk, discard, mailForm } from './pages/mypage';
-import { EXPIRED } from './backend';
-import { captureVisit } from './visit';
+import { EXPIRED } from './api/backend';
+import { captureVisit } from './lib/visit';
 
 captureVisit(); // 유입 경로 (진단 신청 때 같이 보냄 → 구글 시트)
-initScrollFx(); // 하단 사업자 정보 줄은 빌드 때 HTML에 미리 들어가요(src/biz.ts)
+initHomeEvents(); // 홈 스크롤·화면 크기 이벤트 (홈 섹션 HTML·하단 사업자 정보는 빌드 때 미리 들어가요)
 
 /** 노바링크 카카오톡 채널 1:1 상담 (공홈과 같은 채널) */
 const KAKAO_CHAT = 'https://pf.kakao.com/_xmZLmX/chat';
@@ -118,4 +119,5 @@ addEventListener(EXPIRED, () => {
   go('login');
 });
 // 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보. 탭을 닫았다 다시 열었으면 로그아웃, store.ts startMe)
+initHeader();
 startMe().then(render);
