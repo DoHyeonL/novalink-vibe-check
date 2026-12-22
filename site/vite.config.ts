@@ -33,7 +33,7 @@ function prerender(site: string): Plugin {
     async transformIndexHtml(html) {
       const { homeHtml, bizHtml, jsonLd } = await load();
       html = fill(html, /<main id="view"><\/main>/, homeHtml());
-      html = fill(html, /<p id="bizInfo"><\/p>/, bizHtml());
+      html = fill(html, /<div id="bizInfo" class="ft-biz"><\/div>/, bizHtml());
 
       const head = [
         site && `<link rel="canonical" href="${site}/">`,

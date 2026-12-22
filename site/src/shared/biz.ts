@@ -10,6 +10,17 @@ export const coRef = (): string => esc(BIZ.name!.endsWith(')') ? BIZ.name!.slice
 export const T=(s: string)=>`<span class="todo">[${s}]</span>`;
 export const B=(k: string,label: string)=>BIZ[k]?esc(BIZ[k]):T(label);
 
-/** 하단 띠 사업자 정보 줄 */
-export const bizHtml = (): string =>
-  `${esc(BIZ.name)} · 대표자 ${B('ceo','대표자명')} · 사업자등록번호 ${B('regNo','000-00-00000')} · 통신판매업 신고 ${B('mailOrder','제0000-지역-0000호')}<br>${B('addr','사업장 주소')} · ${B('tel','전화')} · ${B('mail','이메일')} · 호스팅 제공 ${B('host','호스팅 업체')}`;
+/** 하단 띠 사업자 정보: 상호 한 줄 + 항목·값 목록(모바일은 두 칸 표, PC는 이어서). 전화·메일은 눌러서 바로 연결 */
+export const bizHtml = (): string => {
+  const link = (k: string, label: string, href: string): string => BIZ[k] ? `<a href="${href}${esc(BIZ[k]!.replace(/\s/g, ''))}">${esc(BIZ[k])}</a>` : T(label);
+  const rows: [string, string][] = [
+    ['대표자', B('ceo', '대표자명')],
+    ['사업자등록번호', B('regNo', '000-00-00000')],
+    ['통신판매업 신고', B('mailOrder', '제0000-지역-0000호')],
+    ['주소', B('addr', '사업장 주소')],
+    ['전화', link('tel', '전화', 'tel:')],
+    ['이메일', link('mail', '이메일', 'mailto:')],
+    ['호스팅 제공', B('host', '호스팅 업체')],
+  ];
+  return `<p class="ft-co">${esc(BIZ.name)}</p><dl>${rows.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
+};
