@@ -12,7 +12,10 @@ html{scroll-padding-top:80px}
 a{color:inherit}
 h1,h2,h3,p{margin:0}
 .wrap{max-width:1320px;margin:0 auto;padding:0 clamp(16px,4vw,56px)}
-.band{padding:clamp(64px,8vw,104px) 0}.alt{background:var(--sf)}.inv{background:var(--dark);color:#F2F2EF}
+.band{padding:clamp(64px,8vw,104px) 0}.alt{background:light-dark(#F5F7FA,#161A20)}.sc-blue{background:radial-gradient(ellipse 65% 85% at 100% 0%,light-dark(rgba(90,160,255,.30),rgba(60,120,255,.22)),transparent 70%),radial-gradient(ellipse 50% 60% at 0% 100%,light-dark(rgba(120,200,255,.16),rgba(60,140,255,.10)),transparent 70%),light-dark(#F7FAFF,#121722)}
+/* 셀프체크: 노바링크 점 무늬, 오른쪽 위만 또렷하고 나머지로 갈수록 옅어짐 */
+.sc-blue{position:relative;isolation:isolate}
+.sc-blue::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(circle,light-dark(rgba(45,107,255,.4),rgba(143,180,255,.3)) 1.4px,transparent 1.9px);background-size:18px 18px;-webkit-mask-image:radial-gradient(ellipse 75% 90% at 100% 0%,#000 0%,rgba(0,0,0,.4) 45%,rgba(0,0,0,.08) 100%);mask-image:radial-gradient(ellipse 75% 90% at 100% 0%,#000 0%,rgba(0,0,0,.4) 45%,rgba(0,0,0,.08) 100%)}.inv{background:var(--dark);color:#F2F2EF}
 h2.t{font-size:clamp(28px,3.6vw,40px);line-height:1.3;font-weight:700;text-wrap:balance}
 .lead{font-size:18px;color:var(--mut);margin-top:14px;max-width:660px}
 .g{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
@@ -49,6 +52,14 @@ header.hide{transform:translateY(-100%)}
 .pill i{width:8px;height:8px;border-radius:50%;background:#2d6bff}
 .hero h1{font-size:clamp(36px,5vw,56px);line-height:1.22;letter-spacing:-.02em;margin-top:24px;text-wrap:balance}
 mark{background:var(--lime);color:#fff;padding:0 6px}
+/* 히어로 강조: 처음 들어오면 형광펜처럼 왼쪽에서 오른쪽으로 칠해지고, 칠해진 자리의 글자가 바로 흰색(한 번, 0.7초)
+   층: ① 흰 글자(칠한 만큼) ② 검정 글자(전체) — 둘 다 글자 모양으로만 보임 ③ 파란 형광펜(칠한 만큼) */
+.hz h1 mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+@supports (background-clip:text) or (-webkit-background-clip:text){
+  .hz h1 mark{color:transparent;-webkit-text-fill-color:transparent;background-image:linear-gradient(#fff,#fff),linear-gradient(var(--ink),var(--ink)),linear-gradient(var(--lime),var(--lime));background-repeat:no-repeat;background-position:0 0;background-size:100% 100%;-webkit-background-clip:text,text,padding-box;background-clip:text,text,padding-box;animation:heroHl .7s cubic-bezier(.65,0,.35,1) .35s both}
+}
+@keyframes heroHl{from{background-size:0% 100%,100% 100%,0% 100%}to{background-size:100% 100%,100% 100%,100% 100%}}
+@media(prefers-reduced-motion:reduce){.hz h1 mark{animation:none}}
 .chk{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:26px;font-weight:500}
 .chk span{display:inline-flex;align-items:center;gap:8px}
 .cta{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;margin-top:34px}
@@ -175,7 +186,7 @@ body{font-family:'SUIT',system-ui,sans-serif;font-size:17px;letter-spacing:-0.01
 .hd{min-height:72px}
 .band{padding:clamp(96px,12vw,168px) 0}
 .head{margin-bottom:clamp(48px,6vw,80px)}.head.center{text-align:center}.head.center .lead{margin-left:auto;margin-right:auto}
-.lab{display:inline-block;font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#fff;background:#5b8cff;border-radius:999px;padding:8px 18px;margin-bottom:24px}
+.lab{display:inline-block;font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#fff;background:#2a5ff0;border-radius:999px;padding:8px 18px;margin-bottom:24px}
 .inv .lab{background:#fff;color:#1f4fe0}
 h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-spacing:-0.04em}
 /* 제목 둘째 줄: 노바링크 파랑 (어두운 바탕·다크 모드는 연한 파랑) */
@@ -266,6 +277,11 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
   .rp-scroll.on .rp-h .t2{white-space:nowrap;display:inline-block}
   /* 위로 스크롤하면 내려오는 머리줄(72px)에 가리지 않게 오른쪽 칸만 그만큼 내림, 메모는 설명과 조금 더 띄움 */
   .rp-scroll.on .rp-win,.rp-scroll.on .rp-x,.rp-scroll.on .rp-stage{height:100%}
+  /* 결과물 섹션 바탕: 아주 옅은 모눈, 가장자리로 갈수록 흐려짐(문서·오른쪽 칸 위치·크기는 그대로) */
+  /* 고정 화면 안에 이미 아래 여백이 있어 섹션 아래 여백은 뺌(다음 섹션과 거리) */
+  #report:has(.rp-scroll.on){padding-bottom:0}
+  .rp-scroll.on .rp-pin{isolation:isolate}
+  .rp-scroll.on .rp-pin::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(light-dark(rgba(45,107,255,.07),rgba(143,180,255,.06)) 1px,transparent 1px),linear-gradient(90deg,light-dark(rgba(45,107,255,.07),rgba(143,180,255,.06)) 1px,transparent 1px);background-size:32px 32px;background-position:center;-webkit-mask-image:radial-gradient(ellipse 70% 75% at 50% 50%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 70% 75% at 50% 50%,#000 30%,transparent 100%)}
   .rp-scroll.on .rp-pg{align-self:center}
   /* 3·4쪽 검은 상자만 조금 아래로(오른쪽 세 번째 설명 선이 상자가 아니라 흰 문서에 닿게). 문서 위치·크기는 그대로 */
   .rp-scroll.on .rp-pg[data-pg="2"] .rp-ai,.rp-scroll.on .rp-pg[data-pg="3"] .rp-ai{transform:translateY(40px)}
@@ -373,7 +389,7 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rlb-prev,.rlb-next{position:fixed;top:50%;transform:translateY(-50%)}.rlb-prev{right:calc(50% + min(430px,50vw - 104px) + 20px)}.rlb-next{left:calc(50% + min(430px,50vw - 104px) + 20px)}
 .stats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(64px,8vw,104px)}
 .stats>div{padding:0 clamp(16px,3vw,40px);border-left:1px solid var(--ln)}.stats>div:first-child{padding-left:0;border-left:0}
-.sn{font-size:clamp(36px,4.4vw,52px);font-weight:800;letter-spacing:-0.04em;line-height:1.1}.sn em{font-style:normal;font-size:.55em;color:light-dark(#1f4fe0,#8fb4ff);margin-left:2px}
+.sn{font-size:clamp(36px,4.4vw,52px);font-weight:900;letter-spacing:-0.03em;line-height:1.1}.sn em{font-style:normal;font-size:.55em;color:light-dark(#1f4fe0,#8fb4ff);margin-left:2px}
 .sl{font-weight:700;margin-top:10px}.sd{font-size:15px;color:var(--mut);margin-top:2px}
 @media(max-width:700px){.stats{grid-template-columns:minmax(0,1fr);gap:28px}.stats>div{padding:0;border-left:0;border-top:1px solid var(--ln);padding-top:24px}.stats>div:first-child{border-top:0;padding-top:0}}
 /* marquee spacing */

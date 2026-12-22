@@ -2,7 +2,7 @@
 // 문구는 아래 HTML 을 고치면 돼요. 빌드할 때 그대로 페이지에 들어가요(검색 노출).
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-export const processHtml = (): string => `<section class="band alt">
+export const processHtml = (): string => `<section class="band">
 <div class="wrap head center">
 <span class="lab">7영업일이면 보고서가 와요</span>
 <h2 class="t">결제부터 보고서까지<br><span class="t2">마이페이지에서 한눈에.</span></h2>

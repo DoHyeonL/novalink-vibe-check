@@ -7,7 +7,7 @@ import { reducedMotion } from '../lib/util';
 const itemsHtml = (): string =>
   FAQ.map(f => `<details><summary>${f[0]}</summary><div class="fa"><p>${f[1]}</p></div></details>`).join('');
 
-export const faqHtml = (): string => `<section class="band" id="faq">
+export const faqHtml = (): string => `<section class="band alt" id="faq">
 <div class="wrap faq">
 <div class="fh"><h2 class="t">자주 묻는 <br><span class="t2">질문</span></h2><p class="lead">더 궁금한 점은 로그인 후 마이페이지에서 문의할 수 있습니다.</p></div>
 <div class="fl" id="faqList">${itemsHtml()}</div>
