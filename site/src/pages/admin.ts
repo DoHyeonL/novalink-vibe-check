@@ -8,12 +8,12 @@
 // - 환불은 나이스페이 취소 API를 서버에서 호출한 뒤 성공했을 때만 기록
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 서버를 거쳐 받을 수 있어요
 import { S, be, me } from '../store';
-import type { AdminOrder, Res } from '../backend';
+import type { AdminOrder, Res } from '../api/backend';
 import { view, ui, need, render, ask, openDetail, closeDetail } from '../router';
-import type { Project } from '../types';
-import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../util';
+import type { Project } from '../shared/types';
+import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../lib/util';
 import { busy } from './auth';
-import { refundReasonsFor, bankLine } from '../data';
+import { refundReasonsFor, bankLine } from '../shared/data';
 
 /** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
 const REPORT_MAX = 20 * 1024 * 1024;

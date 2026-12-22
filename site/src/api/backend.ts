@@ -2,7 +2,7 @@
 //   - http.ts: 진짜 서버(server/) API 호출 → 실서비스.  VITE_API=1 npm run build (개발: VITE_API=1 npm run dev, 서버 8787 함께)
 //   - demo.ts: 브라우저 localStorage 안에서만 도는 체험판 → 서버 없이 화면만 올릴 때(PG 심사 등). 기본값
 // 화면(pages/)은 어느 쪽인지 모르고 이 모양으로만 불러요. 실패 문구는 서버와 같은 문장을 써요.
-import type { Project, ProjectInfo, TaxInfo } from './types';
+import type { Project, ProjectInfo, TaxInfo } from '../shared/types';
 
 /** 서버가 "로그인해 주세요(401)"라고 답했을 때 window 에 보내는 이벤트 이름 (main.ts 가 받아 로그인 화면으로) */
 export const EXPIRED = 'nv-expired';

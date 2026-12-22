@@ -1,9 +1,9 @@
 // 화면이 보는 데이터 (로그인한 회원, 내 신청, 관리자 목록). 화면을 그리기 전에 router.ts 가 필요한 것만 받아 둬요.
 // 데이터를 바꾸는 일은 전부 be(backend) 를 거쳐요: 실서비스는 서버 API(http.ts), 서버 없이 올릴 때는 체험판(demo.ts).
-import type { Backend, Me, AdminOrder } from './backend';
-import type { Project } from './types';
-import { demo } from './demo';
-import { http } from './http';
+import type { Backend, Me, AdminOrder } from './api/backend';
+import type { Project } from './shared/types';
+import { demo } from './api/demo';
+import { http } from './api/http';
 
 /** VITE_API=1 로 빌드하면 서버 연결, 아니면 체험판. 실서비스 빌드에서는 demo.ts 가 빈 자리(demo-off.ts)로 바뀜 (vite.config.ts) */
 export const be: Backend = import.meta.env.VITE_API === '1' ? http : demo;

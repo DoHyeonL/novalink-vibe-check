@@ -1,6 +1,6 @@
 // 방문 출처를 처음 연 화면에서 한 번 붙잡아 둠 (흐름 · 한계는 shared/visit.ts). 진단 신청 때 같이 보냄 → 구글 시트 유입 열
 // sessionStorage: 사이트 안에서 화면을 옮기면 주소의 UTM 이 사라지고 직전 주소도 바뀌어서, 첫 진입 값을 이 탭에 보관(덮어쓰지 않음)
-import type { Visit } from '../../shared/visit';
+import type { Visit } from '../../../shared/visit';
 
 const KEY = 'novalink:visit';
 const URL_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'] as const;

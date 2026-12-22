@@ -1,9 +1,9 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
 import { be, me, loadMe } from '../store';
 import { view, ui, goReplace } from '../router';
-import { $, esc } from '../util';
-import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../form';
-import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../validate';
+import { $, esc } from '../lib/util';
+import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../lib/form';
+import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../shared/validate';
 
 /** 누르는 동안 버튼을 막아 두 번 보내지 않게 (끝나면 풀기) */
 export const busy = (f: HTMLFormElement, on: boolean): void => {

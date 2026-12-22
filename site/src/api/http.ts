@@ -1,8 +1,8 @@
 // 진짜 서버(server/) API 를 부르는 backend 구현. 로그인은 서버가 준 쿠키(HttpOnly)로만 확인해요.
 // 화면은 어떤 값도 믿게 하지 않아요: 금액·관리자 여부·처리 기록은 전부 서버가 정해요.
 import { type Backend, type Fail, type Me, type AdminOrder, EXPIRED } from './backend';
-import type { Project } from './types';
-import { readVisit } from './visit';
+import type { Project } from '../shared/types';
+import { readVisit } from '../lib/visit';
 
 const OFFLINE = '연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.';
 

@@ -4,7 +4,7 @@
  * - 화면에 보일 때만 그림(IntersectionObserver), 초당 30장, 움직임 줄이기 설정이면 한 장만
  * - 캔버스는 섹션 안에서 화면 높이만큼 고정(sticky)이라 긴 스크롤 내내 같은 자리
  */
-import { reducedMotion } from './util';
+import { reducedMotion } from '../lib/util';
 
 const BLUE = '110,150,255';
 
@@ -41,7 +41,7 @@ function draw(cx: CanvasRenderingContext2D, W: number, H: number, t: number) {
   cx.stroke();
 }
 
-export function scopeBg(): void {
+export function drawAreasBg(): void {
   const cv = document.getElementById('scBg') as HTMLCanvasElement | null;
   const cx = cv?.getContext('2d');
   if (!cv || !cx) return;

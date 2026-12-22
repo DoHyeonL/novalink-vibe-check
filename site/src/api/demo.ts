@@ -2,10 +2,10 @@
 // 실서비스는 http.ts 가 같은 일을 서버 API 로 해요. 규칙·문구는 서버(server/src/routes)와 맞춰 두었어요.
 // 데모라 비밀번호를 평문으로 브라우저에 둬요. 실서비스에서는 절대 이렇게 하지 않아요.
 import type { Backend, Me, Res, AdminOrder } from './backend';
-import type { DemoState, Project, User } from './types';
-import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from './util';
-import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from './data';
-import { checkName, checkPhone, maskEmail } from './validate';
+import type { DemoState, Project, User } from '../shared/types';
+import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from '../lib/util';
+import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
+import { checkName, checkPhone, maskEmail } from '../shared/validate';
 
 const KEY = 'novalink-demo-v8'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 

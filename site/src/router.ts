@@ -1,7 +1,7 @@
 // 화면 전환 (해시 라우팅: #login, #mypage …) 과 상단 계정 영역
 import { S, be, me } from './store';
-import { esc, $ } from './util';
-import { home } from './pages/home';
+import { esc, $ } from './lib/util';
+import { home } from './home/home';
 import { login, signup, find, findEmail } from './pages/auth';
 import { checkout, payDone, payFail } from './pages/checkout';
 import { mypage } from './pages/mypage';
@@ -89,11 +89,12 @@ export const closeDetail = (): boolean => {
   return true;
 };
 
-/** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false */
+/** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false.
+   그 화면(#checkout 등)을 기록에서 로그인으로 바꿔 끼움 — 쌓으면 뒤로 가기가 그 화면으로 돌아가 다시 로그인으로 보내서 빠져나갈 수 없었어요 */
 export const need = (r: string): boolean => {
   if (!me()) {
     ui.after = r;
-    go('login');
+    goReplace('login');
     return false;
   }
   return true;
