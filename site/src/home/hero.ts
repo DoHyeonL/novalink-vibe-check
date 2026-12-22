@@ -15,7 +15,7 @@ export const heroHtml = (): string => `<section class="hz">
 </div>
 <div class="wrap"><div class="stats">
 <div><p class="sn">110,000<em>원</em></p><p class="sl">진단 비용</p><p class="sd">VAT 별도 · 결제 금액 121,000원</p></div>
-<div><p class="sn">0<em>원</em></p><p class="sl"><span class="pc-only">추가 계약 의무</span><span class="m-only">추가 계약 없음</span></p><p class="sd">진단만 받고 끝내도 됩니다</p></div>
-<div><p class="sn">1<em>:</em>1</p><p class="sl"><span class="pc-only">실무 개발자 직접 검토</span><span class="m-only">1:1 직접 검토</span></p><p class="sd">자동 점검 도구가 놓치는 부분까지 사람이 봅니다</p></div>
+<div><p class="sn">0<em>원</em></p><p class="sl">추가 계약 의무</p><p class="sd">진단만 받고 끝내도 됩니다</p></div>
+<div><p class="sn">1<em>:</em>1</p><p class="sl">실무 개발자 직접 검토</p><p class="sd">자동 점검 도구가 놓치는 부분까지 사람이 봅니다</p></div>
 </div></div>
 </section>`;

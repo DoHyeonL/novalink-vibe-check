@@ -332,6 +332,15 @@ function autoTick(): void {
   if (!sc) return; // 홈이 아님
   if (document.hidden || lbOpen()) return autoArm();
   const r = sc.getBoundingClientRect(), next = (cur + 1) % TABS.length;
+  // 모바일(860 이하): 문서 줄을 다음 쪽으로 밀어 줌 → 줄의 스크롤에서 쪽 표시·메모가 함께 바뀜(initMobile)
+  const stage = !matchMedia('(min-width: 861px)').matches && sc.querySelector<HTMLElement>('.rp-stage');
+  if (stage) {
+    if (r.top < innerHeight / 2 && r.bottom > innerHeight / 2) {
+      const c = stage.children as HTMLCollectionOf<HTMLElement>;
+      stage.scrollTo({ left: c[next].offsetLeft - c[0].offsetLeft, behavior: 'smooth' });
+    }
+    return autoArm();
+  }
   if (matchMedia(PIN).matches && r.top <= 1 && r.bottom >= innerHeight - 1) {
     const len = sc.offsetHeight - innerHeight;
     quietScroll();
@@ -400,6 +409,8 @@ export function initReport(): void {
     else body.querySelectorAll('.rp-draw').forEach(p => p.classList.remove('rp-draw'));
   }), { threshold: 0.25 }).observe(body);
   body.addEventListener('pointerdown', autoArm);
+  const narrow = (): boolean => !matchMedia('(min-width: 861px)').matches;
+  initMobile(body, narrow);
   document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.addEventListener('click', () => {
     const i = Number(b.dataset.rp);
     autoArm();
@@ -423,6 +434,31 @@ export function initReport(): void {
   addEventListener('resize', refit);
   document.fonts?.ready.then(fit);
   refit(); on(); autoArm();
+}
+
+/* ── 모바일(860 이하) ──
+   쪽 전체를 줄여 카드에 통째로 보이고, 아래에 그 쪽 메모 3개.
+   문서 줄을 옆으로 밀면 쪽이 바뀌고(쪽 표시·메모가 따라 바뀜), 쪽 번호를 누르면 그 쪽으로, 문서를 누르면 크게 보기 */
+const LB_PAGE = [1, 2, 3, 5]; // 탭 순서 → 크게 보기 쪽 번호(문서 아래 foot 번호와 같음)
+function initMobile(body: HTMLElement, narrow: () => boolean): void {
+  const stage = $('.rp-stage', body);
+  if (!stage) return;
+  const step = (): number => { const c = stage.children as HTMLCollectionOf<HTMLElement>; return c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : 1; };
+  let raf = 0;
+  stage.addEventListener('touchstart', autoArm, { passive: true });
+  stage.addEventListener('scroll', () => {
+    if (raf || !narrow()) return;
+    raf = requestAnimationFrame(() => { raf = 0; setPage(Math.max(0, Math.min(stage.children.length - 1, Math.round(stage.scrollLeft / step())))); });
+  }, { passive: true });
+  stage.addEventListener('click', e => {
+    const pg = (e.target as Element).closest<HTMLElement>('.rp-pg');
+    if (pg && narrow()) openLb(LB_PAGE[Number(pg.dataset.pg)] ?? 1, pg);
+  });
+  document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.addEventListener('click', e => {
+    if (!narrow()) return;
+    e.stopImmediatePropagation();
+    stage.scrollTo({ left: step() * Number(b.dataset.rp), behavior: 'smooth' });
+  }, { capture: true }));
 }
 
 /* ── 크게 보기 ── */
