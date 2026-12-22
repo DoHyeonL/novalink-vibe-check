@@ -186,7 +186,7 @@ body{font-family:'SUIT',system-ui,sans-serif;font-size:17px;letter-spacing:-0.01
 .hd{min-height:72px}
 .band{padding:clamp(96px,12vw,168px) 0}
 .head{margin-bottom:clamp(48px,6vw,80px)}.head.center{text-align:center}.head.center .lead{margin-left:auto;margin-right:auto}
-.lab{display:inline-block;font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#fff;background:#2a5ff0;border-radius:999px;padding:8px 18px;margin-bottom:24px}
+.lab{display:inline-block;font-size:14px;font-weight:700;letter-spacing:-0.01em;color:#2a5ff0;background:#e8efff;border-radius:999px;padding:6px 14px;margin-bottom:20px}
 .inv .lab{background:#fff;color:#1f4fe0}
 h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-spacing:-0.04em}
 /* 제목 둘째 줄: 노바링크 파랑 (어두운 바탕·다크 모드는 연한 파랑) */
@@ -195,7 +195,6 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 /* 긴 안내 문단: 마지막 줄에 한 단어만 남지 않게 */
 .close p,.more,.tl p,.ex li,.pb-s,.vs-st li span{text-wrap:pretty}
 .inv .lead{color:#B5B5B0}
-.pre{font-size:18px;color:var(--mut);margin-bottom:14px;line-height:1.7}
 .close{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;margin-top:clamp(48px,6vw,72px);padding-top:36px;border-top:1px solid var(--ln)}
 .inv .close{border-color:#2C2C2C}
 .close p{font-size:18px;line-height:1.7;color:var(--mut)}.close p b{color:var(--ink);font-size:21px}.inv .close p{color:#D6D6D2}.inv .close p b{color:#fff}
@@ -207,7 +206,11 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .hz::after{content:'';position:absolute;width:640px;height:640px;right:-120px;top:-160px;background:radial-gradient(circle,color-mix(in srgb,var(--lime) 45%,transparent),transparent 65%);opacity:.45;pointer-events:none}
 .hero{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:64px;align-items:center;padding-top:0;padding-bottom:0}
 .hero .hl{flex:1 1 520px}
-.hero h1{font-size:clamp(40px,5.4vw,64px);line-height:1.2;letter-spacing:-0.045em;font-weight:800;margin:0}
+/* 히어로 제목 크기는 원링크(one.novalink.co.kr .t-display)와 같게: 34 → 768px 이상 52 → 1024px 이상 56(원링크 60에서 사용자 조정), 767px 이하 32 */
+.hero h1{font-size:34px;line-height:1.22;letter-spacing:-0.04em;font-weight:800;margin:0}
+@media(min-width:768px){.hero h1{font-size:52px}}
+@media(min-width:1024px){.hero h1{font-size:56px}}
+@media(max-width:767px){.hero h1{font-size:32px;line-height:1.3}}
 .hero .lead{font-size:19px;color:var(--mut);opacity:1;text-wrap:balance}
 .cta{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;margin-top:40px}
 .rep{flex:1 1 380px;max-width:500px;min-height:440px}
@@ -226,11 +229,20 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 /* 결과물: 샘플 보고서 네 쪽 + 쪽마다 바뀌는 메모 (src/home/report.ts) */
 .rp-t{font-size:clamp(30px,3.4vw,42px);line-height:1.28;font-weight:800;letter-spacing:-0.035em;text-wrap:balance}
 .rp-d{margin-top:20px;font-size:18px;line-height:1.7;color:var(--mut);text-wrap:pretty}
-.rp-body{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,360px);grid-template-areas:"x h" "x s";grid-template-rows:auto 1fr;column-gap:clamp(56px,5.5vw,88px)}
+.rp-body{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,360px);grid-template-areas:"h h" "x s";grid-template-rows:auto 1fr;column-gap:clamp(56px,5.5vw,88px)}
 .rp-h{grid-area:h;margin-bottom:32px}.rp-win{grid-area:x;position:relative;min-width:0}.rp-x{min-width:0}
 .rp-side{grid-area:s}
 .rp-lines{position:absolute;inset:0;z-index:2;width:100%;height:100%;overflow:visible;pointer-events:none;fill:none;stroke:#7aa2ff;stroke-width:1.5;stroke-linecap:round}
 .rp-lines .b{fill:#2d6bff;stroke:none}
+/* 진단 영역 → 결과물 전환: 두 섹션이 같은 색(--fd-*, report.ts initFade 가 스크롤마다 넣음)을 함께 써서 경계 없이 물듦. 값이 없으면 원래 색 */
+#scope{background:var(--fd-bg,var(--dark));color:var(--fd-fg,#F2F2EF)}
+#scope .lead{color:var(--fd-mu,#B5B5B0)}
+#scope .close{border-color:var(--fd-ln,#2C2C2C)}
+#scope .close p{color:var(--fd-p,#D6D6D2)}#scope .close p b{color:var(--fd-fg,#fff)}
+#scope .more{color:var(--fd-sub,#9A9A95)}
+#report{background:var(--fd-bg,var(--bg))}
+#report .rp-h .t,#report .rp-more{color:var(--fd-fg,var(--ink))}
+#report .rp-h .lead{color:var(--fd-mu,var(--mut))}
 .rp-x{position:relative;min-width:0}
 /* 쪽 탭 */
 .rp-tabs{position:absolute;z-index:2;left:clamp(24px,3.2vw,56px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;width:max-content;white-space:nowrap}
@@ -263,17 +275,20 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-notes b{display:block;margin-bottom:3px;font-size:16px;color:var(--ink);letter-spacing:-0.01em}
 .rp-on-side .rp-notes.on{display:block;position:absolute;inset:0}
 .rp-on-side .rp-notes li{position:absolute;left:0;right:0}
+.rp-bx{display:none}.rp-bx.on{display:block;animation:rpNote .5s ease}
+.rp-side .rp-ai{margin:16px 0 0}
+.rp-on-side .rp-bxs{position:absolute;left:0;right:0}.rp-on-side .rp-ai{margin:0}
 .rp-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:24px}
 .rp-on-side .rp-acts{position:absolute;left:0;right:0;margin:0;justify-content:center;padding-top:28px}
 .rp-on-side .rp-acts::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:var(--ln)}
 /* PC: 섹션을 화면에 고정, 스크롤 450px 마다 한 쪽. 문서는 한 쪽 전체가 보이게 줄임 (report.ts fit) */
 @media(min-width:861px) and (min-height:640px){
-  .rp-scroll.on .rp-pin{--rp-dn:clamp(0px,40vh - 320px,40px);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:calc(24px + var(--rp-dn)) 0 48px;box-sizing:border-box}
+  .rp-scroll.on .rp-pin{--rp-dn:clamp(0px,40vh - 320px,40px);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:clamp(88px,13vh,140px) 0 clamp(40px,7vh,88px);box-sizing:border-box}
   .rp-scroll.on{height:calc(100vh + 1800px)}
   .rp-scroll.on .rp-body{width:100%;box-sizing:border-box;max-width:1600px}
-  .rp-scroll.on .rp-body{flex:1 1 auto;min-height:0;grid-template-columns:max-content minmax(0,560px);grid-template-areas:"x h" "x s" ". .";grid-template-rows:auto minmax(0,1fr) max(0px,82px - var(--rp-dn));column-gap:clamp(48px,4vw,72px);justify-content:center}
+  .rp-scroll.on .rp-body{flex:1 1 auto;min-height:0;grid-template-columns:max-content minmax(0,560px);grid-template-areas:"h h" "x s" ". .";grid-template-rows:auto minmax(0,1fr) 0px;column-gap:clamp(48px,4vw,72px);justify-content:center}
   .rp-scroll.on .rp-pg{width:760px}
-  .rp-scroll.on .rp-h{margin-bottom:48px}
+  .rp-scroll.on .rp-h{margin-bottom:clamp(24px,4.5vh,48px)}
   .rp-scroll.on .rp-h .t2{white-space:nowrap;display:inline-block}
   /* 위로 스크롤하면 내려오는 머리줄(72px)에 가리지 않게 오른쪽 칸만 그만큼 내림, 메모는 설명과 조금 더 띄움 */
   .rp-scroll.on .rp-win,.rp-scroll.on .rp-x,.rp-scroll.on .rp-stage{height:100%}
@@ -283,8 +298,6 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
   .rp-scroll.on .rp-pin{isolation:isolate}
   .rp-scroll.on .rp-pin::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(light-dark(rgba(45,107,255,.07),rgba(143,180,255,.06)) 1px,transparent 1px),linear-gradient(90deg,light-dark(rgba(45,107,255,.07),rgba(143,180,255,.06)) 1px,transparent 1px);background-size:32px 32px;background-position:center;-webkit-mask-image:radial-gradient(ellipse 70% 75% at 50% 50%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 70% 75% at 50% 50%,#000 30%,transparent 100%)}
   .rp-scroll.on .rp-pg{align-self:center}
-  /* 3·4쪽 검은 상자만 조금 아래로(오른쪽 세 번째 설명 선이 상자가 아니라 흰 문서에 닿게). 문서 위치·크기는 그대로 */
-  .rp-scroll.on .rp-pg[data-pg="2"] .rp-ai,.rp-scroll.on .rp-pg[data-pg="3"] .rp-ai{transform:translateY(40px)}
 }
 .rp-acts .rp-more{margin-left:0}
 
@@ -313,6 +326,14 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-anim .rp-draw .rp-hl{background-size:100% 48%}
 @media(prefers-reduced-motion:reduce){.rp-anim .rp-hl{transition:none;background-size:100% 48%}}
 .rp-doc{position:relative}
+/* 3·4쪽: 1·2쪽 높이에 맞춰 자르고(report.ts fit), 넘치는 내용은 아래로 서서히 흐려짐. 쪽 번호 줄은 그대로.
+   왼쪽으로 24px 넓혀 자름 → 섹션 번호(큰 옅은 숫자, 왼쪽으로 튀어나옴)가 잘리지 않게 */
+.rp-doc:has(.rp-clip){display:flex;flex-direction:column}
+.rp-clip{flex:1 1 auto;min-height:0;overflow:hidden;margin-left:-24px;padding-left:24px;-webkit-mask-image:linear-gradient(#000 calc(100% - 160px),transparent);mask-image:linear-gradient(#000 calc(100% - 160px),transparent)}
+.rp-evh{margin:22px 0 8px;font-size:14px;font-weight:700;color:var(--ink)}
+.rp-ev{margin:0;padding:14px 18px;border-radius:8px;background:#f6f8fb;border:1px solid var(--line);font:12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#3f4652;white-space:pre-wrap;word-break:break-all}
+.rp-next{margin-top:40px;padding-top:28px;border-top:1px dashed var(--line)}
+.rp-tag-h{background:#ffe6e4;color:#d23a32}
 .rp-ai{position:relative;z-index:3;margin:-56px -20px 0 28px;border-radius:12px;background:#14161a;color:#e8eaee;box-shadow:0 2px 6px rgba(16,24,40,.1),0 36px 70px -20px rgba(16,24,40,.5)}
 .rp-aih{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:700}
 .rp-res{display:grid;gap:8px;list-style:none;margin:0;padding:14px 18px 16px;border-top:1px solid rgba(255,255,255,.08);font-size:14.5px;font-weight:600;color:#7ee2a8}
@@ -333,8 +354,9 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-how li::before{content:counter(h);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;transform:translateY(1px)}
 .rp-foot{display:flex;justify-content:space-between;margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
 /* 쪽 안 공통: 장 제목, 위험도 표시 */
-.rp-sec{display:flex;align-items:baseline;gap:12px;margin:32px 0 20px;font-size:22px;font-weight:800;color:var(--ink);letter-spacing:-0.03em}
-.rp-sec span{font-size:15px;font-weight:800;color:#2d6bff;font-variant-numeric:tabular-nums}
+.rp-sec{display:grid;align-items:baseline;isolation:isolate;margin:28px 0 18px;font-size:24px;font-weight:800;line-height:1.2;color:var(--ink);letter-spacing:-0.035em}.rp-sec>*{grid-area:1/1}
+/* 원본 보고서(tools/report/template.html h2 i)처럼 큰 옅은 번호를 제목 뒤에 깔고 제목과 밑줄 맞춤 */
+.rp-sec i{position:relative;z-index:-1;margin-left:-16px;font-style:normal;font-size:96px;font-weight:800;line-height:1;letter-spacing:-0.055em;color:#e2eaff;font-variant-numeric:tabular-nums;pointer-events:none;user-select:none}
 .rp-sv{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:46px;padding:1px 10px 0;border-radius:999px;font-size:12.5px;font-weight:700;line-height:1;white-space:nowrap}
 .rp-sv.c{background:#e5484d;color:#fff}.rp-sv.h{background:#ffe6e4;color:#d23a32}.rp-sv.m{background:#e3f5ea;color:#23784a}.rp-sv.i{background:#e8efff;color:#3461d6}
 /* ① 한눈에 보는 결과 */
@@ -353,7 +375,9 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-sub{margin:24px 0 8px;font-size:15px;font-weight:700;color:var(--ink)}
 .rp-first{list-style:none;margin:0;padding:0}
 .rp-first li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14.5px;color:var(--ink)}
-.rp-first i,.rp-chk i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f1f3f7;font-style:normal;font-size:12px;font-weight:700;color:var(--sub)}
+/* 원본처럼: 먼저 고칠 것은 옅은 동그라미 + 진한 숫자, 항목별 결과는 동그라미 없이 회색 숫자 */
+.rp-first i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f5f7fa;font-style:normal;font-size:13px;font-weight:700;color:var(--ink)}
+.rp-chk i{font-style:normal;font-size:13.5px;text-align:center;color:var(--sub);font-variant-numeric:tabular-nums}
 /* ② 항목별 결과 */
 .rp-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .rp-sum span{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700}
@@ -471,11 +495,17 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 @media(max-width:700px){.trust{grid-template-columns:minmax(0,1fr);gap:36px}.trust>div{border-left:0}}
 /* faq */
 .faq{display:flex;flex-wrap:wrap;gap:clamp(40px,6vw,96px)}
-.fh{flex:1 1 280px}.fh .lead{font-size:16px}
+.fh{flex:1 1 280px}
+/* FAQ 제목 뒤 큰 옅은 글자(샘플 보고서 섹션 번호 .rp-sec i 와 같은 방식): 제목이 글자 아랫부분 위에 겹침. 글자는 CSS 장식이라 검색에 안 잡힘.
+   영문은 SUIT(한글 글꼴)가 둥글고 넓게 나와 기기 영문 글꼴로(윈도우 Segoe UI, 애플 SF) — 글꼴 파일 추가 없음 */
+#faq .fh{position:relative;isolation:isolate}
+#faq .fh::before{content:"FAQ";position:absolute;z-index:-1;left:-0.06em;top:0;transform:translateY(-42%);font:700 clamp(100px,11vw,168px)/1 -apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;letter-spacing:-0.04em;color:light-dark(#e2eaff,#1c2536);pointer-events:none;user-select:none}.fh .lead{font-size:16px}
 .fl{flex:999 1 520px;border-top:1px solid var(--ln)}
 summary{padding:26px 44px 26px 4px;font-size:18px}
 .fin{position:relative;overflow:hidden}.fin::before{content:'';position:absolute;left:50%;top:-240px;width:760px;height:520px;transform:translateX(-50%);background:radial-gradient(ellipse,rgba(45,107,255,.22),transparent 65%);pointer-events:none}
 .fin .wrap{position:relative}.fin .fine{color:#9A9A95}
+/* 마지막 신청: 안내 문구(VAT 별도…) 아래 ~ 하단 사업자 정보 사이를 줄임(보통 섹션 아래 여백 96~168px → 48~80px) */
+.band.fin{padding-bottom:clamp(48px,5.5vw,80px)}
 .fin h2.t{font-size:clamp(32px,4.4vw,52px)}
 /* 진단 영역(#scope): 위 제목·설명 띠와 아래 문의 띠는 화면에 고정, 그 사이에서 왼쪽 알약도 고정.
    오른쪽 내용 박스도 두 띠 사이 칸에 고정, 스크롤하면 그 자리에서 다음 박스로 페이드 전환.
@@ -596,6 +626,15 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .ab-build .ab-h{margin:0}.ab-build ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;font-weight:600}
 .ab-build li{position:relative;padding-left:14px}.ab-build li::before{content:'';position:absolute;left:0;top:50%;width:6px;height:6px;border-radius:50%;background:var(--ink);transform:translateY(-50%)}
 #about .trust{margin-top:clamp(48px,6vw,72px)}
+/* 운영사 바탕: 섹션 윗부분 가운데에서 번지는 옅은 파랑 빛(셀프체크·마지막 신청 섹션과 같은 언어), 아래로 갈수록 사라짐.
+   화면에 들어오면 한 번 천천히 밝아짐(about.ts initAbout 이 ab-anim → ab-in) */
+#about{position:relative;isolation:isolate;overflow:hidden}
+#about::before{content:"";position:absolute;z-index:-1;left:50%;top:-280px;width:min(1400px,160vw);height:820px;transform:translateX(-50%);pointer-events:none;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,light-dark(rgba(42,95,240,.16),rgba(80,130,255,.18)) 0,light-dark(rgba(90,160,255,.08),rgba(60,120,255,.08)) 45%,transparent 72%)}
+#about.ab-anim::before{opacity:0;transition:opacity 1.6s ease}
+#about.ab-anim.ab-in::before{opacity:1}
+/* 진행 과정: 회청 바탕이 위아래 끝에서 흰색으로 짧게 이어짐 → 가격(흰)·FAQ(흰) 사이에서 섹션은 또렷이, 경계선은 부드럽게 */
+.soft{--soft-c:light-dark(#EEF2F8,#161A20);--soft-h:clamp(40px,4vw,64px);background:linear-gradient(var(--bg),var(--soft-c) var(--soft-h),var(--soft-c) calc(100% - var(--soft-h)),var(--bg))}
 .logos{overflow:hidden;margin:0 0 clamp(48px,6vw,72px);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .logos ul{list-style:none;margin:0;padding:0;display:flex;gap:56px;width:max-content;animation:sl 40s linear infinite}
 .logos li{flex:none;font-size:clamp(20px,2.2vw,26px);font-weight:800;letter-spacing:-0.03em;color:light-dark(#A3A39E,#6A6A66);white-space:nowrap}
@@ -615,6 +654,9 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .vs-st li::before{content:'';position:absolute;left:0;top:18px;width:22px;height:22px;border-radius:50%;background:var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/14px no-repeat}
 .vs-st li b{display:block;width:fit-content;font-size:18px;padding:0 2px;background:linear-gradient(transparent 58%,#fff1a8 58%,#fff1a8 92%,transparent 92%)}.vs-st li span{font-size:16px;line-height:1.6;color:var(--mut)}
 @media(max-width:860px){.cv{grid-template-columns:minmax(0,1fr);gap:56px}.cv::before{display:none}}
+/* 약속 박스: 화면에 들어오면 차례로(0.15초 간격) 위에서 내려오며 나타남. about.ts initAbout 이 cv-anim → cv-in 을 붙임 */
+.cv-anim>li{opacity:0;transform:translateY(-28px);transition:opacity .6s ease calc(var(--i,0) * .15s),transform .8s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * .15s)}
+.cv-anim.cv-in>li{opacity:1;transform:none}
 .panel h3{margin-top:10px}.panel .wn{font-size:14px;font-weight:700;color:#8fb4ff}.ex{margin-top:26px}.ex li{line-height:1.5}
 .acct .um-btn{font-weight:600;color:var(--ink)}
 .um-btn svg{width:20px;height:20px;flex-shrink:0}
@@ -719,9 +761,9 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .wrap,.hz .wrap:not(.hero){padding-left:24px;padding-right:24px}
   .band{padding:72px 0}
   /* 글자: 제목 29 / 히어로 34 / 본문 16. 설명글(.lead·.pre)의 <br>은 문장 사이에만 넣어 두어 모바일에서도 문장마다 줄을 바꿈 */
-  .hero h1{font-size:34px;line-height:1.28}
+
   h2.t,.fin h2.t{font-size:29px;line-height:1.3}
-  .lead,.hero .lead,.pre{font-size:16px;line-height:1.7}
+  .lead,.hero .lead{font-size:16px;line-height:1.7}
   .close p br,.more br{display:none}
   /* 버튼 글자가 길면 칸 안에서 줄바꿈 (화면 밖으로 넘치지 않게). 두 줄 버튼(.two)은 위 줄 작게 */
   .btn{white-space:normal;text-align:center;line-height:1.35;padding-top:12px;padding-bottom:12px}
@@ -729,7 +771,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .btn.two>span:first-child{font-size:14px;font-weight:500;opacity:.85}
   .close p b+br{display:inline}
   .pc-only{display:none}.m-only{display:inline}
-  .lab{font-size:14.5px;padding:6px 14px;margin-bottom:16px}
+  .lab{font-size:13px;padding:5px 12px;margin-bottom:14px}
   .head{margin-bottom:32px}
   /* 히어로: 가운데 정렬, 보고서 자리는 아래 결과물 섹션에 있으니 모바일에선 생략 */
   .hz{padding:44px 0 48px}

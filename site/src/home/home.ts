@@ -6,6 +6,7 @@ import { fillMarquee, initSelfCheckEvents } from './self-check';
 import { fitAreas, goToArea, updateAreas, startAreasAuto, initAreasEvents } from './areas';
 import { drawAreasBg } from './areas-bg';
 import { initReport } from './report';
+import { initAbout } from './about';
 import { initFaq } from './faq';
 import { initFloatingCta } from './floating-cta';
 
@@ -33,6 +34,7 @@ export function home(): void {
   startAreasAuto();
 
   initReport();      // 결과물: 쪽 넘김 · 샘플 보고서 크게 보기
+  initAbout();       // 운영사: 약속 박스 세 개 차례로 나타남
   initFaq();         // FAQ: 답 열고 닫기
   initFloatingCta(); // 떠 있는 신청 버튼
 }

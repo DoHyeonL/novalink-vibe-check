@@ -21,7 +21,7 @@ const TABS = ['한눈에 보는 결과', '항목별 결과', '발견 사항', '�
 /* ── 쪽 머리·꼬리 ── */
 const run = `<div class="rp-run"><img src="/nl-logo.webp" alt="NOVALINK" width="120" height="20" loading="lazy"><span>보안 점검 보고서 · <b>NL-SR-2026-1125-01</b></span></div>`;
 const foot = (n: number): string => `<div class="rp-foot"><span>노바링크 기술진단팀 · 샘플 보고서</span><span>${n} / 5</span></div>`;
-const sec = (n: number, t: string): string => `<h4 class="rp-sec"><span>0${n}</span>${t}</h4>`;
+const sec = (n: number, t: string): string => `<h4 class="rp-sec"><i>0${n}</i><span>${t}</span></h4>`;
 const sev = (s: string): string => `<span class="rp-sv ${({ 긴급: 'c', 높음: 'h', 보통: 'm', 참고: 'i' } as Record<string, string>)[s]}">${s}</span>`;
 
 /* ── ① 한눈에 보는 결과 ── */
@@ -60,7 +60,7 @@ ${sec(2, '항목별 결과')}
 ${foot(2)}`;
 
 /* ── ③ 발견 사항 ── */
-const page3 = `${run}
+const page3 = `${run}<div class="rp-clip">
 <div class="rp-fh"><span class="rp-tag">긴급</span><span class="rp-id">F-001</span><span>점검 항목 2번</span></div>
 <h3>로그인하지 않은 사람도 수강 신청자 명단 전체를 볼 수 있음</h3>
 <dl class="rp-rows">
@@ -69,8 +69,19 @@ const page3 = `${run}
 <dt>어디서 발견했나요</dt><dd>수강 신청 화면 / 수강 신청 내역 표(bookings)</dd>
 </dl>
 <div class="rp-fix" id="rpC3"><div class="rp-fxh"><b>수정이 필요한 범위</b><span>수정 난이도 <b>간단</b></span></div><p><mark class="rp-hl">수강 신청 내역 표의 데이터 권한 규칙 1곳</mark>. 신청서 작성·조회·수정 권한을 역할별로 나눠야 합니다.</p></div>
-${foot(3)}`;
-/* ── 쪽마다 문서 아래에 얹는 검은 설명 상자 ── */
+<p class="rp-evh">발견 근거</p>
+<pre class="rp-ev">public.bookings: rowsecurity = false
+anon 역할로 SELECT 가능 (supabase/migrations/20261102_bookings.sql)
+권한 설정 화면 캡처에서도 정책 0개 확인</pre>
+<div class="rp-fh rp-next"><span class="rp-tag rp-tag-h">높음</span><span class="rp-id">F-002</span><span>점검 항목 4번</span></div>
+<h3>일반 회원도 관리자 화면에서 수업을 지울 수 있음</h3>
+<dl class="rp-rows">
+<dt>무슨 문제인가요</dt><dd>관리자 메뉴를 화면에서만 숨기고 있습니다. 데이터 쪽에서는 로그인한 회원이면 누구나 수업 정보를 고치거나 지울 수 있게 되어 있습니다.</dd>
+<dt>실제로 일어날 수 있는 일</dt><dd>일반 회원 계정이 있는 사람이 관리자 화면 주소로 직접 들어가거나 요청을 보내 수업을 삭제하거나 가격을 바꿀 수 있습니다.</dd>
+<dt>어디서 발견했나요</dt><dd>관리자 화면 / 수업 표(classes)</dd>
+</dl>
+</div>${foot(3)}`;
+/* ── 쪽마다 오른쪽 메모 아래에 붙는 검은 설명 상자 ── */
 const darkBox = (id: string, title: string, body: string, extra = ''): string =>
   `<div class="rp-ai" id="${id}"><div class="rp-aih"><span>${title}</span>${extra}</div>${body}</div>`;
 const BOXES = [
@@ -87,7 +98,7 @@ const BOXES = [
 <ul class="rp-opt"><li><b>해야 할 일</b>피해를 막는 임시 조치와 고치는 순서</li><li><b>점검한 것</b>받은 자료와 확인한 항목</li><li><b>점검하지 않은 것</b>이번 진단에서 보지 않은 범위</li></ul>`),];
 
 /* ── ④ 직접 해야 할 일 ── */
-const page4 = `${run}
+const page4 = `${run}<div class="rp-clip">
 ${sec(4, '직접 해야 할 일')}
 <ol class="rp-todo">
 <li id="rpD1"><i>1</i><p><b>신청 기능을 잠시 닫아 두세요.</b> 긴급 항목이 고쳐질 때까지 <mark class="rp-hl">이미 받은 신청자 정보가 계속 노출되는 것을 막는</mark> 임시 조치입니다.</p></li>
@@ -99,7 +110,14 @@ ${sec(4, '직접 해야 할 일')}
 <div><b>점검한 것</b><p>11월 24일 받은 코드 ZIP과 데이터 권한 설정 화면 캡처 2장. 고정 점검 항목 10개를 자동 점검과 담당자 검수로 확인했습니다.</p></div>
 <div><b>점검하지 않은 것</b><p><mark class="rp-hl">실제 서비스 침투 테스트, 서버·호스팅 설정</mark>, 점검 이후 바뀐 코드, 받지 않은 자료.</p></div>
 </div>
-${foot(5)}`;
+${sec(5, '용어 풀이')}
+<dl class="rp-rows">
+<dt>데이터 권한 규칙(RLS)</dt><dd>누가 어떤 데이터를 보고 고칠 수 있는지 정하는 규칙입니다.</dd>
+<dt>서버 함수</dt><dd>사용자 브라우저가 아니라 서버에서 실행되는 코드입니다. 금액 계산처럼 조작되면 안 되는 일은 여기서 합니다.</dd>
+</dl>
+${sec(6, '발행 이력')}
+<dl class="rp-rows"><dt>1판 · 2026.11.26</dt><dd>최초 발행</dd></dl>
+</div>${foot(5)}`;
 
 const PAGES_HTML = [page1, page2, page3, page4];
 const NOTES: Note[][] = [
@@ -122,15 +140,15 @@ export const reportHtml = (): string => `<section class="band" id="report">
 <div class="rp-scroll" id="rpScroll"><div class="rp-pin">
 <div class="wrap rp-body" id="rpBody">
 <svg class="rp-lines" id="rpLines" aria-hidden="true"></svg>
-<div class="head rp-h"><span class="lab">얼마나 급한지, 어디부터 고칠지까지</span>
-<h2 class="t">찾은 문제마다<br><span class="t2">고치는 방법까지 적어 드려요</span></h2>
-<p class="lead">샘플 보고서의 네 쪽을 그대로 옮겼어요. 겉으로는 아무 문제 없이 돌아가던 예약 서비스였어요.</p>
+<div class="head rp-h"><span class="lab">진단 보고서</span>
+<h2 class="t">출시 판단에 필요한 A to Z<br><span class="t2">처음부터 끝까지 담았습니다</span></h2>
+<p class="lead">무엇이 문제인지, 실제로 어떤 피해가 생길 수 있는지, 어디부터 고쳐야 하는지 순서대로 정리합니다.</p>
 </div>
 <div class="rp-win"><div class="rp-x">
 <div class="rp-tabs rp-tabm" role="tablist">${TABS.map((t, i) => `<button type="button" role="tab" data-rp="${i}"${i ? '' : ' aria-selected="true"'}><span>0${i + 1}</span><em>${t}</em></button>`).join('')}</div>
-<div class="rp-stage">${PAGES_HTML.map((h, i) => `<div class="rp-pg${i ? '' : ' on'}" data-pg="${i}"><div class="rp-paper"><article class="rp-doc" aria-label="샘플 보고서 ${TABS[i]}">\n${h}\n</article></div>${BOXES[i]}</div>`).join('\n')}</div>
+<div class="rp-stage">${PAGES_HTML.map((h, i) => `<div class="rp-pg${i ? '' : ' on'}" data-pg="${i}"><div class="rp-paper"><article class="rp-doc" aria-label="샘플 보고서 ${TABS[i]}">\n${h}\n</article></div></div>`).join('\n')}</div>
 </div></div>
-<div class="rp-side">${NOTES.map((ns, i) => `<ol class="rp-notes${i ? '' : ' on'}" data-pg="${i}">${ns.map(([f, b, s, line]) => `<li data-for="${f}"${line === false ? ' class="nl"' : ''}><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`).join('')}<div class="rp-acts"><button class="btn" data-buy>내 프로젝트도 보고서로 받기</button><button type="button" class="rp-more" id="rpMore">샘플 보고서 전체 보기</button></div></div>
+<div class="rp-side">${NOTES.map((ns, i) => `<ol class="rp-notes${i ? '' : ' on'}" data-pg="${i}">${ns.map(([f, b, s, line]) => `<li data-for="${f}"${line === false ? ' class="nl"' : ''}><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`).join('')}<div class="rp-bxs">${BOXES.map((b, i) => `<div class="rp-bx${i ? '' : ' on'}" data-pg="${i}">${b}</div>`).join('')}</div><div class="rp-acts"><button class="btn" data-buy>내 프로젝트도 보고서로 받기</button><button type="button" class="rp-more" id="rpMore">샘플 보고서 전체 보기</button></div></div>
 </div>
 </div></div>
 </section>`;
@@ -147,18 +165,21 @@ let cur = 0;
 type Box = { top: number; bottom: number; left: number; right: number };
 type Geo = {
   pages: { paper: Box; dark: Box | null }[]; // 쪽마다 흰 문서·검은 상자 자리
-  headShift: number;  // 오른쪽 제목을 내리는 양
+  headShift: number;  // 오른쪽 메모 묶음을 내리는 양
   sideTop: number;    // 메모 칸 윗선
   sideLeft: number;   // 메모 칸 왼쪽(선이 끝나는 곳)
   notes: number[][];  // 쪽마다 메모 top(메모 칸 기준)
+  boxTop: number;     // 검은 상자 top(메모 칸 기준)
   actsTop: number;    // 버튼 묶음 top(메모 칸 기준)
 };
 let geo: Geo | null = null;
 
 const NOTE_GAP = 20, NOTE_GAP_MIN = 8; // 메모 사이
+const BOX_GAP = 20;                     // 마지막 메모 ~ 검은 상자
+const ACTS_LIFT = 40;                   // 버튼 묶음을 문서 아랫변보다 이만큼 위로
 const ACTS_GAP = 28;                    // 마지막 메모 ~ 버튼 위 구분선
-const HEADER_CLEAR = 80;                // 위로 스크롤하면 내려오는 머리줄(72px)에 제목이 가리지 않게
-const LINE_Y = 24;                      // 메모 윗선 ~ 선 높이
+const LINE_Y = 24;
+const SIDE_MIN = 380;                     // 문서 옆 메모 칸 최소 폭                      // 메모 윗선 ~ 선 높이
 
 const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T | null => root.querySelector<T>(sel);
 const rel = (r: DOMRect, o: DOMRect, dy = 0): Box => ({ top: r.top - o.top - dy, bottom: r.bottom - o.top - dy, left: r.left - o.left, right: r.right - o.left });
@@ -174,10 +195,15 @@ function fit(): void {
   if (!body || !win) return;
   const pgs = [...body.querySelectorAll<HTMLElement>('.rp-pg')];
   pgs.forEach(p => { p.style.zoom = ''; });
+  // 3·4쪽(.rp-clip 있는 쪽)은 1·2쪽 중 긴 쪽 높이에 맞춰 자름. 넘치는 내용은 CSS 에서 아래로 흐려짐
+  const docs = pgs.map(p => $('.rp-doc', p)!);
+  docs.forEach(d => { d.style.height = ''; });
+  const refH = Math.max(...docs.filter(d => !$('.rp-clip', d)).map(d => d.offsetHeight));
+  if (refH > 0) docs.forEach(d => { if ($('.rp-clip', d)) d.style.height = `${refH}px`; });
   if (matchMedia(PIN).matches) {
-    // 쪽 전체가 문서 칸 높이에 들어가게, 오른쪽 제목 둘째 줄이 한 줄로 들어갈 폭은 남기고
-    const cs = getComputedStyle(body), t2 = $('.rp-h .t2', body);
-    const room = body.clientWidth - parseFloat(cs.paddingLeft) * 2 - (parseFloat(cs.columnGap) || 0) - (t2 ? t2.offsetWidth + 8 : 0);
+    // 쪽 전체가 문서 칸 높이에 들어가게, 오른쪽 메모 칸 폭(SIDE_MIN)은 남기고
+    const cs = getComputedStyle(body);
+    const room = body.clientWidth - parseFloat(cs.paddingLeft) * 2 - (parseFloat(cs.columnGap) || 0) - SIDE_MIN;
     const H = win.clientHeight;
     pgs.forEach(p => { p.style.zoom = String(Math.min(1, H / (p.offsetHeight + 8), room / p.offsetWidth)); });
   }
@@ -200,8 +226,7 @@ function measure(): void {
     const dy = slideY(pg), dark = $('.rp-ai', pg);
     return { paper: rel($('.rp-paper', pg)!.getBoundingClientRect(), B, dy), dark: dark ? rel(dark.getBoundingClientRect(), B, dy) : null };
   });
-  const hr = rel(head.getBoundingClientRect(), B), sb = rel(side.getBoundingClientRect(), B), w = rel(win.getBoundingClientRect(), B);
-  const pinTop = pin.getBoundingClientRect().top - B.top;
+  const sb = rel(side.getBoundingClientRect(), B), w = rel(win.getBoundingClientRect(), B);
 
   // 메모 높이: 안 보이는 쪽 목록도 잠깐 펼쳐서 잼(그리기 전에 되돌림)
   const lists = [...side.querySelectorAll<HTMLElement>('.rp-notes')];
@@ -213,19 +238,31 @@ function measure(): void {
     return hs;
   });
   const sum = (hs: number[]): number => hs.reduce((a, b) => a + b, 0);
+  const boxH = Math.max(0, ...[...side.querySelectorAll<HTMLElement>('.rp-bx')].map(b => {
+    const shown = b.classList.contains('on');
+    if (!shown) { b.style.display = 'block'; b.style.visibility = 'hidden'; }
+    const h = b.offsetHeight;
+    if (!shown) { b.style.display = ''; b.style.visibility = ''; }
+    return h;
+  }));
+  const bh = boxH ? boxH + BOX_GAP : 0;
   const ah = acts.offsetHeight + ACTS_GAP;
-  const room = (B.height - sb.top) - ah;
+  const room = (B.height - sb.top) - ah - bh;
   const gap = Math.max(NOTE_GAP_MIN, Math.min(NOTE_GAP, ...heights.map(hs => (room - sum(hs)) / Math.max(1, hs.length - 1))));
   const notesH = Math.max(...heights.map(hs => sum(hs) + gap * (hs.length - 1)));
 
-  // 오른쪽 칸(제목 + 메모 + 버튼)을 한 묶음으로 문서 칸 세로 가운데에. 네 쪽 모두 같은 자리
-  const block = (sb.top - hr.top) + notesH + ah;
-  const headShift = Math.max(HEADER_CLEAR - (hr.top - pinTop), w.top - hr.top + (w.bottom - w.top - block) / 2);
+  // 버튼 묶음(구분선 + 버튼 두 개)은 아랫변을 문서 아랫변에 맞춤(네 쪽 중 가장 아래 문서 기준)
+  // 메모 + 검은 상자는 문서 윗변 ~ 버튼 묶음 사이 세로 가운데. 네 쪽 모두 같은 자리
+  const docTop = Math.min(...pages.map(p => p.paper.top)), docBottom = Math.max(...pages.map(p => p.paper.bottom));
+  const actsTop = Math.max(notesH + bh + ACTS_GAP, docBottom - sb.top - acts.offsetHeight - ACTS_LIFT);
+  const block = notesH + bh;
+  const headShift = Math.max(0, Math.min(actsTop - ACTS_GAP - block, docTop - sb.top + (actsTop - ACTS_GAP - (docTop - sb.top) - block) / 2));
   const notes = heights.map(hs => { let y = headShift; return hs.map(h => { const t = y; y += h + gap; return t; }); });
 
   geo = {
     pages, headShift, notes, sideTop: sb.top, sideLeft: sb.left,
-    actsTop: headShift + notesH + ACTS_GAP,
+    boxTop: headShift + notesH + BOX_GAP,
+    actsTop,
   };
 }
 
@@ -236,9 +273,10 @@ function render(): void {
   svg.innerHTML = '';
   if (!geo) return;
   const g = geo, page = g.pages[cur];
-  $('.rp-h', body)!.style.transform = `translateY(${g.headShift}px)`;
   const acts = $('.rp-acts', body);
   if (acts) acts.style.top = `${g.actsTop}px`;
+  const bxs = $('.rp-bxs', body);
+  if (bxs) bxs.style.top = `${g.boxTop}px`;
 
   const lis = [...body.querySelectorAll<HTMLElement>('.rp-notes.on li')];
   let out = '';
@@ -260,7 +298,7 @@ function setPage(i: number): void {
   const body = $('#rpBody');
   if (!body) return;
   body.querySelectorAll<HTMLElement>('.rp-pg').forEach(p => { const n = Number(p.dataset.pg); p.classList.toggle('on', n === i); p.classList.toggle('past', n < i); });
-  body.querySelectorAll<HTMLElement>('.rp-notes').forEach(l => l.classList.toggle('on', Number(l.dataset.pg) === i));
+  body.querySelectorAll<HTMLElement>('.rp-notes, .rp-bx').forEach(l => l.classList.toggle('on', Number(l.dataset.pg) === i));
   document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.setAttribute('aria-selected', String(Number(b.dataset.rp) === i)));
   render();
   draw(i);
@@ -310,9 +348,46 @@ function pageAt(sc: HTMLElement): number {
   return Math.max(0, Math.min(TABS.length - 1, Math.floor((-r.top / Math.max(1, len)) * TABS.length)));
 }
 
+/* 진단 영역(어두운 섹션) → 결과물: 두 섹션이 같은 색 하나(--fd-*)를 함께 써서, 화면 전체가 경계 없이 검정 → 흰색으로 물듦.
+   결과물 섹션 윗변이 화면 아래 90% → 위 10% 를 지나는 동안(화면 높이 80% 스크롤) smoothstep 으로. 글자색도 반대로 함께.
+   시작·끝 색은 화면에서 읽음 → 어두운 화면 설정이면 두 색이 같아 아무 일도 안 함 (참고: toktokhan.dev 홈 AX 섹션) */
+const FD = ['--fd-bg', '--fd-fg', '--fd-mu', '--fd-p', '--fd-sub', '--fd-ln'];
+function initFade(): void {
+  const sec = $('#report'), scope = $('#scope'), h = sec && $('.rp-h .t', sec), lead = sec && $('.rp-h .lead', sec);
+  const root = document.documentElement;
+  FD.forEach(k => root.style.removeProperty(k));
+  if (!sec || !scope || !h || !lead) return;
+  const rgb = (c: string): number[] => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  const bg0 = rgb(getComputedStyle(scope).backgroundColor), bg1 = rgb(getComputedStyle(document.body).backgroundColor);
+  if (bg0.length < 3 || bg1.length < 3 || bg0.every((v, i) => Math.abs(v - bg1[i]) < 8)) return;
+  const ink = rgb(getComputedStyle(h).color), mut = rgb(getComputedStyle(lead).color);
+  // [어두울 때(진단 영역 원래 색), 밝을 때(결과물 원래 색)]
+  const pairs: [string, number[], number[]][] = [
+    ['--fd-bg', bg0, bg1],
+    ['--fd-fg', [242, 242, 239], ink],   // 제목·굵은 글자
+    ['--fd-mu', [181, 181, 176], mut],   // 설명
+    ['--fd-p', [214, 214, 210], mut],    // 문의 띠 글
+    ['--fd-sub', [154, 154, 149], mut],  // 작은 안내
+    ['--fd-ln', [44, 44, 44], [228, 231, 236]], // 구분선
+  ];
+  const mix = (a: number[], b: number[], n: number): string => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * n)).join(',')})`;
+  let raf = 0;
+  const run = (): void => {
+    raf = 0;
+    if (!sec.isConnected) { removeEventListener('scroll', on); removeEventListener('resize', on); FD.forEach(k => root.style.removeProperty(k)); return; }
+    const vh = innerHeight, i = Math.max(0, Math.min(1, (0.9 * vh - sec.getBoundingClientRect().top) / (0.8 * vh))), n = i * i * (3 - 2 * i);
+    pairs.forEach(([k, a, b]) => root.style.setProperty(k, mix(a, b, n)));
+  };
+  const on = (): void => { if (!raf) raf = requestAnimationFrame(run); };
+  addEventListener('scroll', on, { passive: true });
+  addEventListener('resize', on);
+  run();
+}
+
 export function initReport(): void {
   if (!keysOn) { keysOn = true; document.addEventListener('keydown', lbKeys); }
   cur = 0;
+  initFade();
   const more = document.getElementById('rpMore');
   more?.addEventListener('click', () => openLb(1, more));
   const sc = document.getElementById('rpScroll'), body = document.getElementById('rpBody');
