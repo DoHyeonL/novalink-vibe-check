@@ -1,5 +1,6 @@
 // 설정은 전부 환경 변수에서 읽어요. 비밀 값(키)은 코드·레포에 두지 않아요 (.env.example 참고).
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 const env = process.env;
 const list = (v: string | undefined) => (v || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -32,6 +33,8 @@ export const config = {
   apiPerIp: Number(env.API_PER_IP ?? (isTest ? 0 : 300)),
   /** 관리자 이메일. 관리자 여부는 서버가 이 목록으로만 정해요 */
   adminEmails: list(env.ADMIN_EMAILS || (isProd ? '' : 'admin@novalink.kr')).map(s => s.toLowerCase()),
+  /** 환불 계좌·점검용 계정을 암호화하는 키 (secret.ts). 32바이트를 base64 로. 개발·테스트는 고정 값(진짜 고객 정보가 없음) */
+  dataKey: env.DATA_KEY ? Buffer.from(env.DATA_KEY, 'base64') : createHash('sha256').update('dev-only').digest(),
   /** 금액은 서버가 정해요. 화면에서 온 금액은 믿지 않아요 */
   price: { supply: 110000, vat: 11000, total: 121000 },
   goodsName: '바이브코딩 출시 전 진단',
@@ -87,6 +90,8 @@ if (isProd && config.db !== 'firestore') throw new Error('실서비스에서는 
 if (isProd && !(env.PUBLIC_URL || '').startsWith('https://')) throw new Error('실서비스에서는 PUBLIC_URL(https:// 로 시작하는 사이트 주소)이 필요해요');
 if (isProd && !env.SITE_ORIGIN) throw new Error('실서비스에서는 SITE_ORIGIN(요청을 받을 사이트 주소)이 필요해요');
 if (isProd && !config.mail.resendKey) throw new Error('실서비스에서는 RESEND_API_KEY(메일 발송 키)가 필요해요');
+if (isProd && !env.DATA_KEY) throw new Error('실서비스에서는 DATA_KEY(환불 계좌·점검용 계정 암호화 키)가 필요해요. 만들기: openssl rand -base64 32');
+if (config.dataKey.length !== 32) throw new Error('DATA_KEY 는 32바이트를 base64 로 적어야 해요. 만들기: openssl rand -base64 32');
 if (isProd && !config.cookieSecure) throw new Error('실서비스에서는 COOKIE_SECURE=true 여야 해요');
 
 export const nicepayApi = () =>

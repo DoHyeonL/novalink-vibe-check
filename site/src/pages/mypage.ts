@@ -4,7 +4,7 @@ import { bankInfo } from './checkout';
 import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
 import { S, be, me, myProjects, loadMe } from '../store';
 import { type Me, EXPIRED } from '../api/backend';
-import { view, modal, ui, need, header, render, ask, onBackdrop, go } from '../router';
+import { view, modal, ui, need, header, render, ask, onBackdrop, go, loadFailed } from '../router';
 import type { Project, ProjectInfo } from '../shared/types';
 import { esc, $, dueDay, fsize } from '../lib/util';
 import { busy } from './auth';
@@ -613,6 +613,8 @@ function bindWithdraw(): void {
 export function mypage(): void {
   if (!need('mypage')) return;
   const u = me()!, ps = myProjects();
+  // 관리자 계정은 탈퇴 화면이 없음 (서버도 막음)
+  if (u.admin && ui.tab === 'withdraw') ui.tab = 'account';
   let body: string;
   if (ui.tab === 'inquiry') body = inquiry();
   else if (ui.tab === 'account') body = `<h1 style="font-size:28px">회원 정보</h1><form id="af" novalidate style="max-width:440px"><label for="an">이름</label><input id="an" autocomplete="nl-an" type="text" value="${esc(u.name)}"><p class="err" id="e-an"></p><label for="ae">이메일</label><input id="ae" autocomplete="nl-ae" type="email" value="${esc(u.email)}" disabled><label for="ap">휴대폰 번호</label><input id="ap" autocomplete="nl-ap" type="tel" inputmode="numeric" value="${esc(u.phone)}"><p class="err" id="e-ap"></p><button class="btn" style="margin-top:20px">저장</button><div id="am"></div></form>
@@ -621,7 +623,8 @@ export function mypage(): void {
   <label for="pn1">새 비밀번호</label><input id="pn1" type="password" autocomplete="new-password" aria-describedby="h-pn1"><p class="hint" id="h-pn1">${PASSWORD_RULE}</p><p class="err" id="e-pn1"></p>
   <label for="pn2">새 비밀번호 확인</label><input id="pn2" type="password" autocomplete="new-password"><p class="err" id="e-pn2"></p>
   <button class="btn" style="margin-top:20px">비밀번호 바꾸기</button><div id="pm"></div></form>
-  <p style="margin-top:56px"><button class="lnk" data-tab="withdraw" style="font-size:14px;color:var(--mut);padding:4px 0">회원 탈퇴</button></p>`;
+  ${u.admin ? '' : '<p style="margin-top:56px"><button class="lnk" data-tab="withdraw" style="font-size:14px;color:var(--mut);padding:4px 0">회원 탈퇴</button></p>'}`;
+  else if (S.loadFail) body = loadFailed();
   else if (ui.tab === 'withdraw') body = withdraw(u, ps);
   else if (ui.sel && ps.find(p => p.id === ui.sel)) body = detail(ps.find(p => p.id === ui.sel)!);
   else body = `<h1 style="font-size:28px">진단 프로젝트 내역</h1>

@@ -4,8 +4,9 @@
 // 프로젝트 간단 정보: 디자인 초안(2026.12.02)의 번호 묶음 배치 + 기존 칸 이름(프로젝트 이름, 사용한 AI 도구 등)
 import { pixelPaid } from '../lib/pixel';
 import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../shared/data';
-import { be, me, myProjects } from '../store';
-import { view, modal, ui, need, go, goReplace } from '../router';
+import { S, be, me, myProjects } from '../store';
+import { view, modal, ui, need, go, goReplace, loadFailed } from '../router';
+import { busy } from './auth';
 import { esc, $ } from '../lib/util';
 import { checkUrl, checkBizNo, checkEmail, checkPhone, looksSecret, SECRET_MSG } from '../shared/validate';
 import { fieldErr, goToError, phoneOnly, isBulkInput } from '../lib/form';
@@ -149,8 +150,15 @@ export function checkout(): void {
   payErr.setAttribute('role', 'alert');
   f.querySelector('aside')!.appendChild(payErr);
 
+  /* 보내는 동안: 버튼을 막고 진행 창을 띄움(Esc 로 안 닫힘, main.ts). 끝나면 둘 다 풂 */
+  let sending = false;
+  const lock = (on: boolean) => { sending = on; busy(f, on); if (!on) modal.innerHTML = ''; };
+  // 휴대폰에서 결제 화면으로 넘어갔다가 뒤로 가기로 돌아오면 멈춘 화면이 그대로 되살아나므로 풀어 줌
+  addEventListener('pageshow', e => { if (e.persisted && sending && f.isConnected) lock(false); });
+
   f.onsubmit = async e => {
     e.preventDefault();
+    if (sending) return;
     tried = true;
     payErr.textContent = '';
     const bad = validate();
@@ -161,14 +169,15 @@ export function checkout(): void {
     const taxInfo: TaxInfo | undefined = tx === '현금영수증' ? (cashBiz() ? { bizNo: (checkBizNo(txq.value) as { value: string }).value } : { phone: (checkPhone(txp.value) as { value: string }).value })
       : tx === '세금계산서' ? { bizName: txn.value.trim(), bizNo: (checkBizNo(txb.value) as { value: string }).value, ceo: txc.value.trim(), email: (checkEmail(txe.value) as { value: string }).value }
       : undefined;
-    modal.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${bank ? '신청 접수' : '결제 진행'}"><div style="text-align:center"><div class="spin"></div><p style="font-weight:600">${bank ? '신청을 접수하고 있습니다' : '결제를 진행하고 있습니다'}</p></div></div>`;
+    lock(true);
+    modal.innerHTML = `<div class="modal" data-lock role="dialog" aria-modal="true" aria-label="${bank ? '신청 접수' : '결제 진행'}"><div style="text-align:center"><div class="spin"></div><p style="font-weight:600">${bank ? '신청을 접수하고 있습니다' : '결제를 진행하고 있습니다'}</p></div></div>`;
     // 신청 당시 연락처는 화면 칸이 아니라 회원 정보에서 (서버가 복사해 둠). 금액도 서버가 정함
     const r = await be.order({
       name: pn.value.trim(), svcUrl: c1.value.trim(), desc: c2.value.trim(), note: c3.value.trim(),
       stage: fd.get('stage') as string, tools: fd.getAll('tool') as string[], worries: fd.getAll('worry') as string[],
       method: fd.get('pay') as string, tax: tx, taxInfo, depositor: bank ? dep.value.trim() : undefined, agree: true,
     });
-    modal.innerHTML = '';
+    lock(false);
     if (!r.ok) {
       // 서버가 짚은 칸이 있으면 그 칸 아래, 아니면 결제 버튼 아래
       const el = ({ name: pn, svcUrl: c1, tools: $('tool0'), worries: $('worry0'), agree: $('ag0'), dep, txp, txq, txn, txb, txc, txe } as Record<string, HTMLElement>)[r.field || ''];
@@ -194,6 +203,7 @@ export function payDone(): void {
     ui.sel = q;
     history.replaceState(null, '', location.pathname + location.hash); // 새로고침해도 주소에 주문번호가 남지 않게
   }
+  if (S.loadFail) { view.innerHTML = `<div class="auth">${loadFailed()}</div>`; return; }
   const p = myProjects().find(x => x.id === ui.sel);
   if (!p) { go('mypage'); return; }
   if (p.status === 'wait' && p.bank) { view.innerHTML = bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, true); return; }

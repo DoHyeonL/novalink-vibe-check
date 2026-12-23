@@ -27,7 +27,7 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   qmail() { mailForm(); },
   async logout() {
     await be.logout();
-    S.user = null; S.projects = []; S.admin = [];
+    S.user = null; S.projects = []; S.admin = []; S.adminOne = null;
     ui.sel = null; ui.adSel = null; ui.tab = 'projects';
     go('home');
   },
@@ -35,6 +35,7 @@ const ACTS: Record<string, (t: HTMLElement) => void> = {
   back() { if (!closeDetail()) { ui.sel = null; render(); } },
   toProject() { ui.tab = 'projects'; go('mypage'); },
   close() { modal.innerHTML = ''; },
+  retry(t) { (t as HTMLButtonElement).disabled = true; void render(); },
   copySql(t) {
     const done = (m: string) => { t.textContent = m; setTimeout(() => (t.textContent = '복사'), 2000); };
     // 복사가 막힌 브라우저면 직접 고를 수 있게 안내
@@ -79,7 +80,8 @@ function run(t: HTMLElement): void {
   else ACTS[d.act!]?.(t);
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.innerHTML) modal.innerHTML = ''; });
+document.addEventListener('keydown', e => { // 신청·결제를 보내는 중인 창(data-lock)은 Esc 로 닫지 않음 → 끝난 줄 알고 다시 누르지 않게
+  if (e.key === 'Escape' && modal.innerHTML && !modal.querySelector('[data-lock]')) modal.innerHTML = ''; });
 
 // 브라우저 뒤로 가기도 같은 확인. 머무르기로 하면 주소를 되돌림
 /** 지금 화면 주소. 홈은 #home 이 지워지므로 '' 와 같게 봄 */
@@ -115,7 +117,7 @@ addEventListener('popstate', () => {
 // 로그인이 끝난 채로 서버를 부르면(세션 만료·다른 기기에서 비밀번호 변경) 로그인 화면으로. 다시 로그인하면 보던 화면으로 돌아옴
 addEventListener(EXPIRED, () => {
   if (!S.user) return; // 이미 로그아웃 상태로 처리함
-  S.user = null; S.projects = []; S.admin = [];
+  S.user = null; S.projects = []; S.admin = []; S.adminOne = null;
   discard(); // 적던 자료·올리던 ZIP 은 이어 갈 수 없으니 묻지 않고 넘어감
   ui.after = location.hash.slice(1) || 'mypage';
   ui.expired = true;

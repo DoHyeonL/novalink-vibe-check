@@ -239,3 +239,12 @@ export function maskEmail(email: string): string {
   const id = email.slice(0, at), keep = id.length <= 3 ? 1 : 2;
   return id.slice(0, keep) + '*'.repeat(Math.max(3, id.length - keep)) + email.slice(at);
 }
+
+/** 계좌번호 가리기: 앞 3자리와 뒤 3자리만 (신한은행 110123456789 홍길동 → 신한은행 110******789 홍길동). 하이픈은 그대로 둠.
+    8자리보다 짧으면 숫자를 모두 가림 */
+export const maskAccount = (v: string) =>
+  v.replace(/\d(?:[\d\s-]*\d)?/g, run => {
+    const n = run.replace(/\D/g, '').length;
+    let i = 0;
+    return run.replace(/\d/g, d => (i++, n >= 8 && (i <= 3 || i > n - 3) ? d : '*'));
+  });

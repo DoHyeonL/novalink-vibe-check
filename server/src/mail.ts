@@ -3,6 +3,7 @@
 // 고객 메일 양식(HTML)은 mailHtml.ts 한 곳에 모아 둠.
 // 보완 요청·보고서 전달·환불 완료는 카카오 알림톡(kakao.ts)과 같은 내용의 메일을 함께 보내요 (routes/admin.ts tellCustomer).
 import { config, isTest } from './config.ts';
+import { today } from './days.ts';
 
 export interface Mail {
   to: string;
@@ -47,7 +48,11 @@ export const notifyStaff = (subject: string, text: string, replyTo?: string) =>
 
 /* 서버 오류 알림: 같은 오류는 10분에 한 번만 (메일 폭탄 방지). 고객 화면에는 내부 내용을 보여 주지 않아요 */
 const lastAlert = new Map<string, number>();
-export async function alertError(where: string, err: unknown) {
+/* 하루 30통까지: 누가 일부러 오류를 계속 내도 Resend 하루 한도(100통, 자사 사이트와 같이 씀)를 다 쓰지 못하게.
+   넘으면 서버 로그에만 남겨요. 돈이 걸린 알림(money: 결제 자동 취소·환불 실패)은 사람이 바로 봐야 해서 상한에 걸리지 않고 세지도 않아요 */
+export const ALERTS_PER_DAY = 30;
+let alertDay = '', alertCount = 0;
+export async function alertError(where: string, err: unknown, money = false) {
   const msg = err instanceof Error ? err.message : String(err);
   console.error(`[오류] ${where}`, err);
   const key = where + msg;
@@ -56,9 +61,15 @@ export async function alertError(where: string, err: unknown) {
   // 10분 지난 기록은 지움 (오류 문구에 주문번호 등이 들어가 키가 계속 새로 생겨도 메모리가 쌓이지 않게)
   for (const [k, at] of lastAlert) if (at <= now - 600_000) lastAlert.delete(k);
   lastAlert.set(key, now);
+  let last = false;
+  if (!money) {
+    if (alertDay !== today(now)) { alertDay = today(now); alertCount = 0; }
+    if (alertCount >= ALERTS_PER_DAY) return;
+    last = ++alertCount === ALERTS_PER_DAY;
+  }
   await sendMail({
     to: config.mail.alert,
     subject: `[진단 사이트 오류] ${where}`,
-    text: `${new Date(now).toISOString()}\n${where}\n\n${err instanceof Error ? err.stack : msg}`,
+    text: `${new Date(now).toISOString()}\n${where}\n\n${err instanceof Error ? err.stack : msg}${last ? `\n\n오늘 오류 메일이 ${ALERTS_PER_DAY}통이 되어 내일까지 더 보내지 않습니다(결제·환불 오류는 계속 보냄). 나머지는 서버 로그를 확인해 주세요.` : ''}`,
   });
 }

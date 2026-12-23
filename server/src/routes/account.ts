@@ -32,6 +32,9 @@ account.post('/signup', async c => {
   if (!rw.ok) return c.json(bad('password', rw.msg), 400);
   if (!(b.agree?.age === true && b.agree?.terms === true && b.agree?.privacy === true))
     return c.json(bad('agree', '필수 항목에 모두 동의해 주세요.'), 400);
+  // 관리자 주소로는 가입할 수 없음: 관리자는 ADMIN_EMAILS 주소로만 정해서, 남이 먼저 가입하면 관리자가 돼요.
+  // 관리자 계정은 서버에서 makeAdmin.ts 로만 만듦
+  if (config.adminEmails.includes(re.value)) return c.json(bad('email', '사용할 수 없는 이메일입니다. 다른 이메일로 가입해 주세요.'), 400);
   if (!allow('signup:' + clientIp(c), 10, 3600_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (await db.get('users', re.value)) return c.json(bad('email', '이미 가입된 이메일입니다.'), 409);
   // 없을 때만 만들기: 같은 이메일로 거의 동시에 가입해도 먼저 온 하나만 (뒤의 것이 앞 계정을 덮어쓰지 않게)
@@ -213,6 +216,7 @@ account.post('/inquiry', needUser, async c => {
 account.post('/withdraw', needUser, async c => {
   const b = await body(c);
   const u = c.var.user!;
+  if (u.admin) return c.json({ error: '관리자 계정은 탈퇴할 수 없습니다.' }, 403);
   if (b.agree !== true) return c.json(bad('agree', '안내를 확인하고 체크해 주세요.'), 400);
   if (!allow('withdraw:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
   if (!(await checkPassword(String(b.password ?? '').slice(0, 64), u.pw))) return c.json(bad('password', '비밀번호가 맞지 않습니다.'), 400);

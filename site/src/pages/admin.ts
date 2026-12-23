@@ -9,7 +9,7 @@
 // - 보고서 파일은 비공개 저장소에 두고, 본인·관리자만 서버를 거쳐 받을 수 있어요
 import { S, be, me } from '../store';
 import type { AdminOrder, Res } from '../api/backend';
-import { view, ui, need, render, ask, openDetail, closeDetail } from '../router';
+import { view, ui, need, render, ask, openDetail, closeDetail, loadFailed } from '../router';
 import type { Project } from '../shared/types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../lib/util';
 import { busy } from './auth';
@@ -22,7 +22,8 @@ const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2
 type Row = { email: string; p: AdminOrder; user?: { name?: string; phone?: string } };
 
 /** 목록은 서버가 신청 최신순으로 줌 (화면을 그리기 전에 router.ts 가 받아 둠) */
-const rows = (): Row[] => S.admin.map(p => ({ email: p.email, p, user: p.member ? {} : undefined }));
+const row = (p: AdminOrder): Row => ({ email: p.email, p, user: p.member ? {} : undefined });
+const rows = (): Row[] => S.admin.map(row);
 
 /** 목록 탭: 이름, 해당하는지 */
 const TABS: [string, string, (p: Project) => boolean][] = [
@@ -213,7 +214,8 @@ export function admin(): void {
     view.innerHTML = '<div class="auth"><h1>접근 권한이 없습니다</h1><p style="color:var(--mut);margin-top:8px">관리자 계정으로 로그인해 주세요.</p><button class="btn full" style="margin-top:24px" data-route="home">홈으로</button></div>';
     return;
   }
-  const r = ui.adSel ? rows().find(x => x.p.id === ui.adSel) : undefined;
+  if (S.loadFail) { view.innerHTML = `<div class="wrap adm">${loadFailed()}</div>`; return; }
+  const r = ui.adSel && S.adminOne ? row(S.adminOne) : undefined;
   view.innerHTML = `<div class="wrap adm">${r ? detail(r) : list()}</div>`;
 
   // 목록: 탭 · 줄 열기 (마우스·키보드)

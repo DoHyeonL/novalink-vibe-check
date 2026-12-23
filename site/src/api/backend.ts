@@ -49,7 +49,8 @@ export type InfoForm = Omit<ProjectInfo, 'zip'>;
 export interface Backend {
   /** 데모면 true (체험 계정 안내·예시 PDF 등) */
   demo: boolean;
-  me(): Promise<Me | null>;
+  /** 로그인한 회원 (안 했으면 user: null). 못 받아 오면 ok:false → 로그아웃으로 보지 않음 */
+  me(): Promise<Res<{ user: Me | null }>>;
   login(email: string, password: string): Promise<Res>;
   signup(d: { name: string; email: string; phone: string; password: string; marketing: boolean }): Promise<Res<{ eventId?: string }>>;
   logout(): Promise<void>;
@@ -67,7 +68,8 @@ export interface Backend {
   resetVerify(email: string, code: string): Promise<Res<{ resetToken: string }>>;
   resetConfirm(email: string, resetToken: string, password: string): Promise<Res>;
 
-  myOrders(): Promise<Project[]>;
+  /** 못 받아 오면 ok:false (빈 목록으로 돌려주면 「신청한 진단이 없습니다」로 보임) */
+  myOrders(): Promise<Res<{ orders: Project[] }>>;
   /** 신청 → 결제. 성공하면 주문번호: 카드는 결제 완료(실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴),
    *  계좌이체는 입금 대기 (입금 안내 메일은 서버가 보냄) */
   order(d: OrderForm): Promise<Res<{ id: string }>>;
@@ -81,7 +83,9 @@ export interface Backend {
   openReport(p: Project, download: boolean): void;
 
   admin: {
-    list(): Promise<AdminOrder[]>;
+    list(): Promise<Res<{ orders: AdminOrder[] }>>;
+    /** 신청 하나. 환불 계좌 전체·점검용 계정은 여기에만 들어 있음 (목록에는 가린 계좌만) */
+    get(id: string): Promise<Res<{ order: AdminOrder }>>;
     report(id: string, file: File): Promise<Res>;
     zip(id: string): Promise<Res>;
     hold(id: string, what: string): Promise<Res>;

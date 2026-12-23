@@ -13,7 +13,9 @@ import { holdMail, reportMail, refundMail, type MailBody } from '../mailHtml.ts'
 import { config } from '../config.ts';
 import { type Vars, needAdmin } from '../auth.ts';
 import { today, stamp, bizDaysBetween, dueDay, holdEnd, holdLastDay } from '../days.ts';
-import { logTo, toAdmin, purge, markPaid, oneAtATime, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
+import { seal } from '../secret.ts';
+import { maskAccount } from '../../../shared/validate.ts';
+import { logTo, toAdmin, toAdminDetail, purge, markPaid, oneAtATime, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
 import { CANCEL_BY_USER } from '../../../shared/data.ts';
 import type { OrderDoc } from '../types.ts';
 
@@ -31,7 +33,7 @@ const onOrder = (work: (o: OrderDoc, c: C, by: string) => Promise<Response | voi
   oneAtATime(c.req.param('id')!, async () => {
     const o = await db.get('orders', c.req.param('id')!);
     if (!o || o.status === 'pending') return c.json(notFound, 404);
-    return (await work(o, c, c.var.user!.email)) ?? c.json({ ok: true, order: toAdmin(o) });
+    return (await work(o, c, c.var.user!.email)) ?? c.json({ ok: true, order: toAdminDetail(o) });
   });
 
 /** 고객 알림: 카카오 알림톡 + 같은 내용 메일 (보완 요청·보고서 전달·환불 완료만).
@@ -56,7 +58,7 @@ admin.get('/orders', async c => {
 admin.get('/orders/:id', async c => {
   const o = await db.get('orders', c.req.param('id'));
   if (!o || o.status === 'pending') return c.json(notFound, 404);
-  return c.json({ order: toAdmin(o), refundReasons: REFUND_REASONS });
+  return c.json({ order: toAdminDetail(o), refundReasons: REFUND_REASONS });
 });
 
 /* 보고서 올리기 → 전달완료. PDF 한 개, 20MB까지. 이름이 아니라 파일 앞부분(%PDF-)으로 진짜 PDF인지 확인
@@ -211,7 +213,7 @@ admin.post('/orders/:id/refund', onOrder(async (o, c, by) => {
     if (account.length > 60) return c.json({ field: 'account', error: '60자까지 쓸 수 있습니다.' }, 400);
   } else {
     const r = await cancel(o.tid, o.id, reason).catch(async e => {
-      void alertError('환불(결제 취소)', e);
+      void alertError('환불(결제 취소)', e, true);
       return { ok: false as const, msg: '' };
     });
     if (!r.ok) {
@@ -222,9 +224,9 @@ admin.post('/orders/:id/refund', onOrder(async (o, c, by) => {
         return c.json({ error: r.msg ? `결제 취소에 실패했습니다: ${r.msg}` : '결제사 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 502);
     }
   }
-  o.refund = { at: today(), reason, account, time: stamp() }; // time: 시트 환불일시
+  o.refund = { at: today(), reason, account: account && seal(account, o.id), time: stamp() }; // time: 시트 환불일시
   o.hold = undefined;
-  logTo(o, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}${already ? ' (결제사에는 이미 취소돼 있어 기록만 남김)' : ''}`, by);
+  logTo(o, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${maskAccount(account)})` : ''}${already ? ' (결제사에는 이미 취소돼 있어 기록만 남김)' : ''}`, by);
   // 자료를 내기 전에 환불: 올려 두기만 한 ZIP 이 있으면 바로 지움 (자료를 낸 뒤 환불은 180일 뒤 자동 파기)
   if (!o.info && o.upload) {
     await files.delPrefix(`uploads/${o.id}`);

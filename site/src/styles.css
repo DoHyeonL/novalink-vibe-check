@@ -765,8 +765,7 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .vs-st ul{list-style:none;margin:22px 0 0;padding:0;text-align:left;display:grid;gap:0}
 .vs-st li{padding:16px 0 16px 34px;border-top:1px solid var(--ln);position:relative}
 .vs-st li::before{content:'';position:absolute;left:0;top:18px;width:22px;height:22px;border-radius:50%;background:var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/14px no-repeat}
-/* 굵은 문구 형광펜: 글자 줄마다 칠함(inline + clone). 덩어리(block)로 칠하면 두 줄일 때 마지막 줄 아래에만 띠가 생김 */
-.vs-st li b{display:inline;font-size:18px;padding:0 2px;background:linear-gradient(transparent 58%,#fff1a8 58%,#fff1a8 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone}.vs-st li span{display:block;font-size:16px;line-height:1.6;color:var(--mut)}
+.vs-st li b{display:inline;font-size:18px}.vs-st li span{display:block;font-size:16px;line-height:1.6;color:var(--mut)}
 @media(max-width:860px){.cv{grid-template-columns:minmax(0,1fr);gap:56px}.cv::before{display:none}}
 /* 약속 박스: 화면에 들어오면 차례로(0.15초 간격) 위에서 내려오며 나타남. about.ts initAbout 이 cv-anim → cv-in 을 붙임 */
 .cv-anim>li{opacity:0;transform:translateY(-28px);transition:opacity .6s ease calc(var(--i,0) * .15s),transform .8s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * .15s)}

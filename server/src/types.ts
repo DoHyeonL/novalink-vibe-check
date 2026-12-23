@@ -83,7 +83,7 @@ export interface OrderDoc {
   tid?: string;
   /** 신청 당시 연락처 (탈퇴해도 결제 기록과 함께 5년 보관) */
   applicant: { name: string; email: string; phone: string };
-  /** 마이페이지에서 낸 진단 자료 (화면과 같은 모양) */
+  /** 마이페이지에서 낸 진단 자료 (화면과 같은 모양, accounts 는 암호문) */
   info?: ProjectInfo;
   /** 코드 ZIP 올릴 곳 (자료 제출 전 마지막으로 받은 위치·파일 이름). 제출 때 실제 파일을 확인해 info.zip 에 옮김 */
   upload?: { key: string; name: string };
@@ -93,9 +93,9 @@ export interface OrderDoc {
   paused?: number;
   report?: { name: string; size: number; at: string; key: string };
   purged?: string;
-  /** 고객이 마이페이지에서 낸 환불 요청 (자료 제출 전). 계좌이체는 돌려받을 계좌도 받음. 관리자가 환불하면 refund 가 생김 */
+  /** 고객이 마이페이지에서 낸 환불 요청 (자료 제출 전). 계좌이체는 돌려받을 계좌도 받음(account 는 암호문, secret.ts). 관리자가 환불하면 refund 가 생김 */
   refundReq?: { at: string; reason: string; account?: string };
-  /** 무통장입금 환불은 관리자가 직접 이체한 계좌도 남김 */
+  /** 무통장입금 환불은 관리자가 직접 이체한 계좌도 남김 (account 는 암호문) */
   refund?: { at: string; reason: string; account?: string; time?: string };
   log: LogItem[];
 }

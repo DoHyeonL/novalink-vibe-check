@@ -7,8 +7,9 @@
     "seed": "tsx src/dev.ts seed",
     "test": "tsx --test test/api.test.ts",
     "typecheck": "tsc",
-    "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.js && esbuild src/restore.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/restore.js",
+    "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.js && esbuild src/restore.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/restore.js && esbuild src/makeAdmin.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/makeAdmin.js",
     "restore": "node --env-file-if-exists=.env dist/restore.js",
+    "make-admin": "node --env-file-if-exists=.env dist/makeAdmin.js",
     "start": "node --env-file-if-exists=.env dist/server.js"
   },
   "engines": {
