@@ -281,6 +281,18 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-paper{position:relative;isolation:isolate}
 .rp-paper::before,.rp-paper::after{content:"";position:absolute;z-index:-1;inset:0;background:#fff;border:1px solid #e4e7ec;border-radius:10px}
 .rp-paper::before{transform:translate(12px,12px)}.rp-paper::after{transform:translate(24px,24px);box-shadow:0 24px 50px -24px rgba(16,24,40,.25)}
+/* PC: 문서에 마우스를 올리면 종이가 살짝 커지고 가운데에 검은 「눌러서 크게 보기」 알약. 문서 어디를 눌러도 크게 보기 (해커톤 페이지와 같은 효과) */
+.rp-zoom{display:none}
+@media(min-width:861px){
+  .rp-paper{transform-origin:100% 50%;transition:scale .3s ease-out} /* 오른쪽 변은 고정: 메모로 이어지는 선 끝이 문서 안으로 들어오지 않게 */
+  .rp-paper:hover,.rp-paper:has(.rp-zoom:focus-visible){scale:1.04}
+  .rp-measure .rp-paper{scale:none!important;transition:none}
+  .rp-zoom{position:absolute;inset:0;z-index:4;display:grid;place-items:center;width:100%;padding:0;border:0;border-radius:10px;background:none;font:inherit;cursor:zoom-in}
+  .rp-zoom span{zoom:calc(1 / var(--z,1));display:flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;background:#111418;color:#fff;font-size:16px;font-weight:700;line-height:1.5;box-shadow:0 16px 30px -12px rgba(16,24,40,.6);opacity:0;translate:0 6px;transition:opacity .3s,translate .3s}
+  .rp-zoom svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
+  .rp-paper:hover .rp-zoom span,.rp-zoom:focus-visible span{opacity:1;translate:none}
+}
+@media(prefers-reduced-motion:reduce){.rp-paper,.rp-zoom span{transition:none}}
 /* 메모: PC 는 placeNotes 가 높이(top)와 선 길이(--len)를 정함. 좁은 화면은 문서 아래 목록 */
 .rp-side{position:relative}
 .rp-notes{list-style:none;margin:0;padding:0;display:none;gap:12px;align-content:start}
@@ -296,6 +308,8 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:24px}
 .rp-on-side .rp-acts{position:absolute;left:0;right:0;margin:0;justify-content:center;padding-top:28px}
 .rp-on-side .rp-acts::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:var(--ln)}
+/* 낮은 화면: 버튼이 아래로 잘리면 제목 오른쪽으로 (report.ts measure) */
+.rp-acts-up .rp-acts{justify-content:flex-start;padding-top:0}.rp-acts-up .rp-acts::before{display:none}
 /* PC: 섹션을 화면에 고정, 스크롤 450px 마다 한 쪽. 문서는 한 쪽 전체가 보이게 줄임 (report.ts fit) */
 @media(min-width:861px) and (min-height:640px){
   .rp-scroll.on .rp-pin{--rp-dn:clamp(0px,40vh - 320px,40px);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:clamp(88px,13vh,140px) 0 clamp(40px,7vh,88px);box-sizing:border-box}
@@ -400,8 +414,8 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .rp-bad{background:#ffe6e4;color:#d23a32}
 .rp-etc{background:#f1f3f7;color:#5b6270}
 .rp-chk{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.rp-chk li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px;color:var(--ink)}
-.rp-chk em{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-style:normal;font-size:12.5px;font-weight:700;white-space:nowrap}
+.rp-chk li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:3px 0;border-bottom:1px solid var(--line);font-size:14.5px;color:var(--ink)}
+.rp-chk em{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-style:normal;font-size:12.5px;font-weight:700;white-space:nowrap}
 .rp-chk em small{font-size:11.5px;font-weight:600;opacity:.75}
 /* ④ 직접 해야 할 일 */
 .rp-todo{list-style:none;margin:0;padding:0;display:grid;gap:14px}
@@ -528,7 +542,22 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .tl li:last-child .dot{background:var(--lime);color:#fff}
 .tl .badge{margin-top:24px}
 .tl h3{font-size:21px;margin-top:14px;letter-spacing:-0.02em}.tl p{color:var(--mut);font-size:16px;margin:8px auto 0;max-width:300px}
-@media(max-width:760px){.tl{grid-template-columns:minmax(0,1fr);gap:44px}.tl::before{display:none}}
+/* 연결선: 회색 점선과 똑같은 파란 점선을 겹쳐 두고 1번 → 3번으로 한 번에 드러냄(회색이 파랑으로 물드는 모습). 3번에 닿으면 파란 불이 켜짐 (process.ts initProcess)
+   --tl-b: 모바일에서 3번 아래로 남는 선 길이(파랑은 3번까지만) */
+.tl{isolation:isolate}
+.tl::before{z-index:-2}
+.tl::after{content:'';position:absolute;z-index:-1;top:27px;left:calc(16.66% + 28px);right:calc(16.66% + 28px);border-top:2px dashed var(--lime);clip-path:inset(0 0 var(--tl-b,0px) 0)}
+.tl li:last-child .dot{box-shadow:0 0 0 8px rgba(45,107,255,.16),0 0 32px 8px rgba(45,107,255,.5)}
+.tl li:last-child .dot::after{content:'';position:absolute;inset:0;border-radius:50%;border:2px solid #2d6bff;opacity:0}
+.tl-wait::after{clip-path:inset(0 100% 0 0)}
+.tl-wait li:last-child .dot{background:var(--ink);color:var(--bg);box-shadow:0 0 0 10px var(--sf)}
+.tl-run::after{animation:tlFill 2s .2s cubic-bezier(.45,.05,.4,1) both}
+.tl-run li:last-child .dot{animation:tlLight .7s 1.95s ease-out both}
+.tl-run li:last-child .dot::after{animation:tlRing 1.1s 2.05s ease-out}
+@keyframes tlFill{from{clip-path:inset(0 100% 0 0)}}
+@keyframes tlLight{0%{background:var(--ink);color:var(--bg);box-shadow:0 0 0 10px var(--sf),0 0 0 0 rgba(45,107,255,0)}45%{background:var(--lime);color:#fff;box-shadow:0 0 0 12px rgba(45,107,255,.24),0 0 56px 18px rgba(45,107,255,.75)}}
+@keyframes tlRing{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(2.1)}}
+@media(max-width:760px){.tl{grid-template-columns:minmax(0,1fr);gap:44px}.tl::before,.tl::after{display:none}}
 /* pricing */
 .pricing{display:flex;flex-wrap:wrap;gap:clamp(40px,6vw,80px);align-items:center}
 .cost{flex:1 1 440px}
@@ -887,6 +916,12 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   /* 진행 과정: 가운데 큰 단계 대신 왼쪽 번호 + 오른쪽 설명 */
   .tl{grid-template-columns:minmax(0,1fr);gap:28px}
   .tl::before{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed light-dark(#BDBDB7,#444)}
+  .tl::after{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed var(--lime)}
+  .tl-wait::after{clip-path:inset(0 0 100% 0)}
+  .tl-run::after{animation-name:tlFillV}
+  @keyframes tlFillV{from{clip-path:inset(0 0 100% 0)}}
+  .tl li:last-child .dot{box-shadow:0 0 0 6px rgba(45,107,255,.16),0 0 24px 6px rgba(45,107,255,.5)}
+  .tl-wait li:last-child .dot{box-shadow:0 0 0 6px var(--sf)}
   .tl li{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:16px;text-align:left;align-items:start}
   .tl .dot{grid-row:span 3;width:40px;height:40px;font-size:16px;margin:0;box-shadow:0 0 0 6px var(--sf)}
   .tl .badge{margin-top:0;justify-self:start}

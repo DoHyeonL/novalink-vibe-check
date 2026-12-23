@@ -9,6 +9,7 @@ import { db } from './db.ts';
 import { files } from './files.ts';
 import { ZIP_MAX_MB, ZIP_MAX_TEXT } from '../../shared/data.ts';
 import { type Vars, loadUser, allow, clientIp } from './auth.ts';
+import { signal } from './metaCapi.ts';
 import { account } from './routes/account.ts';
 import { orders } from './routes/orders.ts';
 import { admin } from './routes/admin.ts';
@@ -45,6 +46,10 @@ app.use('/api/*', async (c, next) => {
   const maxSize = /^\/api\/orders\/[^/]+\/submit$/.test(c.req.path) ? 1024 * 1024 : 64 * 1024;
   return bodyLimit({ maxSize, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next);
 });
+
+/* 광고 픽셀을 서버로 한 번 더 (metaCapi.ts). 자주 오는 요청이라 아래 요청 횟수·로그인 확인(DB 읽기)보다 먼저 끝냄, 횟수 제한은 따로.
+   주소에 track·pixel 같은 말을 쓰면 광고 차단 앱이 이것까지 막아서 signal 로 */
+app.post('/api/signal', signal);
 
 /* IP 하나가 5분에 config.apiPerIp 번까지 (로그인 확인보다 먼저 → 넘은 요청은 DB 를 읽지 않음) */
 app.use('/api/*', async (c, next) => {

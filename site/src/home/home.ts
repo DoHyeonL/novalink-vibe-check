@@ -6,9 +6,11 @@ import { fillMarquee, initSelfCheckEvents } from './self-check';
 import { fitAreas, goToArea, updateAreas, startAreasAuto, initAreasEvents } from './areas';
 import { drawAreasBg } from './areas-bg';
 import { initReport } from './report';
+import { initProcess } from './process';
 import { initAbout } from './about';
 import { initFaq } from './faq';
 import { initFloatingCta } from './floating-cta';
+import { initPixelViews } from '../lib/pixel';
 
 let first = true;
 
@@ -33,10 +35,12 @@ export function home(): void {
   drawAreasBg();
   startAreasAuto();
 
-  initReport();      // 결과물: 쪽 넘김 · 샘플 보고서 크게 보기
+  initReport();
+  initProcess();      // 결과물: 쪽 넘김 · 샘플 보고서 크게 보기
   initAbout();       // 운영사: 약속 박스 세 개 차례로 나타남
   initFaq();         // FAQ: 답 열고 닫기
   initFloatingCta(); // 떠 있는 신청 버튼
+  initPixelViews();  // 광고 픽셀: 구간 끝까지 봤는지
 }
 
 /** 스크롤·화면 크기 이벤트 (사이트를 열 때 한 번, main.ts) */

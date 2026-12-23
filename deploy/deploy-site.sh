@@ -56,6 +56,8 @@ fi
 echo "▶ 2. 서버로 복사"
 scp -q "$TMP/dist.tgz" "$HOST:/tmp/vibe-check-$STAMP.tgz"
 scp -q "$TMP/site.conf" "$HOST:/tmp/vibe-check-$STAMP.conf"
+tr -d '\r' < "$HERE/logrotate-vibe-check.conf" > "$TMP/logrotate.conf"
+scp -q "$TMP/logrotate.conf" "$HOST:/tmp/vibe-check-$STAMP.logrotate"
 
 echo "▶ 3~5. 서버에서 풀기·설정·인증서"
 ssh "$HOST" bash -s -- "$DOMAIN" "$ROOT" "$CONF" "$STAMP" <<'REMOTE'
@@ -67,6 +69,13 @@ tar -xzf "/tmp/vibe-check-$STAMP.tgz" -C "$REL"
 chmod -R a+rX "$REL"
 ln -sfn "$REL" "$ROOT/current.new" && mv -Tf "$ROOT/current.new" "$ROOT/current"
 rm -f "/tmp/vibe-check-$STAMP.tgz"
+
+# 접속 기록: 이 사이트 폴더에 따로 쌓고 3개월 보관(다른 사이트 규칙은 안 건드림). 예전 기록도 이 폴더로 옮겨 같은 규칙으로 지워지게
+LOGDIR=/var/log/apache2/vibe-check
+install -d -o root -g adm -m 750 "$LOGDIR"
+find /var/log/apache2 -maxdepth 1 -name 'vibe_check_*.log*' -exec mv -n -t "$LOGDIR" {} +
+install -o root -g root -m 644 "/tmp/vibe-check-$STAMP.logrotate" /etc/logrotate.d/vibe-check
+rm -f "/tmp/vibe-check-$STAMP.logrotate"
 
 # 설정: 처음이면 새로 넣고 켬. 이미 있으면 CSP 해시가 바뀐 경우에만 바꿈(인증서 줄은 certbot 이 따로 관리하는 -le-ssl.conf 에 있음)
 NEWCONF=/tmp/vibe-check-$STAMP.conf
@@ -93,6 +102,11 @@ fi
 if [[ -f "$SSLCONF" ]] && grep -q '^    ProxyPass        /api/' "$CONF" && grep -q '# ProxyPass        /api/' "$SSLCONF"; then
   [[ -f "$SSLCONF.bak-$STAMP" ]] || cp "$SSLCONF" "$SSLCONF.bak-$STAMP"
   sed -i -e 's|# ProxyPass        /api/|ProxyPass        /api/|' -e 's|# ProxyPassReverse /api/|ProxyPassReverse /api/|' "$SSLCONF"
+fi
+# HTTPS 설정의 접속 기록 위치도 같은 폴더로
+if [[ -f "$SSLCONF" ]] && grep -q 'APACHE_LOG_DIR}/vibe_check_' "$SSLCONF"; then
+  [[ -f "$SSLCONF.bak-$STAMP" ]] || cp "$SSLCONF" "$SSLCONF.bak-$STAMP"
+  sed -i 's|APACHE_LOG_DIR}/vibe_check_|APACHE_LOG_DIR}/vibe-check/vibe_check_|' "$SSLCONF"
 fi
 rm -f "$NEWCONF"
 a2ensite -q "$(basename "$CONF")" >/dev/null

@@ -46,6 +46,8 @@ export interface ProjectInfo {
 
 export interface Project {
   id: string;
+  /** 결제 완료 픽셀 번호 (서버도 같은 번호로 보내 메타가 한 건으로 합침) */
+  leadId?: string;
   name: string;
   status: Status;
   /** 신청일 (서버가 신청 시각에서 정함) */

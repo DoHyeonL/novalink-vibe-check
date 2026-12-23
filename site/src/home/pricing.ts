@@ -15,10 +15,10 @@ export const pricingHtml = (): string => `<section class="band">
 <p class="pb-v">110,000<span>원</span><small>VAT 별도 · 결제 금액 121,000원</small></p>
 <p class="pb-s">개발 계약 없이 진단만 받을 수 있습니다. 고치는 비용이 가장 적게 드는 때는 출시 전입니다.</p>
 <ul class="d-inc"><li>실무 개발자 1:1 직접 검토</li><li>진단 보고서</li><li>마이페이지 진행 확인</li></ul>
-<button class="btn" data-buy>진단 신청하기</button>
+<button class="btn" data-buy data-pixel="form2">진단 신청하기</button>
 </div>
 <div class="d-opt">
-<h3>고치는 작업은<br>원하실 때만 따로 견적을 드립니다</h3>
+<h3>이후 견적은,<br>필요한 경우에만 진행 가능합니다</h3>
 <ul class="d-list"><li>결제 연동</li><li>회원 인증</li><li>데이터 권한 설정</li><li>관리자 페이지</li><li>API 키 관리</li><li>자동 백업</li><li>에러 모니터링</li><li>서버 배포</li><li>도메인 연결</li><li>앱 마켓 출시</li></ul>
 </div>
 </div>

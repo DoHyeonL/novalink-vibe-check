@@ -1137,3 +1137,91 @@ test('주문 저장 때 시트 훅이 불리고, 신청에 유입 경로가 저�
     assert.ok(seen.includes('wait'));
   } finally { delete hooks.orderSaved; }
 });
+
+test('무통장입금 확인 → 메타 잠재고객 1건: 확인할 때만, 개인정보 없이, 실패해도 입금 확인은 그대로', async () => {
+  const a = browser(), ad = browser(), realFetch = globalThis.fetch;
+  await signup(a, 'meta@example.com');
+  await ad('POST', '/api/auth/login', { email: 'boss@novalink.kr', password: 'abc12345!' });
+  const sent: { url: string; init: RequestInit }[] = [];
+  let status = 200;
+  config.meta.token = 'TOK';
+  globalThis.fetch = (async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response('{}', { status }); }) as typeof fetch;
+  const apply = async (visit = {}) => (await a('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '계좌이체', depositor: '메타', visit }, { 'User-Agent': 'UA-1' })).json;
+  try {
+    const r = await apply({ fbclid: 'IwAR0abcdefghij' });
+    assert.equal(sent.length, 0); // 신청만으로는 세지 않음
+    assert.equal(r.order.ad, undefined); // 고객 응답에 없음
+    const saved = (await db.get('orders', r.id))!;
+    assert.equal(saved.ad!.ua, 'UA-1');
+    assert.match(saved.ad!.fbc!, /^fb\.1\.\d+\.IwAR0abcdefghij$/);
+    const ok = await ad('POST', `/api/admin/orders/${r.id}/deposit`, { confirm: true });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.order.ad, undefined);
+    assert.equal(sent.length, 1);
+    const text = sent[0].init.body as string, ev = JSON.parse(text).data[0];
+    assert.equal(ev.event_name, 'Lead');
+    assert.deepEqual(ev.custom_data, { content_name: 'payment', site: 'vibe', page: 'deposit' });
+    assert.equal(ev.user_data.client_user_agent, 'UA-1');
+    for (const x of ['meta@example.com', '1234-5678', '이도현', r.id]) assert.ok(!text.includes(x), x);
+    assert.ok(!sent[0].url.includes('TOK')); // 토큰은 주소가 아니라 헤더로
+    assert.equal((await db.get('orders', r.id))!.ad, undefined); // 보낸 뒤 지움
+    assert.equal((await ad('POST', `/api/admin/orders/${r.id}/deposit`, { confirm: true })).status, 409);
+    assert.equal(sent.length, 1); // 두 번 눌러도 1건
+    status = 500;
+    const r2 = await apply();
+    assert.equal((await ad('POST', `/api/admin/orders/${r2.id}/deposit`, { confirm: true })).status, 200);
+    assert.equal((await db.get('orders', r2.id))!.status, 'paid');
+    // 입금이 없으면 30일 뒤 단서만 지움
+    const r3 = await apply();
+    await runPurge(Date.now() + 29 * 86400_000);
+    assert.ok((await db.get('orders', r3.id))!.ad);
+    await runPurge(Date.now() + 31 * 86400_000);
+    assert.equal((await db.get('orders', r3.id))!.ad, undefined);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.meta.token = '';
+  }
+});
+
+test('메타 이중 전송: 구간·버튼·가입·카드 결제를 화면과 같은 번호로, 모르는 이벤트는 버림', async () => {
+  const a = browser(), realFetch = globalThis.fetch;
+  const sent: any[] = [];
+  config.meta.token = 'TOK';
+  globalThis.fetch = (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(init.body as string).data[0]); return new Response('{}'); }) as typeof fetch;
+  const H = { 'User-Agent': 'iPhone', Cookie: '_fbp=fb.1.1797987000000.123; _fbc=<script>' };
+  const sig = (b: object, h = {}) => anon('POST', '/api/signal', b, { ...H, ...h });
+  try {
+    assert.equal((await sig({ e: 'ViewContent', id: 'abcd-1234', name: 'view2', page: 'home' })).status, 204);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].event_id, 'abcd-1234');
+    assert.deepEqual(sent[0].custom_data, { content_name: 'view2', site: 'vibe', page: 'home' });
+    assert.equal(sent[0].user_data.fbp, 'fb.1.1797987000000.123');
+    assert.equal(sent[0].user_data.fbc, undefined); // 이상한 쿠키는 버림
+    await sig({ e: 'PageView', id: 'abcd-1235', name: '', page: 'home' });
+    await sig({ e: 'FormNavigated', id: 'abcd-1236', name: 'form1', page: 'home' });
+    assert.equal(sent.length, 3);
+    // 가입·결제를 꾸며 보내거나, 모르는 값·수집기·다른 사이트면 보내지 않음
+    for (const b of [{ e: 'Lead', name: 'payment' }, { e: 'CompleteRegistration', name: 'signup' }, { e: 'constructor', name: '' }, { e: 'ViewContent', name: 'view9' }, { e: 'PageView', name: '', page: 'a?order=1' }])
+      await sig({ id: 'abcd-9999', page: 'home', ...b });
+    await sig({ e: 'PageView', id: 'abcd-9999', name: '', page: 'home' }, { 'User-Agent': 'Googlebot' });
+    assert.equal((await sig({ e: 'PageView', id: 'abcd-9999', name: '', page: 'home' }, { Origin: 'https://evil.test' })).status, 403);
+    assert.equal(sent.length, 3);
+
+    const s = await a('POST', '/api/auth/signup', { name: '이도현', email: 'dual@example.com', phone: '01012345678', password: 'abc12345!', agree }, { 'User-Agent': 'iPhone' });
+    assert.equal(sent.at(-1).event_name, 'CompleteRegistration');
+    assert.equal(sent.at(-1).event_id, s.json.eventId);
+    const o = await a('POST', '/api/orders', { name: '앱', agree: true, tools: ['Cursor'], worries: ['잦은 오류·버그'], method: '카드' }, { 'User-Agent': 'iPhone' });
+    assert.equal(sent.length, 4); // 결제창만 연 것은 세지 않음
+    await a('POST', `/api/orders/${o.json.id}/mock-pay`);
+    const mine = (await a('GET', '/api/orders')).json.orders[0];
+    assert.equal(sent.length, 5);
+    assert.equal(sent[4].event_name, 'Lead');
+    assert.equal(sent[4].event_id, mine.leadId); // 완료 화면의 픽셀과 같은 번호 → 한 건
+    assert.equal(sent[4].custom_data.page, 'pay-done');
+    assert.equal(sent[4].user_data.client_user_agent, 'iPhone'); // 신청할 때 브라우저
+    assert.equal(mine.ad, undefined);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.meta.token = '';
+  }
+});

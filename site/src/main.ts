@@ -9,8 +9,10 @@ import { reducedMotion } from './lib/util';
 import { leave, mustAsk, discard, mailForm } from './pages/mypage';
 import { EXPIRED } from './api/backend';
 import { captureVisit } from './lib/visit';
+import { initPixel, loadPixel, pixelClick } from './lib/pixel';
 
 captureVisit(); // 유입 경로 (진단 신청 때 같이 보냄 → 구글 시트)
+initPixel(); // 메타 픽셀 (운영 도메인에서만)
 initHomeEvents(); // 홈 스크롤·화면 크기 이벤트 (홈 섹션 HTML·하단 사업자 정보는 빌드 때 미리 들어가요)
 
 /** 노바링크 카카오톡 채널 1:1 상담 (공홈과 같은 채널) */
@@ -52,6 +54,7 @@ document.addEventListener('click', e => {
   const t = (e.target as Element).closest<HTMLElement>('[data-route],[data-scroll],[data-buy],[data-act],[data-open],[data-tab]');
   if (!t) return;
   const d = t.dataset;
+  if (d.pixel) pixelClick(d.pixel);
   // 자료 보내기에 적던 내용이 있거나 ZIP 을 올리는 중이면 다른 화면으로 가기 전에 한 번 묻기 (폼 안의 버튼은 제외)
   const leaves = d.route || d.scroll || t.hasAttribute('data-buy') || d.open || d.tab || d.act === 'back' || d.act === 'logout';
   if (leaves && !t.closest('#ff') && mustAsk()) return leave(() => run(t));
@@ -120,4 +123,4 @@ addEventListener(EXPIRED, () => {
 });
 // 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보. 탭을 닫았다 다시 열었으면 로그아웃, store.ts startMe)
 initHeader();
-startMe().then(render);
+startMe().then(render).then(loadPixel);

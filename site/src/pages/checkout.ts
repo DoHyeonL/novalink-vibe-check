@@ -2,6 +2,7 @@
 // 실서비스(http.ts): 금액은 서버가 정하고, 나이스페이 결제 결과를 서버가 승인 API 로 확인한 뒤에만 결제완료
 // 신청자 정보는 회원 정보를 그대로 보여 주기만 함(칸만 회색, 고칠 수 없음). 연락처는 마이페이지 회원 정보에서만 바꿈
 // 프로젝트 간단 정보: 디자인 초안(2026.12.02)의 번호 묶음 배치 + 기존 칸 이름(프로젝트 이름, 사용한 AI 도구 등)
+import { pixelPaid } from '../lib/pixel';
 import { TOOLS, STAGES, WORRIES, bankDueText, bankLine } from '../shared/data';
 import { be, me, myProjects } from '../store';
 import { view, modal, ui, need, go, goReplace } from '../router';
@@ -196,6 +197,7 @@ export function payDone(): void {
   const p = myProjects().find(x => x.id === ui.sel);
   if (!p) { go('mypage'); return; }
   if (p.status === 'wait' && p.bank) { view.innerHTML = bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, true); return; }
+  pixelPaid(p.id, p.leadId);
   view.innerHTML = `<div class="auth pay"><h1>결제가 완료되었습니다</h1>
   <dl class="pay-dl"><dt>주문번호</dt><dd>${esc(p.id)}</dd><dt>프로젝트</dt><dd>${esc(p.name)}</dd><dt>결제 금액</dt><dd>121,000원 (${esc(p.method || '카드')})</dd><dt>결제일</dt><dd>${esc(p.paid)}</dd></dl>
   <h2>이제 프로젝트 자료를 보내 주세요</h2>

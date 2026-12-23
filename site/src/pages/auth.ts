@@ -2,6 +2,7 @@
 import { be, me, loadMe } from '../store';
 import { view, ui, goReplace } from '../router';
 import { $, esc } from '../lib/util';
+import { pixelSignup } from '../lib/pixel';
 import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../lib/form';
 import { LIMITS, PASSWORD_RULE, checkEmail, checkName, checkPassword, checkPhone, type Check } from '../shared/validate';
 
@@ -155,6 +156,7 @@ export function signup(): void {
       goToError(el);
       return;
     }
+    pixelSignup(r.eventId);
     await back();
   };
 }

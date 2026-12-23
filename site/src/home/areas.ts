@@ -24,7 +24,7 @@ const pillsHtml = (): string =>
 const boxesHtml = (): string =>
   '<div class="sc-stage">' + AREAS.map((a, i) => `<article class="panel sc-it" id="area${i}"><p class="wn">${a[0]}</p><h3>${a[2]}</h3><ul class="ex">${a[3].map(x => `<li>${x}</li>`).join('')}</ul></article>`).join('') + '</div>';
 
-export const areasHtml = (): string => `<section class="inv" id="scope">
+export const areasHtml = (): string => `<section class="inv" id="scope" data-view-end="view2">
 <div class="sc-bg" aria-hidden="true"><canvas id="scBg"></canvas></div>
 <div class="sc-hw" id="scHw"><div class="sc-hb" id="scHead"><div class="wrap head">
 <span class="lab">출시 전 점검 범위</span>
@@ -37,7 +37,7 @@ export const areasHtml = (): string => `<section class="inv" id="scope">
 </div>
 <div class="sc-fw" id="scFw"><div class="sc-fb" id="scFoot"><div class="wrap">
 <p class="more">위 내용은 자주 발견되는 문제 중 일부입니다. 서비스마다 다른 부분은 개발자가 직접 확인합니다.</p>
-<div class="close"><p><b>같은 문제도 출시 전에 찾으면</b><br>훨씬 쉽고 적은 비용으로 고칠 수 있습니다.</p><button class="btn" data-buy>내 서비스도 확인받기</button></div>
+<div class="close"><p><b>같은 문제도 출시 전에 찾으면</b><br>훨씬 쉽고 적은 비용으로 고칠 수 있습니다.</p><button class="btn" data-buy data-pixel="form2">내 서비스도 확인받기</button></div>
 </div></div></div>
 </section>`;
 
