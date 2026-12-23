@@ -7,6 +7,8 @@ import { sendLater, notifyStaff } from './mail.ts';
 import { bankInfoMail, paidMail, expiredMail } from './mailHtml.ts';
 import { sendLead, leadEventId } from './metaCapi.ts';
 import { today, stamp, dueDay, purgeDay, addDays } from './days.ts';
+import { openOr, sealOld } from './secret.ts';
+import { maskAccount } from '../../shared/validate.ts';
 import type { OrderDoc } from './types.ts';
 import { CANCEL_EXPIRED } from '../../shared/data.ts';
 
@@ -48,12 +50,40 @@ export function oneAtATime<T>(id: string, work: () => Promise<T>): Promise<T> {
 /** 고객에게 보낼 모양 (거래 번호·파일 위치·처리 기록 같은 내부 값은 빼요)
     처리 기록(log)에는 관리자 메모·관리자 이메일·"코드 ZIP 내려받음" 같은 내부 기록이 있어 관리자에게만 보내요 */
 export function toCustomer(o: OrderDoc) {
-  const { tid: _t, email: _e, createdAt: _c, upload: _u, log: _l, ad: _a, report, ...rest } = o;
+  const { tid: _t, email: _e, createdAt: _c, upload: _u, log: _l, ad: _a, report, info, refundReq, refund, ...rest } = o;
+  /** 환불 계좌는 가린 번호만 (전체는 관리자 상세에서만) */
+  const masked = <T extends { account?: string }>(r: T | undefined): T | undefined =>
+    r && { ...r, account: r.account && maskAccount(openOr(r.account, o.id)!) };
   // 보완을 기다리는 동안은 전달 기한이 멈춰 있어 날짜를 보내지 않음 (화면은 hold 로 안내)
-  return { ...rest, leadId: leadEventId(o.id), applied: o.createdAt.slice(0, 10), report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
+  return { ...rest,
+    refundReq: masked(refundReq), refund: masked(refund),
+    // 점검용 계정(비밀번호)은 냈는지만 알림
+    info: info && { ...info, accounts: info.accounts && '제출함' },
+    leadId: leadEventId(o.id), applied: o.createdAt.slice(0, 10), report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
 }
 
-/** 관리자에게 보낼 모양 */
+/** 관리자가 신청 하나를 열었을 때만: 환불 계좌 전체와 점검용 계정을 풀어서 */
+export function toAdminDetail(o: OrderDoc) {
+  const full = <T extends { account?: string }>(r: T | undefined): T | undefined => r && { ...r, account: openOr(r.account, o.id) };
+  return { ...toAdmin(o), refundReq: full(o.refundReq), refund: full(o.refund), info: o.info && { ...o.info, accounts: openOr(o.info.accounts, o.id) } };
+}
+
+/** 암호화하기 전에 저장된 환불 계좌·점검용 계정을 암호화로 바꿈 (서버가 켜질 때). 이미 바꾼 것은 건너뜀 */
+export async function sealOldOrders() {
+  let n = 0;
+  for (const listed of await db.all('orders')) {
+    if (!sealOld(listed)) continue;
+    n += await oneAtATime(listed.id, async () => {
+      const o = await db.get('orders', listed.id);
+      if (!o || !sealOld(o)) return 0;
+      await db.put('orders', o.id, o);
+      return 1;
+    });
+  }
+  return n;
+}
+
+/** 관리자 목록에 보낼 모양 (환불 계좌는 가린 번호, 점검용 계정은 냈는지만) */
 export function toAdmin(o: OrderDoc) {
   return {
     ...toCustomer(o),

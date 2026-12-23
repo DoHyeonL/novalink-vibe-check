@@ -3,7 +3,7 @@ import './google-dns.ts'; // Google API 주소 찾기를 국내 경로로 (fireb
 import { serve } from '@hono/node-server';
 import { app } from './app.ts';
 import { config } from './config.ts';
-import { runPurge } from './orders.ts';
+import { runPurge, sealOldOrders } from './orders.ts';
 import { alertError } from './mail.ts';
 import { cleanExpired } from './auth.ts';
 import { runBackup } from './backup.ts';
@@ -26,7 +26,11 @@ const dailyNow = () =>
       .then(r => console.log(`[백업] ${r.key} · 회원 ${r.users} · 신청 ${r.orders}`))
       .catch(e => alertError('백업', e)),
   );
-dailyNow();
+// 암호화 전에 저장된 값부터 바꾼 뒤 (백업에 그대로 남지 않게) 하루 작업
+sealOldOrders()
+  .then(n => n && console.log(`[암호화] 예전에 저장된 환불 계좌·점검용 계정 ${n}건을 암호화했어요`))
+  .catch(e => alertError('예전 값 암호화', e))
+  .then(dailyNow);
 setInterval(() => purgeNow(false), 3600_000).unref();
 setInterval(dailyNow, 86400_000).unref();
 

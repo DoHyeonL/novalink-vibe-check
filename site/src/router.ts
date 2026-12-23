@@ -1,5 +1,5 @@
 // 화면 전환 (해시 라우팅: #login, #mypage …) 과 상단 계정 영역
-import { S, be, me } from './store';
+import { S, be, me, startMe } from './store';
 import { esc, $ } from './lib/util';
 import { entry, restore } from './lib/scroll-pos';
 import { home } from './home/home';
@@ -90,9 +90,17 @@ export const closeDetail = (): boolean => {
   return true;
 };
 
+/** 서버에서 받아 오지 못했을 때 (빈 목록과 헷갈리지 않게). 「다시 시도」는 main.ts ACTS.retry */
+export const loadFailed = (): string =>
+  '<h1 style="font-size:28px">불러오지 못했습니다</h1><p role="alert" style="color:var(--mut);margin-top:8px">연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.</p><button type="button" class="btn" style="margin-top:24px" data-act="retry">다시 시도</button>';
+
 /** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false.
    그 화면(#checkout 등)을 기록에서 로그인으로 바꿔 끼움 — 쌓으면 뒤로 가기가 그 화면으로 돌아가 다시 로그인으로 보내서 빠져나갈 수 없었어요 */
 export const need = (r: string): boolean => {
+  if (!me() && S.meFail) { // 로그인했는지 확인을 못 함 → 로그인 화면으로 보내지 않고 다시 시도
+    view.innerHTML = `<div class="auth">${loadFailed()}</div>`;
+    return false;
+  }
   if (!me()) {
     ui.after = r;
     goReplace('login');
@@ -126,9 +134,26 @@ const PAGES: Record<string, () => void> = { home, login, signup, find, 'find-ema
 
 /** 화면마다 그리기 전에 받아 둘 데이터 (홈·약관은 없음 → 바로 그림) */
 async function load(r: string): Promise<void> {
+  S.loadFail = false;
+  // 앞서 로그인 확인에 실패했으면 회원 화면·로그인 화면을 열 때 다시 확인
+  if (S.meFail && ['mypage', 'checkout', 'pay-done', 'admin', 'login'].includes(r)) await startMe();
   if (!S.user) return;
-  if (r === 'mypage' || r === 'checkout' || r === 'pay-done') S.projects = await be.myOrders();
-  else if (r === 'admin' && S.user.admin) S.admin = await be.admin.list();
+  if (r === 'mypage' || r === 'checkout' || r === 'pay-done') {
+    const x = await be.myOrders();
+    if (x.ok) S.projects = x.orders;
+    S.loadFail = !x.ok;
+  } else if (r === 'admin' && S.user.admin) {
+    // 신청을 연 상태면 그 신청 하나만 (환불 계좌·점검용 계정은 목록에 없음)
+    if (ui.adSel) {
+      const x = await be.admin.get(ui.adSel);
+      S.adminOne = x.ok ? x.order : null;
+      S.loadFail = !x.ok;
+    } else {
+      const x = await be.admin.list();
+      if (x.ok) S.admin = x.orders;
+      S.loadFail = !x.ok;
+    }
+  }
 }
 
 let seq = 0;

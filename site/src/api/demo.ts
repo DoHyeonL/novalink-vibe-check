@@ -5,7 +5,7 @@ import type { Backend, Me, Res, AdminOrder } from './backend';
 import type { DemoState, Project, User } from '../shared/types';
 import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from '../lib/util';
 import { BANK_DAYS, CANCEL_BY_USER, CANCEL_EXPIRED, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
-import { checkName, checkPhone, maskEmail } from '../shared/validate';
+import { checkName, checkPhone, maskEmail, maskAccount } from '../shared/validate';
 
 const KEY = 'novalink-demo-v8'; // 데이터 모양이 바뀌면 숫자를 올려 새 샘플로 시작
 
@@ -130,7 +130,7 @@ export const demo: Backend = {
 
   async me() {
     const u = user();
-    return u ? ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin } satisfies Me) : null;
+    return { ok: true, user: u ? ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin } satisfies Me) : null };
   },
   async login(email, password) {
     const u = S.users.find(x => x.email === email.trim().toLowerCase() && x.pw === password);
@@ -213,7 +213,10 @@ export const demo: Backend = {
   },
 
   async myOrders() {
-    return copy(S.projects[S.session!] || []);
+    // 실서비스처럼 고객에게는 가린 계좌만
+    const orders = copy(S.projects[S.session!] || []);
+    for (const p of orders) for (const r of [p.refundReq, p.refund]) if (r?.account) r.account = maskAccount(r.account);
+    return { ok: true, orders };
   },
   async order(d) {
     const u = user()!;
@@ -278,12 +281,18 @@ export const demo: Backend = {
 
   admin: {
     async list() {
-      return all()
+      const orders = all()
         .map(([email, p]): AdminOrder => ({
           ...copy(p), email, member: S.users.some(u => u.email === email),
           purgeDue: p.status === 'done' && !p.purged ? purgeDue(p) : undefined,
         }))
         .sort((a, b) => (b.applied || b.paid).localeCompare(a.applied || a.paid));
+      return { ok: true, orders };
+    },
+    async get(id) {
+      const r = await demo.admin.list();
+      const order = r.ok && r.orders.find(o => o.id === id);
+      return order ? { ok: true, order } : fail('요청한 내용을 찾을 수 없습니다.');
     },
     async report(id, f) {
       const p = find(id)!;
@@ -341,7 +350,7 @@ export const demo: Backend = {
       const p = find(id)!;
       p.refund = { at: today(), reason, account };
       p.hold = undefined;
-      logTo(p, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${account})` : ''}`);
+      logTo(p, `전액 환불 · ${reason}${account ? ` (계좌로 직접 이체: ${maskAccount(account)})` : ''}`);
       return later(done(), 400);
     },
     async deposit(id) {

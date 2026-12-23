@@ -3,7 +3,7 @@
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
 import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../../../shared/data.ts';
-import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
+import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, maskAccount, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
 import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { parseVisit, describeVisit } from '../../../shared/visit.ts';
 import { config } from '../config.ts';
@@ -12,7 +12,8 @@ import { body } from '../body.ts';
 import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
 import { approve, cancel } from '../nicepay.ts';
-import { type Vars, needUser, allow } from '../auth.ts';
+import { type Vars, needUser, allow, sha256 } from '../auth.ts';
+import { seal } from '../secret.ts';
 import { adClue } from '../metaCapi.ts';
 import { today, stamp, dueDay } from '../days.ts';
 import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, oneAtATime, BANK_APPLY, SUBMIT } from '../orders.ts';
@@ -87,6 +88,10 @@ orders.post('/', needUser, async c => {
   const u = c.var.user!;
   // 한 회원이 신청을 끝없이 만들지 못하게 (무통장입금은 신청마다 고객·운영자 메일 2통 → 메일 한도·스팸, 결제창 신청은 DB 에 쌓임).
   // 가입 이메일은 인증하지 않아서, 남의 이메일로 가입해 입금 안내 메일을 계속 보내는 것도 이걸로 막아요
+  // 같은 신청을 30초 안에 또 보내면 거절 (두 번 누르기·느린 연결에서 다시 누르기 → 입금 안내 2통, 두 번 입금).
+  // 카드는 결제창을 닫고 바로 다시 누르는 게 정상이고 결제가 끝나야 신청이 되므로 무통장입금만. 신청 횟수를 세기 전에 확인
+  const again = 'same:' + sha256(JSON.stringify([u.email, name, svcUrl, desc, note, tools, worries, b.stage, depositor, tax, taxInfo]));
+  if (bank && !allow(again, 1, 30_000)) return c.json({ error: '같은 신청이 방금 접수되었습니다. 마이페이지에서 확인해 주세요.' }, 409);
   if (!allow('order:' + u.email, 10, 3600_000)) return c.json({ error: '신청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
   const o: OrderDoc = {
     id: newOrderId(),
@@ -130,7 +135,8 @@ orders.post('/', needUser, async c => {
    승인 API 로 금액·주문번호를 확인한 뒤에만 결제완료. 끝나면 결과 화면으로 돌려보냄.
    같은 결과가 두 번 와도(새로고침·두 번 누르기) 주문마다 줄을 세워, 두 번째는 첫 번째가 끝난 뒤 "이미 결제됨"으로 성공 화면 */
 orders.post('/pay/return', async c => {
-  const f = await c.req.parseBody();
+  // 누구나 부를 수 있는 주소라, 형식이 깨진 요청은 오류(운영자 메일) 없이 실패 화면으로만
+  const f: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
   const orderId = String(f.orderId ?? ''), tid = String(f.tid ?? '');
   const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}#${ok ? 'pay-done' : 'pay-fail'}`, 303);
   if (!orderId) return back(false);
@@ -153,7 +159,7 @@ async function payReturn(orderId: string, tid: string, authCode: string, amount:
   }
   if (!r.ok) {
     console.warn('[결제] 승인 실패', o.id, r.msg);
-    if (r.msg.startsWith('주문 정보 불일치')) void alertError('결제 승인(주문 정보 불일치)', new Error(`${o.id} tid ${tid}: ${r.msg}`));
+    if (r.msg.startsWith('주문 정보 불일치')) void alertError('결제 승인(주문 정보 불일치)', new Error(`${o.id} tid ${tid}: ${r.msg}`), true);
     return false;
   }
   try {
@@ -172,7 +178,7 @@ async function payReturn(orderId: string, tid: string, authCode: string, amount:
 async function cancelAfterFailure(orderId: string, tid: string, why: string, err: unknown) {
   const c = await cancel(tid, orderId, `${why}로 자동 취소`).catch(e => ({ ok: false as const, msg: String(e) }));
   const msg = err instanceof Error ? err.message : String(err);
-  void alertError(`결제 승인(${why})`, new Error(`${orderId} tid ${tid}: ${msg} → 자동 취소 ${c.ok ? '성공' : `실패(${c.msg}) — 나이스페이 관리자에서 직접 확인·취소해 주세요`}`));
+  void alertError(`결제 승인(${why})`, new Error(`${orderId} tid ${tid}: ${msg} → 자동 취소 ${c.ok ? '성공' : `실패(${c.msg}) — 나이스페이 관리자에서 직접 확인·취소해 주세요`}`), true);
 }
 
 /* 개발 전용: 결제창 없이 결제완료로 (실서비스에서는 config.ts 가 mock 을 막음) */
@@ -217,14 +223,16 @@ orders.post('/:id/refund-request', needUser, c => oneAtATime(c.req.param('id'), 
     if (!holderOk(holder, names)) return c.json({ field: 'holder', error: holderErr(names) }, 400);
     account = `${bank} ${num} ${holder}`;
   }
-  o.refundReq = { at: today(), reason: reason || '고객 요청', account };
-  logTo(o, `고객이 환불 요청${reason ? ` · ${reason}` : ''}${account ? ` (환불 계좌 ${account})` : ''}`, o.email);
+  // 계좌는 암호화해 저장. 처리 기록·운영자 메일에는 가린 번호만
+  const shown = account && maskAccount(account);
+  o.refundReq = { at: today(), reason: reason || '고객 요청', account: account && seal(account, o.id) };
+  logTo(o, `고객이 환불 요청${reason ? ` · ${reason}` : ''}${shown ? ` (환불 계좌 ${shown})` : ''}`, o.email);
   await db.put('orders', o.id, o);
   notifyStaff(`환불 요청 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})
 프로젝트: ${o.name} · 결제 수단: ${o.method}
-사유: ${reason || '(적지 않음)'}${account ? `
-환불 계좌: ${account}
-이 계좌로 121,000원을 이체한 뒤 관리자 화면에서 「전액 환불」을 눌러 주세요(3영업일 안).` : `
+사유: ${reason || '(적지 않음)'}${shown ? `
+환불 계좌: ${shown}
+전체 계좌번호는 관리자 화면에서 볼 수 있습니다. 121,000원을 이체한 뒤 「전액 환불」을 눌러 주세요(3영업일 안).` : `
 관리자 화면에서 「전액 환불」을 누르면 결제가 취소됩니다(3영업일 안).`}`, o.applicant.email);
   return c.json({ ok: true, order: toCustomer(o) });
 }));
@@ -298,6 +306,7 @@ orders.post('/:id/submit', needUser, c => oneAtATime(c.req.param('id'), async ()
     o.upload = { key: final, name: o.upload.name };
     info.zip = { name: o.upload.name, size };
   }
+  if (info.accounts) info.accounts = seal(info.accounts, o.id); // 고객 서비스의 비밀번호가 들어 있어 암호화해 저장
   o.info = info;
   o.status = 'prep';
   o.prep = today();

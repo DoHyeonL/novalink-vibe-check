@@ -57,10 +57,7 @@ const loadNicepay = () =>
 export const http: Backend = {
   demo: false,
 
-  async me() {
-    const r = await call<{ user: Me | null }>('GET', '/auth/me');
-    return r.ok ? r.user : null;
-  },
+  me: () => call<{ user: Me | null }>('GET', '/auth/me'),
   login: (email, password) => call('POST', '/auth/login', { email, password }),
   signup: d => call('POST', '/auth/signup', { ...d, agree: { age: true, terms: true, privacy: true } }),
   async logout() {
@@ -75,10 +72,7 @@ export const http: Backend = {
   resetVerify: (email, code) => call('POST', '/auth/reset/verify', { email, code }),
   resetConfirm: (email, resetToken, password) => call('POST', '/auth/reset/confirm', { email, resetToken, password }),
 
-  async myOrders() {
-    const r = await call<{ orders: Project[] }>('GET', '/orders');
-    return r.ok ? r.orders : [];
-  },
+  myOrders: () => call<{ orders: Project[] }>('GET', '/orders'),
   async order(d) {
     const r = await call<{ id: string; bank?: boolean; amount: number; goodsName: string; clientId: string; mode: string }>('POST', '/orders', { ...d, visit: readVisit() });
     if (!r.ok) return r;
@@ -116,10 +110,8 @@ export const http: Backend = {
   },
 
   admin: {
-    async list() {
-      const r = await call<{ orders: AdminOrder[] }>('GET', '/admin/orders');
-      return r.ok ? r.orders : [];
-    },
+    list: () => call<{ orders: AdminOrder[] }>('GET', '/admin/orders'),
+    get: id => call<{ order: AdminOrder }>('GET', `/admin/orders/${encodeURIComponent(id)}`),
     report(id, file) {
       const fd = new FormData();
       fd.append('file', file);

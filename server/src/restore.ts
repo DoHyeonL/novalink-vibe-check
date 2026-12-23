@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { files } from './files.ts';
 import { readBackup, restore, runBackup } from './backup.ts';
+import { sealOldOrders } from './orders.ts';
 
 const [src, flag] = process.argv.slice(2);
 if (!src) {
@@ -23,4 +24,5 @@ if (apply) {
   console.log(`되살리기 전 지금 상태를 먼저 백업했어요: ${now.key}`);
 }
 const r = await restore(b, apply);
+if (apply) await sealOldOrders(); // 암호화 전 백업을 되살렸으면 바로 암호화
 console.log(`${r.at} 백업 · 회원 ${r.users}명 · 신청 ${r.orders}건 ${apply ? '→ 넣었어요' : '(확인만. 넣으려면 --apply)'}`);

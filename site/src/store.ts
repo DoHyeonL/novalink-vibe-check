@@ -12,6 +12,12 @@ export const S = {
   user: null as Me | null,
   projects: [] as Project[],
   admin: [] as AdminOrder[],
+  /** 관리자가 연 신청 하나 (환불 계좌 전체·점검용 계정 포함) */
+  adminOne: null as AdminOrder | null,
+  /** 로그인했는지 서버에 물어보지 못함 (연결 끊김 등). 로그아웃과 다르게 다뤄 다시 시도하게 함 */
+  meFail: false,
+  /** 지금 화면의 목록을 받아 오지 못함 → 빈 목록 대신 「불러오지 못했습니다」 */
+  loadFail: false,
 };
 
 /** 로그인한 회원 (없으면 undefined) */
@@ -38,15 +44,21 @@ const otherTab = (): Promise<boolean> =>
     ch.postMessage('ping');
   });
 
-/** 회원 정보 다시 받기 (로그인·로그아웃·정보 수정 뒤) */
+/** 회원 정보 다시 받기 (로그인·로그아웃·정보 수정 뒤). 못 받으면 알고 있던 회원을 그대로 두고, 모르면 meFail */
 export const loadMe = async (): Promise<void> => {
-  S.user = await be.me();
-  if (S.user) sessionStorage.setItem(TAB, '1');
+  const r = await be.me();
+  if (r.ok) S.user = r.user;
+  S.meFail = !r.ok && !S.user;
+  // 못 받았어도 이 탭에서 방금 로그인한 것이므로 표시를 남김 (다시 시도할 때 startMe 가 로그아웃하지 않게)
+  if (S.user || S.meFail) sessionStorage.setItem(TAB, '1');
 };
 
 /** 사이트를 열 때: 회원 정보를 받고, 이 탭에서 로그인한 게 아니면(탭을 닫았다 다시 연 경우) 로그아웃 */
 export const startMe = async (): Promise<void> => {
-  const u = await be.me();
+  const r = await be.me();
+  S.meFail = !r.ok;
+  if (!r.ok) return;
+  const u = r.user;
   if (u && !sessionStorage.getItem(TAB) && !(await otherTab())) {
     await be.logout();
     S.user = null;
