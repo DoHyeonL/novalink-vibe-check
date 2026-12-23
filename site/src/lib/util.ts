@@ -1,4 +1,5 @@
 // 공용 도구
+import { HOLIDAYS } from '../shared/data';
 
 /** HTML에 넣을 값 이스케이프 */
 export const esc = (v: unknown): string =>
@@ -19,18 +20,21 @@ export const parseDay = (s: string): Date => new Date(s.replace(/\./g, '-') + 'T
 export const fmtDay = (d: Date): string =>
   d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
 
-/** 영업일 더하기 (주말 제외. 공휴일은 실서비스에서 서버의 공휴일 표로 빼요) */
+/** 영업일: 토·일요일과 공휴일을 뺀 날 (약관 제7조. 서버 days.ts 와 같은 표) */
+const isBizDay = (d: Date): boolean => d.getDay() % 6 !== 0 && !HOLIDAYS.has(fmtDay(d));
+
+/** 영업일 더하기 */
 export const addBizDays = (from: string, n: number): string => {
   const d = parseDay(from);
-  while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; }
+  while (n > 0) { d.setDate(d.getDate() + 1); if (isBizDay(d)) n--; }
   return fmtDay(d);
 };
 
-/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to, 주말 제외) */
+/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to) */
 export const bizDaysBetween = (from: string, to: string): number => {
   const d = parseDay(from), end = parseDay(to).getTime();
   let n = 0;
-  while (d.getTime() < end) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n++; }
+  while (d.getTime() < end) { d.setDate(d.getDate() + 1); if (isBizDay(d)) n++; }
   return n;
 };
 

@@ -1,6 +1,8 @@
 // 날짜는 서버가 어느 나라에 있든 한국 시간(KST) 기준으로 계산해요.
 // 화면과 같은 모양: 날짜 "2026.12.01", 시각 "2026.12.01 14:02"
 
+import { HOLIDAYS } from '../../shared/data.ts';
+
 const KST = 9 * 3600_000;
 const p2 = (n: number) => String(n).padStart(2, '0');
 const fmt = (d: Date) => `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}.${p2(d.getUTCDate())}`;
@@ -21,23 +23,26 @@ export const addDays = (day: string, n: number): string => {
   return fmt(d);
 };
 
-/** 영업일 더하기 (주말 제외. 공휴일은 아직 안 뺌 — 필요하면 공휴일 표를 여기에) */
+/** 영업일: 토·일요일과 공휴일(shared/data.ts HOLIDAYS)을 뺀 날 (약관 제7조) */
+const isBizDay = (d: Date) => d.getUTCDay() % 6 !== 0 && !HOLIDAYS.has(fmt(d));
+
+/** 영업일 더하기 */
 export const addBizDays = (day: string, n: number): string => {
   const d = parse(day);
   while (n > 0) {
     d.setUTCDate(d.getUTCDate() + 1);
-    if (d.getUTCDay() % 6) n--;
+    if (isBizDay(d)) n--;
   }
   return fmt(d);
 };
 
-/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to, 주말 제외) */
+/** 두 날짜 사이 영업일 수 (from 다음 날 ~ to) */
 export const bizDaysBetween = (from: string, to: string): number => {
   const d = parse(from), end = parse(to).getTime();
   let n = 0;
   while (d.getTime() < end) {
     d.setUTCDate(d.getUTCDate() + 1);
-    if (d.getUTCDay() % 6) n++;
+    if (isBizDay(d)) n++;
   }
   return n;
 };
