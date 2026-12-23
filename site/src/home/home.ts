@@ -2,6 +2,7 @@
 import { AREAS } from '../shared/data';
 import { view, HOME_HTML } from '../router';
 import { $ } from '../lib/util';
+import { initHero } from './hero';
 import { fillMarquee, initSelfCheckEvents } from './self-check';
 import { fitAreas, goToArea, updateAreas, initDoor, startAreasAuto, initAreasEvents } from './areas';
 import { drawAreasBg } from './areas-bg';
@@ -19,6 +20,8 @@ export function home(): void {
   // (홈에서 로고·로그아웃을 누르면 다시 불리는데, 그대로 두면 클릭 동작이 겹쳐 붙어 FAQ가 열렸다 바로 닫힘)
   if (!first || !document.getElementById('scope')) view.innerHTML = HOME_HTML;
   first = false;
+
+  initHero();        // 히어로: 앱 화면이 스캔선을 지나 보고서로 바뀜
 
   // 셀프체크: 흐르는 문구 줄을 화면 폭만큼 채움 (글꼴을 받으면 폭이 바뀌어 한 번 더)
   fillMarquee();

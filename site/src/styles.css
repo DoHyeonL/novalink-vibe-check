@@ -236,10 +236,28 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .hz .rep{flex:1 1 380px;max-width:568px;min-height:0;position:relative;aspect-ratio:568/581;margin-right:-40px;top:24px}
 /* 히어로 문서 등장: 쇼츠 대본(왼쪽)·연애 궁합 MBTI(오른쪽)·항목별 결과(아래)가 0.18초 차이로 함께(3장이 한 번에 사르륵, 눈으로 따라갈 수 있게 1.6초).
    날아오지 않게 거리는 짧게(28~32px), 살짝 작았다가 제자리로, 끝을 길게 늦추는 곡선 */
-.rep-in{animation:1.6s cubic-bezier(.22,1,.36,1) both}
-.rep-l{animation-name:repL;animation-delay:.1s}.rep-r{animation-name:repR;animation-delay:.28s}.rep-u{animation-name:repU;animation-delay:.46s}
-@keyframes repL{from{opacity:0;transform:translateX(-28px) scale(.97)}}@keyframes repR{from{opacity:0;transform:translateX(28px) scale(.97)}}@keyframes repU{from{opacity:0;transform:translateY(32px) scale(.97)}}
-@media(prefers-reduced-motion:reduce){.rep-in{animation:none}}
+/* 앱 화면(.hs-app) → 스캔선(.hs-line) → 보고서(.hs-doc). 한 번만(3.5초): 앱 1.5 → 스캔 1.5 → 보고서에서 멈춤 */
+.hs-app,.hs-doc{position:absolute;inset:0}.hs-app img,.hs-doc img{position:absolute;display:block;height:auto}
+.hs-app{clip-path:inset(-90px -90px -90px -14%)}.hs-doc{clip-path:inset(-180px 114% -180px -14%)}
+.hs-app img{filter:drop-shadow(0 2px 4px rgba(16,24,40,.07)) drop-shadow(-4px 20px 20px rgba(20,34,70,.15));animation:hsIn .7s cubic-bezier(.2,.7,.2,1) both}
+/* 앱 화면 4장은 기울인 모습 그대로 표시 크기(568px 칸)에 맞춰 만든 그림. 브라우저가 돌리거나 크게 줄이면 글자가 뭉개져서 CSS 로 돌리지 않음 */
+.hs-app .hs-w1{left:-2.817%;top:-1.721%;width:73.415%}.hs-app .hs-w2{left:25%;top:44.234%;width:71.655%}
+.hs-app .hs-m1{left:66.197%;top:-3.098%;width:33.627%}.hs-app .hs-m2{left:-5.106%;top:43.373%;width:32.218%}
+.hs-doc .hs-d1{left:0;top:0;width:82.75%;filter:drop-shadow(0 18px 40px rgba(20,40,90,.12))}
+.hs-doc .hs-d2{left:35%;top:-8%;width:70%;filter:drop-shadow(0 18px 40px rgba(20,40,90,.14))}
+.hs-doc .hs-d3{left:27.82%;top:19.79%;width:72.18%;filter:drop-shadow(0 2px 6px rgba(16,24,40,.08)) drop-shadow(0 24px 48px rgba(20,40,90,.18))}
+.hs-line{position:absolute;top:-40px;bottom:-40px;left:-14%;width:2px;opacity:0;pointer-events:none;background:linear-gradient(transparent,#5b8cff 18%,#2d6bff 50%,#5b8cff 82%,transparent);box-shadow:0 0 10px 1px rgba(45,107,255,.55),0 0 34px 6px rgba(45,107,255,.22)}
+.hs-line::before{content:'';position:absolute;top:0;bottom:0;right:2px;width:90px;background:linear-gradient(90deg,transparent,rgba(45,107,255,.09));-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+.rep.play .hs-app{animation:hsApp 3.5s linear both}.rep.play .hs-doc{animation:hsDoc 3.5s linear both}.rep.play .hs-line{animation:hsLine 3.5s linear both}
+.rep.play .hs-d3{animation:hsSettle 3.5s linear both}
+.rep.off *{animation-play-state:paused!important}
+@keyframes hsIn{from{opacity:0;transform:translateY(14px)}}
+@keyframes hsApp{0%,42.86%{clip-path:inset(-90px -90px -90px -14%);animation-timing-function:cubic-bezier(.55,0,.25,1)}85.71%,100%{clip-path:inset(-90px -90px -90px 114%)}}
+/* 스캔이 끝나면 가림 범위를 더 넓힘: 안 넓히면 문서 그림자가 스캔선 멈춘 자리에서 세로로 잘려 경계선처럼 보임 */
+@keyframes hsDoc{0%,42.86%{clip-path:inset(-180px 114% -180px -14%);animation-timing-function:cubic-bezier(.55,0,.25,1)}85.71%{clip-path:inset(-180px -14% -180px -14%);animation-timing-function:ease-out}100%{clip-path:inset(-180px -40% -180px -40%)}}
+@keyframes hsLine{0%,42.86%{left:-14%;animation-timing-function:cubic-bezier(.55,0,.25,1)}85.71%,100%{left:114%}0%,41%{opacity:0}45.7%,81.4%{opacity:1}85.71%,100%{opacity:0}}
+@keyframes hsSettle{0%,66%{transform:translate(8px,6px);animation-timing-function:cubic-bezier(.2,.7,.2,1)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.hs-app,.hs-line{display:none}.hs-doc{clip-path:none}.rep .hs-doc,.rep .hs-doc *{animation:none!important}}
 /* 결과물: 왼쪽 샘플 보고서의 발견 사항 하나를 실제 글자로, 오른쪽 설명·보고서 구성·신청 (src/home/report.ts) */
 /* 결과물: 샘플 보고서 네 쪽 + 쪽마다 바뀌는 메모 (src/home/report.ts) */
 .rp-t{font-size:clamp(30px,3.4vw,42px);line-height:1.28;font-weight:800;letter-spacing:-0.035em;text-wrap:balance}
