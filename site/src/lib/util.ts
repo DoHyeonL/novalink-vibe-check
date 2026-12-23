@@ -47,4 +47,6 @@ export const holdEnd = (at: string): string => { const d = parseDay(at); d.setDa
 /** 파일 크기 "2.4MB" */
 export const fsize = (b: number): string => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + 'KB' : (b / 1048576).toFixed(1) + 'MB');
 
+/** 휴대폰·좁은 화면(860 이하): 스크롤마다 다시 그리는 효과 대신 한 번만 재생하는 가벼운 효과를 씀 */
+export const lightFx = (): boolean => matchMedia('(max-width:860px)').matches;
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;

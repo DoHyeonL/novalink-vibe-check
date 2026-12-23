@@ -3,7 +3,7 @@ import { AREAS } from '../shared/data';
 import { view, HOME_HTML } from '../router';
 import { $ } from '../lib/util';
 import { fillMarquee, initSelfCheckEvents } from './self-check';
-import { fitAreas, goToArea, updateAreas, startAreasAuto, initAreasEvents } from './areas';
+import { fitAreas, goToArea, updateAreas, initDoor, startAreasAuto, initAreasEvents } from './areas';
 import { drawAreasBg } from './areas-bg';
 import { initReport } from './report';
 import { initProcess } from './process';
@@ -36,6 +36,7 @@ export function home(): void {
   startAreasAuto();
 
   initReport();
+  initDoor();        // 휴대폰: 다크 섹션 한 번 펼치기 (initReport 뒤)
   initProcess();      // 결과물: 쪽 넘김 · 샘플 보고서 크게 보기
   initAbout();       // 운영사: 약속 박스 세 개 차례로 나타남
   initFaq();         // FAQ: 답 열고 닫기

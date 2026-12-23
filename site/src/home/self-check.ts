@@ -44,6 +44,10 @@ export function fillMarquee(): void {
 
 /** 화면 크기가 바뀌면 다시 채움 (사이트를 열 때 한 번, main.ts) */
 export function initSelfCheckEvents(): void {
-  let t = 0;
-  addEventListener('resize', () => { clearTimeout(t); t = window.setTimeout(fillMarquee, 200); });
+  let t = 0, w = innerWidth;
+  addEventListener('resize', () => {
+    if (innerWidth === w) return; // 휴대폰 주소창이 접힐 때(높이만 바뀜) 문구 줄이 처음부터 다시 흐르지 않게
+    w = innerWidth;
+    clearTimeout(t); t = window.setTimeout(fillMarquee, 200);
+  });
 }

@@ -1,10 +1,10 @@
 /*
  * 진단 영역(어두운 섹션) 배경: 원근으로 펼쳐진 격자 그물이 아주 천천히 물결침 (노바링크 공홈 다크 섹션의 푸른 기하학 배경과 같은 결, 다른 모양)
  * - 글 읽기를 방해하지 않게 선은 아주 옅게, 제목이 있는 위쪽은 비우고 화면 아래쪽에만 깔림(CSS mask)
- * - 화면에 보일 때만 그림(IntersectionObserver), 초당 30장, 움직임 줄이기 설정이면 한 장만
+ * - 화면에 보일 때만 그림(IntersectionObserver), 초당 30장. 휴대폰·움직임 줄이기 설정이면 멈춘 그림 한 장만
  * - 캔버스는 섹션 안에서 화면 높이만큼 고정(sticky)이라 긴 스크롤 내내 같은 자리
  */
-import { reducedMotion } from '../lib/util';
+import { lightFx, reducedMotion } from '../lib/util';
 
 const BLUE = '110,150,255';
 
@@ -48,6 +48,7 @@ export function drawAreasBg(): void {
   let W = 0, H = 0, raf = 0, last = 0, t = 0;
   const size = () => {
     const d = Math.min(devicePixelRatio || 1, 1.5);
+    if (lightFx() && W === cv.clientWidth) return; // 휴대폰 주소창이 접힐 때는 다시 안 그림
     W = cv.clientWidth; H = cv.clientHeight;
     cv.width = Math.round(W * d); cv.height = Math.round(H * d);
     cx.setTransform(d, 0, 0, d, 0, 0);
@@ -61,7 +62,7 @@ export function drawAreasBg(): void {
   };
   size();
   addEventListener('resize', size);
-  if (reducedMotion() || !window.IntersectionObserver) return;
+  if (lightFx() || reducedMotion() || !window.IntersectionObserver) return;
   new IntersectionObserver(([e]) => {
     if (e.isIntersecting && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
     else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }

@@ -6,7 +6,7 @@
    2. 위 제목 띠·아래 문의 띠·왼쪽 알약은 CSS sticky로 고정, 오른쪽 박스는 그냥 스크롤(브라우저가 움직임)
    3. 두 띠 사이 칸의 가운데에 가장 가까운 박스와 그 알약을 켬
    4. 2초 동안 스크롤·누르기가 없으면 다음 박스로 자동 넘김(아래 AUTO) */
-import { reducedMotion } from '../lib/util';
+import { lightFx, reducedMotion } from '../lib/util';
 import { quietScroll } from '../lib/header';
 import { AREAS } from '../shared/data';
 
@@ -29,7 +29,7 @@ export const areasHtml = (): string => `<section class="inv" id="scope" data-vie
 <div class="sc-hw" id="scHw"><div class="sc-hb" id="scHead"><div class="wrap head">
 <span class="lab">출시 전 점검 범위</span>
 <h2 class="t">돌아가는 것과<br><span class="t2">출시해도 되는 것은 다릅니다</span></h2>
-<p class="lead">AI가 짠 코드가 실제 사용자 앞에서도 안전한지, 실무 개발자가 일곱 영역에 걸쳐 직접 확인합니다.</p>
+<p class="lead">AI가 짠 코드가 실제 사용자 앞에서도 안전한지, <br class="pc-only">실무 개발자가 일곱 영역에 걸쳐 직접 확인합니다.</p>
 </div></div></div>
 <div class="wrap sc" id="scGrid">
 <div class="sc-l"><nav class="sc-pills" id="scPills" aria-label="진단 영역">${pillsHtml()}</nav></div>
@@ -90,7 +90,8 @@ export function updateAreas(): void {
     const r = sec.getBoundingClientRect();
     if (r.bottom < -vh || r.top > vh * 2) return;
   }
-  if (!reducedMotion()) {
+  if (lightFx()) sec.style.clipPath = ''; // 휴대폰은 initDoor 가 한 번만 엶
+  else if (!reducedMotion()) {
     const st = sec.getBoundingClientRect().top,
       p = Math.min(1, Math.max(0, (vh - st) / (vh * 0.9))),
       e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
@@ -205,6 +206,23 @@ export function startAreasAuto(): void {
   autoArm();
 }
 
+/** 휴대폰 문 열림: 스크롤에 맞춰 매번 오려 내지 않고, 섹션이 화면에 들어오면 바탕 판이 한 번 펼쳐짐
+ *  (transform·opacity 만 움직여 느린 휴대폰도 부드러움, styles.css .sc-door). 색 전환(report.ts)이 원래 바탕색을 읽은 뒤에 불러야 함 */
+export function initDoor(): void {
+  const sec = document.getElementById('scope');
+  if (!sec || !lightFx() || reducedMotion() || !window.IntersectionObserver) return;
+  if (sec.getBoundingClientRect().top < innerHeight * 0.75) return; // 이미 보이거나 지나간 자리에서 열렸으면 그대로
+  sec.classList.add('sc-door');
+  const io = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    io.disconnect();
+    if (e.boundingClientRect.top < 0) { sec.classList.remove('sc-door'); return; } // 아래에서 올라온 경우: 효과 없이 바로
+    sec.classList.add('open');
+    setTimeout(() => sec.classList.remove('sc-door', 'open'), 1000); // 다 펼쳐지면 섹션 자기 바탕으로
+  }, { rootMargin: '0px 0px -25% 0px' });
+  io.observe(sec);
+}
+
 let fxRaf = 0;
 const fxQueue = () => {
   if (!fxRaf) fxRaf = requestAnimationFrame(() => { fxRaf = 0; updateAreas(); });
@@ -216,7 +234,14 @@ export function initAreasEvents(): void {
   addEventListener('scrollend', scUnlock);
   (['wheel', 'touchstart', 'keydown'] as const).forEach(t => addEventListener(t, scUnlock, { passive: true }));
   if (document.fonts) document.fonts.ready.then(() => { fitAreas(); updateAreas(); });
-  addEventListener('resize', () => { fitAreas(); fxQueue(); });
-  addEventListener('scroll', fxQueue, { passive: true });
-  addEventListener('resize', fxQueue);
+  // 휴대폰은 주소창이 접힐 때마다 높이만 바뀌는 resize 가 옴 → 폭이 그대로면 다시 재지 않음
+  let w = innerWidth;
+  addEventListener('resize', () => {
+    if (lightFx() && innerWidth === w) return;
+    w = innerWidth;
+    fitAreas();
+    fxQueue();
+  });
+  // 탭 화면(모바일)은 스크롤로 바뀌는 게 없어 자동 넘김 시간만 다시 셈
+  addEventListener('scroll', () => { if (scMob()) autoArm(); else fxQueue(); }, { passive: true });
 }

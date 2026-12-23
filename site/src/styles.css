@@ -258,6 +258,15 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 #report{background:var(--fd-bg,var(--bg))}
 #report .rp-h .t,#report .rp-more{color:var(--fd-fg,var(--ink))}
 #report .rp-h .lead{color:var(--fd-mu,var(--mut))}
+/* 휴대폰: 색은 한 번만 바뀌고 여기서 부드럽게 물들임 */
+.fd-ease :is(#scope,#report),.fd-ease #scope :is(.lead,.close,.close p,.close p b,.more),.fd-ease #report :is(.rp-h .t,.rp-h .lead,.rp-more){transition:background-color .6s ease,color .6s ease,border-color .6s ease}
+/* 휴대폰 문 열림(areas.ts initDoor): 바탕 판이 가운데에서 펼쳐지고 글은 뒤따라 나타남 */
+#scope.sc-door{background:none;transition:none}
+#scope.sc-door::before{content:"";position:absolute;inset:0;background:var(--dark);border-radius:28px;transform:scale(.14,.7);transform-origin:50% 40svh;opacity:0}
+#scope.sc-door>*{opacity:0}
+#scope.sc-door.open{background-color:var(--dark);transition:background-color 0s .85s} /* 판이 다 펼쳐진 뒤 섹션 바탕을 채움 → 끝날 때 깜빡이지 않게 */
+#scope.sc-door.open::before{transform:none;opacity:1;transition:transform .8s cubic-bezier(.22,1,.36,1),opacity .15s}
+#scope.sc-door.open>*{opacity:1;transition:opacity .45s ease .3s}
 .rp-x{position:relative;min-width:0}
 /* 쪽 탭 */
 .rp-tabs{position:absolute;z-index:2;left:clamp(24px,3.2vw,56px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;width:max-content;white-space:nowrap}
@@ -844,12 +853,16 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .mcta.on-dark .btn{background:#fff;color:#111;box-shadow:0 12px 28px -10px rgba(0,0,0,.35)}
 @media(max-width:600px){
   body{word-break:keep-all}
+  /* 줄바꿈: 「수 / 있습니다」처럼 한 단어만 떨어지지 않게 줄 길이를 고르게 */
+  .lead,.vs-st li,.vs-st li span,.tl p,.ex li,.rp-notes li,details p,.doc p,.doc li,.auth p,.panel h3{text-wrap:balance}
+  /* 머리줄 뒤 흐림 효과는 거의 안 보이는데 스크롤마다 다시 계산해서 뺌 */
+  header{backdrop-filter:none;background:color-mix(in srgb,var(--bg) 97%,transparent)}
   /* 좌우만 24px. 위아래는 화면마다 정한 여백(.doc·.app·.adm 등)을 그대로 둬요 (padding 한 줄로 쓰면 위아래가 0이 돼 헤더·푸터에 붙음) */
   .wrap,.hz .wrap:not(.hero){padding-left:24px;padding-right:24px}
   .band{padding:72px 0}
   /* 글자: 제목 24(두 줄 제목이 세 줄로 넘어가지 않게 — 한 줄 최대 15자 정도) / 히어로 32 / 본문 16. 설명글(.lead)의 <br>은 문장 사이에만 넣어 두어 모바일에서도 문장마다 줄을 바꿈 */
   h2.t,.fin h2.t{font-size:24px;line-height:1.32;letter-spacing:-0.04em}
-  .lead,.hero .lead{font-size:16px;line-height:1.7;text-wrap:pretty}
+  .lead,.hero .lead{font-size:16px;line-height:1.7;text-wrap:balance}
   /* 히어로: 라벨 빼고 제목부터. 설명은 15px 로 줄여 한 단어만 다음 줄로 떨어지지 않게 */
   .hero .lab{display:none}
   .hero .lead{font-size:15px;letter-spacing:-0.02em}
