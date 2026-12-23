@@ -13,6 +13,7 @@ import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
 import { approve, cancel } from '../nicepay.ts';
 import { type Vars, needUser, allow } from '../auth.ts';
+import { adClue } from '../metaCapi.ts';
 import { today, stamp, dueDay } from '../days.ts';
 import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, oneAtATime, BANK_APPLY, SUBMIT } from '../orders.ts';
 import type { OrderDoc } from '../types.ts';
@@ -113,6 +114,7 @@ orders.post('/', needUser, async c => {
     })(),
     log: [],
   };
+  o.ad = adClue(c, o.visit?.fbclid); // 결제가 끝나면 메타로 보낼 광고 단서
   if (bank) {
     logTo(o, BANK_APPLY(o.bank!.due, depositor), u.email);
     await db.put('orders', o.id, o);

@@ -5,6 +5,7 @@ import { db } from './db.ts';
 import { files } from './files.ts';
 import { sendLater, notifyStaff } from './mail.ts';
 import { bankInfoMail, paidMail, expiredMail } from './mailHtml.ts';
+import { sendLead, leadEventId } from './metaCapi.ts';
 import { today, stamp, dueDay, purgeDay, addDays } from './days.ts';
 import type { OrderDoc } from './types.ts';
 import { CANCEL_EXPIRED } from '../../shared/data.ts';
@@ -47,9 +48,9 @@ export function oneAtATime<T>(id: string, work: () => Promise<T>): Promise<T> {
 /** 고객에게 보낼 모양 (거래 번호·파일 위치·처리 기록 같은 내부 값은 빼요)
     처리 기록(log)에는 관리자 메모·관리자 이메일·"코드 ZIP 내려받음" 같은 내부 기록이 있어 관리자에게만 보내요 */
 export function toCustomer(o: OrderDoc) {
-  const { tid: _t, email: _e, createdAt: _c, upload: _u, log: _l, report, ...rest } = o;
+  const { tid: _t, email: _e, createdAt: _c, upload: _u, log: _l, ad: _a, report, ...rest } = o;
   // 보완을 기다리는 동안은 전달 기한이 멈춰 있어 날짜를 보내지 않음 (화면은 hold 로 안내)
-  return { ...rest, applied: o.createdAt.slice(0, 10), report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
+  return { ...rest, leadId: leadEventId(o.id), applied: o.createdAt.slice(0, 10), report: report && { name: report.name, size: report.size, at: report.at }, due: o.prep && !o.hold ? dueDay(o.prep, o.paused) : undefined };
 }
 
 /** 관리자에게 보낼 모양 */
@@ -80,7 +81,10 @@ export async function markPaid(o: OrderDoc, tid: string | undefined, by = o.emai
   o.paidAt = stamp();
   o.tid = tid;
   logTo(o, tid ? PAID : BANK_OK, by);
+  const ad = o.ad;
+  o.ad = undefined; // 광고 단서는 한 번 쓰고 지움
   await db.put('orders', o.id, o);
+  sendLead(o, ad, !!tid); // 메타 잠재고객 1건. 기다리지 않음 (메타가 느려도 결제 처리는 바로 끝남)
   // 계약 내용 안내 (전자상거래법 제13조: 계약 뒤 계약 내용을 문서로). 기다리지 않고 보냄, 메일이 실패해도 결제는 그대로
   sendLater({ to: o.applicant.email, ...paidMail(o, config.publicUrl, config.goodsName) });
   notifyStaff(`새 결제 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})
@@ -123,6 +127,14 @@ export async function runPurge(now = Date.now(), daily = true) {
   let n = 0;
   const list = daily ? await db.all('orders') : [...(await db.where('orders', 'status', 'pending')), ...(await db.where('orders', 'status', 'wait'))];
   for (const listed of list) {
+    // 입금되지 않은 신청의 광고 단서(접속 IP·브라우저)는 30일 뒤 지움
+    const oldAd = (o: OrderDoc) => !!o.ad && o.createdAt < stamp(now - 30 * 86400_000);
+    if (daily && oldAd(listed)) {
+      await oneAtATime(listed.id, async () => {
+        const o = await db.get('orders', listed.id);
+        if (o && oldAd(o)) { o.ad = undefined; await db.put('orders', o.id, o); }
+      });
+    }
     if (abandoned(listed)) {
       // 하루 지나면 지움 (결제 결과는 몇 분 안에 와요). 그대로 두면 DB 에 계속 쌓여 목록을 읽을 때마다 같이 읽혀요
       await oneAtATime(listed.id, async () => {

@@ -98,6 +98,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 thead th{background:var(--ink);color:#fff;font-weight:600;font-size:13px;padding:12px 14px;text-align:center}
 thead th:first-child{border-radius:8px 0 0 0}thead th:last-child{border-radius:0 8px 0 0}
 tbody td{padding:14px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.6}
+/* 점검 항목 15개가 A4 한 쪽에 들어가게 */
+.check tbody td{padding-top:9px;padding-bottom:9px}
 tbody tr:nth-child(even) td{background:#fafbfc}
 td.n{text-align:center;color:var(--sub);font-variant-numeric:tabular-nums;width:52px}
 td.item{font-size:15px;color:var(--ink);font-weight:700;width:39%}
@@ -147,6 +149,7 @@ h2+.find{border-top:2px solid var(--ink)}.body>.find:first-child{border-top:0;pa
 .limits li::before{content:'';position:absolute;left:2px;top:17px;width:4px;height:4px;border-radius:50%;background:#9aa1ad}
 .next{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:2px solid var(--ink)}
 .next div{padding:22px 24px 22px 0}
+.next div:only-child{grid-column:1/-1;padding-right:0}
 .next div+div{padding-left:24px;padding-right:0;border-left:1px solid var(--line)}
 .next b{display:block;font-size:16px;margin-bottom:6px}
 .next p{font-size:15px}

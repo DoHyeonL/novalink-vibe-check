@@ -3,7 +3,7 @@
 // - 어두운 섹션(.inv: 진단 영역 등) 위를 지나는 동안은 흰 버튼
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-export const floatingCtaHtml = (): string => `<div class="mcta" id="mcta"><button class="btn" data-buy><span class="m-only">110,000원에 진단 신청하기</span><span class="pc-only">출시 전 진단 신청하기</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>`;
+export const floatingCtaHtml = (): string => `<div class="mcta" id="mcta"><button class="btn" data-buy data-pixel="form1"><span class="m-only">110,000원에 진단 신청하기</span><span class="pc-only">출시 전 진단 신청하기</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>`;
 
 /** 홈을 그릴 때마다 */
 export function initFloatingCta(): void {

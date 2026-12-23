@@ -41,6 +41,9 @@ export interface LogItem {
 
 export type OrderStatus = 'pending' | 'wait' | 'paid' | 'prep' | 'done';
 
+/** 결제가 끝나면 메타에 보낼 광고 단서 (metaCapi.ts). 보내면 지우고, 결제가 없으면 30일 뒤 지움 */
+export interface AdClue { fbp?: string; fbc?: string; ip: string; ua: string }
+
 export interface OrderDoc {
   id: string;
   /** 주인 회원의 이메일. 탈퇴하면 '' (같은 이메일로 새로 가입한 사람에게 보이지 않게) */
@@ -72,6 +75,8 @@ export interface OrderDoc {
   paidAt?: string;
   /** 처음 들어온 경로 (UTM · 직전 사이트 · 도착 화면, via = 한 줄 요약). 구글 시트 유입 열 */
   visit?: Visit;
+  /** 광고 단서 (결제가 끝나기 전까지). 고객·관리자 화면에 보내지 않음 */
+  ad?: AdClue;
   prep?: string;
   done?: string;
   /** 나이스페이 거래 번호 (환불할 때 필요) */

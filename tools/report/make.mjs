@@ -18,17 +18,22 @@ const REPO = path.resolve(HERE, '../..');
 
 /* ───── 고정 기준 (바꾸면 모든 보고서에 적용) ───── */
 
-/** 고정 점검 항목 10개: 모든 보고서가 같은 순서·같은 문구 */
+/** 고정 점검 항목 15개: 모든 보고서가 같은 순서·같은 문구 */
 const CHECK_ITEMS = [
   '비밀키가 누구에게나 보이는가',
-  '남의 회원 정보를 볼 수 있는가',
-  '로그인 없이 쓸 수 있는 기능이 있는가',
+  '남의 회원 정보를 보거나, 로그인 없이 쓸 수 있는가',
   '일반 회원이 관리자 기능을 쓸 수 있는가',
   '업로드한 파일이 공개되어 있는가',
+  '서비스 설정이 안전하게 되어 있는가',
+  '오래되거나 위험한 부품을 쓰는가',
+  '비밀번호와 민감한 정보를 안전하게 보관·전송하는가',
+  '입력값을 검사하는가',
   '금액이나 포인트를 조작할 수 있는가',
   '외부 서비스 요금이 폭주할 수 있는가',
-  '오래되거나 위험한 부품을 쓰는가',
-  '입력값을 검사하는가',
+  '로그인과 비밀번호 재설정이 안전한가',
+  '외부에서 받은 데이터를 확인하고 쓰는가',
+  '문제가 생기면 운영자가 알 수 있는가',
+  '오류가 나면 내부 정보가 보이거나 엉뚱하게 동작하는가',
   '개인정보를 필요 이상으로 받는가',
 ];
 
@@ -56,7 +61,6 @@ const LIMITS = [
 ];
 const NEXT = n => [
   ['수정을 맡기고 싶다면', `이 보고서의 발견 사항 ${n}건을 기준으로 견적을 드리고 직접 고쳐 드립니다. 수정 후 재점검까지 포함하며, 긴급 항목은 우선 처리합니다.`],
-  ['직접 고친 뒤 확인받고 싶다면', '고친 코드를 다시 보내 주시면 바뀐 부분을 재점검합니다.'],
 ];
 const CONTACT = '문의 <b class="num">070-7537-0823</b> · <b>connect@novalink.co.kr</b>';
 const CONFIRM = '이 보고서는 담당 개발자가 작성하고 책임 개발자가 검토한 뒤 발행합니다. 내용에 대한 문의는 문서번호와 함께 보내 주세요.';
@@ -101,7 +105,7 @@ findings.forEach((f, i) => {
   need(f.id === `F-${String(i + 1).padStart(3, '0')}`, `${at}.id: F-001부터 순서대로여야 해요 (지금: ${f.id})`);
   ids.add(f.id);
   need(f.severity in SEVERITIES, `${at}.severity: ${SEV_ORDER.join(' / ')} 중 하나여야 해요 (지금: ${f.severity})`);
-  need(Number.isInteger(f.check) && f.check >= 1 && f.check <= 10, `${at}.check: 점검 항목 번호 1~10이어야 해요`);
+  need(Number.isInteger(f.check) && f.check >= 1 && f.check <= 15, `${at}.check: 점검 항목 번호 1~15여야 해요`);
   for (const k of ['title', 'problem', 'impact', 'where', 'fixScope']) str(f[k], `${at}.${k}`);
   need(DIFFICULTIES.includes(f.difficulty), `${at}.difficulty: ${DIFFICULTIES.join(' / ')} 중 하나여야 해요 (지금: ${f.difficulty})`);
   if (i > 0 && f.severity in SEVERITIES && findings[i - 1].severity in SEVERITIES)
@@ -109,7 +113,7 @@ findings.forEach((f, i) => {
 });
 
 const checks = Array.isArray(D.checks) ? D.checks : [];
-need(checks.length === 10, `checks: 점검 항목 10개를 모두 적어야 해요 (지금 ${checks.length}개)`);
+need(checks.length === 15, `checks: 점검 항목 15개를 모두 적어야 해요 (지금 ${checks.length}개)`);
 checks.forEach((c, i) => {
   need(c.result in CHECK_RESULTS, `checks[${i}] (${i + 1}번).result: ${Object.keys(CHECK_RESULTS).join(' / ')} 중 하나여야 해요 (지금: ${c.result})`);
   str(c.desc, `checks[${i}] (${i + 1}번).desc`);
@@ -183,7 +187,7 @@ if (first.length) blocks.push(`
 /* 2쪽부터는 덩어리(block) 단위로 쌓고, 쪽이 넘치면 다음 쪽으로 넘겨요 (브라우저에서 실제 높이를 재서) */
 let sec = 1;
 blocks.push(`${h2(++sec, '항목별 결과')}
-    <p class="lead">모든 점검은 아래 10개 항목을 같은 순서로 확인합니다.</p>
+    <p class="lead">모든 점검은 아래 15개 항목을 같은 순서로 확인합니다.</p>
     <table class="check">
       <thead><tr><th>번호</th><th>점검 항목</th><th>결과</th><th>설명</th></tr></thead>
       <tbody>
@@ -210,7 +214,7 @@ if (findings.length) {
   const n = ++sec;
   findings.forEach((f, i) => { const [a, b] = findingHtml(f); blocks.push((i === 0 ? h2(n, '발견 사항 상세') : '') + a, b); });
 } else {
-  blocks.push(`${h2(++sec, '발견 사항 상세')}\n    <p>고정 점검 항목 10개에서 발견된 문제가 없습니다.</p>`);
+  blocks.push(`${h2(++sec, '발견 사항 상세')}\n    <p>고정 점검 항목 15개에서 발견된 문제가 없습니다.</p>`);
 }
 
 blocks.push(`${h2(++sec, '직접 해야 할 일')}

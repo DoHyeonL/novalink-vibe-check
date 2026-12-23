@@ -2,13 +2,13 @@
 // 문구는 아래 HTML 을 고치면 돼요. 빌드할 때 그대로 페이지에 들어가요(검색 노출).
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-export const heroHtml = (): string => `<section class="hz">
+export const heroHtml = (): string => `<section class="hz" data-view-end="view1">
 <div class="wrap hero">
 <div class="hl">
 <span class="lab">바이브코딩 1:1 진단</span>
 <h1>내가 만든 AI 앱·웹<br><mark>출시 전, 마지막 점검</mark><br>실무 개발자가 함께합니다</h1>
 <p class="lead">Claude Code, Cursor, Lovable로 만든 서비스를<br>실제 운영 경험이 있는 개발자가 직접 확인합니다.<br>출시해도 되는지, 무엇부터 고칠지 보고서로 알려 드립니다.</p>
-<div class="cta"><button class="btn" data-buy>110,000원에 진단 신청하기 <span aria-hidden="true">→</span></button></div>
+<div class="cta"><button class="btn" data-buy data-pixel="form2">110,000원에 진단 신청하기 <span aria-hidden="true">→</span></button></div>
 <p class="fine">VAT 별도(결제 금액 121,000원), 운영사 노바링크</p>
 </div>
 <div class="rep"><img class="rep-in rep-l" src="/hero-report.webp" alt="진단 보고서 예시 1쪽: 쇼츠 대본 자동 생성 앱 서비스, 종합 판정 공개 가능" width="470" height="534" style="position:absolute;left:0;top:0;width:82.75%;height:auto;filter:drop-shadow(0 18px 40px rgba(20,40,90,.12))"><img class="rep-in rep-r" src="/hero-report-mbti.webp" alt="진단 보고서 예시 1쪽: 연애 궁합 MBTI 웹 서비스" width="470" height="534" decoding="async" style="position:absolute;left:35%;top:-8%;width:70%;height:auto;filter:drop-shadow(0 18px 40px rgba(20,40,90,.14))"><img class="rep-in rep-u" src="/hero-report-2.webp" alt="진단 보고서 예시 2쪽: 항목별 결과" width="410" height="466" style="position:absolute;left:27.82%;top:19.79%;width:72.18%;height:auto;filter:drop-shadow(0 2px 6px rgba(16,24,40,.08)) drop-shadow(0 24px 48px rgba(20,40,90,.18))"></div>

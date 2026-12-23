@@ -42,20 +42,25 @@ ${foot(1)}`;
 /* ── ② 항목별 결과 ── */
 const CHECKS: [string, string, string?][] = [
   ['비밀키가 누구에게나 보이는가', '통과'],
-  ['남의 회원 정보를 볼 수 있는가', '문제 있음', 'F-001'],
-  ['로그인 없이 쓸 수 있는 기능이 있는가', '문제 있음', 'F-001'],
+  ['남의 회원 정보를 보거나, 로그인 없이 쓸 수 있는가', '문제 있음', 'F-001'],
   ['일반 회원이 관리자 기능을 쓸 수 있는가', '문제 있음', 'F-002'],
   ['업로드한 파일이 공개되어 있는가', '통과'],
+  ['서비스 설정이 안전하게 되어 있는가', '통과'],
+  ['오래되거나 위험한 부품을 쓰는가', '참고', 'F-005'],
+  ['비밀번호와 민감한 정보를 안전하게 보관·전송하는가', '통과'],
+  ['입력값을 검사하는가', '통과'],
   ['금액이나 포인트를 조작할 수 있는가', '문제 있음', 'F-003'],
   ['외부 서비스 요금이 폭주할 수 있는가', '문제 있음', 'F-004'],
-  ['오래되거나 위험한 부품을 쓰는가', '참고', 'F-005'],
-  ['입력값을 검사하는가', '통과'],
+  ['로그인과 비밀번호 재설정이 안전한가', '통과'],
+  ['외부에서 받은 데이터를 확인하고 쓰는가', '통과'],
+  ['문제가 생기면 운영자가 알 수 있는가', '참고'],
+  ['오류가 나면 내부 정보가 보이거나 엉뚱하게 동작하는가', '참고'],
   ['개인정보를 필요 이상으로 받는가', '확인 필요'],
 ];
 const resCls = (r: string): string => ({ 통과: 'rp-ok', '문제 있음': 'rp-bad' } as Record<string, string>)[r] || 'rp-etc';
 const page2 = `${run}
 ${sec(2, '항목별 결과')}
-<p class="rp-sum" id="rpB1"><span class="rp-ok">통과 3</span><span class="rp-bad">문제 있음 5</span><span class="rp-etc">참고 1</span><span class="rp-etc">확인 필요 1</span></p>
+<p class="rp-sum" id="rpB1"><span class="rp-ok">통과 7</span><span class="rp-bad">문제 있음 4</span><span class="rp-etc">참고 3</span><span class="rp-etc">확인 필요 1</span></p>
 <ol class="rp-chk">${CHECKS.map(([t, r, f], i) => `<li${i === 0 ? ' id="rpB2"' : i === 1 ? ' id="rpB3"' : ''}><i>${i + 1}</i><span>${r === '문제 있음' ? `<mark class="rp-hl">${t}</mark>` : t}</span><em class="${resCls(r)}">${r}${f ? `<small>${f}</small>` : ''}</em></li>`).join('')}</ol>
 ${foot(2)}`;
 
@@ -73,7 +78,7 @@ const page3 = `${run}<div class="rp-clip">
 <pre class="rp-ev">public.bookings: rowsecurity = false
 anon 역할로 SELECT 가능 (supabase/migrations/20261102_bookings.sql)
 권한 설정 화면 캡처에서도 정책 0개 확인</pre>
-<div class="rp-fh rp-next"><span class="rp-tag rp-tag-h">높음</span><span class="rp-id">F-002</span><span>점검 항목 4번</span></div>
+<div class="rp-fh rp-next"><span class="rp-tag rp-tag-h">높음</span><span class="rp-id">F-002</span><span>점검 항목 3번</span></div>
 <h3>일반 회원도 관리자 화면에서 수업을 지울 수 있음</h3>
 <dl class="rp-rows">
 <dt>무슨 문제인가요</dt><dd>관리자 메뉴를 화면에서만 숨기고 있습니다. 데이터 쪽에서는 로그인한 회원이면 누구나 수업 정보를 고치거나 지울 수 있게 되어 있습니다.</dd>
@@ -90,8 +95,8 @@ const BOXES = [
 <li><i class="y"></i><b>조건부 공개</b>표시한 몇 가지를 고치면 공개할 수 있어요.</li>
 <li><i class="r"></i><b>공개 보류</b>고치기 전에는 공개하지 않는 게 좋아요.</li></ul>`),
   darkBox('rpB4', '점검 방법', `<ol class="rp-how">
-<li><span>받은 코드와 설정을 <u class="rp-u">개발자가 처음부터 직접 읽어요</u>.</span></li>
-<li><span>서비스에 맞는 <u class="rp-u">점검 항목을 정해 하나씩 확인해요</u>.</span></li>
+<li><span>받은 코드와 설정을 <u class="rp-u">자동 점검으로 먼저 살펴요</u>.</span></li>
+<li><span><u class="rp-u">담당 개발자가 고정 점검 항목을 하나씩</u> 직접 확인해요.</span></li>
 <li><span><u class="rp-u">실제로 문제가 되는 것만 골라</u> 쉬운 말로 정리해요.</span></li></ol>`),
   darkBox('rpC4', '발견 사항은 이렇게 적어 드려요', `<p class="rp-intro">찾은 문제마다 한 쪽씩 따로 정리해, 무엇이 문제이고 어떻게 고치면 되는지 끝까지 읽히게 써 드려요.</p>
 <ul class="rp-res"><li>개발 용어 대신 쉬운 말과 비유로</li><li>위험도와 발견한 위치까지 함께</li><li>고칠 범위와 난이도를 미리 알 수 있게</li></ul>`),  darkBox('rpD4', '할 일만 따로 모아 드려요', `<p class="rp-intro">직접 해야 할 일부터 점검한 것과 점검하지 않은 부분까지, 한 쪽에 정리해서 알려 드려요.</p>
@@ -104,11 +109,10 @@ ${sec(4, '직접 해야 할 일')}
 <li id="rpD1"><i>1</i><p><b>신청 기능을 잠시 닫아 두세요.</b> 긴급 항목이 고쳐질 때까지 <mark class="rp-hl">이미 받은 신청자 정보가 계속 노출되는 것을 막는</mark> 임시 조치입니다.</p></li>
 <li id="rpD2"><i>2</i><p><b><mark class="rp-hl">긴급 → 높음 → 보통 순서로 고치세요.</mark></b> 직접 고치시거나 수정을 맡기실 수 있습니다.</p></li>
 <li><i>3</i><p><b>점검용 테스트 계정 2개를 삭제하세요.</b></p></li>
-<li><i>4</i><p><b>고친 뒤 재점검을 신청하세요.</b> 바뀐 부분이 제대로 고쳐졌는지 확인해 드립니다.</p></li>
 </ol>
 <div class="rp-scope" id="rpD3">
-<div><b>점검한 것</b><p>11월 24일 받은 코드 ZIP과 데이터 권한 설정 화면 캡처 2장. 고정 점검 항목 10개를 자동 점검과 담당자 검수로 확인했습니다.</p></div>
-<div><b>점검하지 않은 것</b><p><mark class="rp-hl">실제 서비스 침투 테스트, 서버·호스팅 설정</mark>, 점검 이후 바뀐 코드, 받지 않은 자료.</p></div>
+<div><b>점검한 것</b><p>11월 24일 받은 코드 ZIP과 데이터 권한 설정 화면 캡처 2장. 고정 점검 항목 15개를 자동 점검과 담당자 검수로 확인했습니다.</p></div>
+<div><b>점검하지 않은 것</b><p><mark class="rp-hl">실제 서비스 침투 테스트, 자료를 받지 않은 호스팅 관리 화면 설정</mark>, 점검 이후 바뀐 코드, 받지 않은 자료.</p></div>
 </div>
 ${sec(5, '용어 풀이')}
 <dl class="rp-rows">
@@ -124,7 +128,7 @@ const NOTES: Note[][] = [
   [['rpA1', '판정은 세 가지 중 하나', '공개 가능, 조건부 공개, 공개 보류 중 하나로 먼저 알려 드려요.'],
    ['rpA2', '위험도별로 몇 건인지', '긴급부터 참고까지 한눈에 세어 드려요.'],
    ['rpA3', '먼저 고칠 것 3가지', '시간이 없으면 이것부터 고치면 돼요.']],
-  [['rpB1', '서비스에 맞춘 점검 항목', '서비스마다 꼭 봐야 할 항목을 골라 하나씩 결과를 적어요.'],
+  [['rpB1', '고정된 점검 항목', '정해진 항목을 같은 순서로 확인하고 하나씩 결과를 적어요.'],
    ['rpB2', '통과한 것도 적어요', '무엇이 괜찮은지 알아야 안심하고 공개할 수 있어요.'],
    ['rpB3', '문제는 발견 사항으로', '번호를 따라가면 자세한 설명이 나와요.']],
   [['rpC1', '개발 용어 대신 비유로', '처음 듣는 분도 바로 알 수 있게 정리해요.'],
@@ -134,6 +138,9 @@ const NOTES: Note[][] = [
    ['rpD2', '고치는 순서', '무엇부터 손대야 하는지 정해 드려요.'],
    ['rpD3', '어디까지 봤는지 분명히', '점검하지 않은 범위도 적어서 보고서를 과신하지 않게 해요.']],
 ];
+
+/** 돋보기 (PC 에서 문서에 마우스를 올리면 뜨는 「눌러서 크게 보기」 알약) */
+const LENS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>';
 
 export const reportHtml = (): string => `<section class="band" id="report">
 
@@ -146,9 +153,9 @@ export const reportHtml = (): string => `<section class="band" id="report">
 </div>
 <div class="rp-win"><div class="rp-x">
 <div class="rp-tabs rp-tabm" role="tablist">${TABS.map((t, i) => `<button type="button" role="tab" data-rp="${i}"${i ? '' : ' aria-selected="true"'}><span>0${i + 1}</span><em>${t}</em></button>`).join('')}</div>
-<div class="rp-stage">${PAGES_HTML.map((h, i) => `<div class="rp-pg${i ? '' : ' on'}" data-pg="${i}"><div class="rp-paper"><article class="rp-doc" aria-label="샘플 보고서 ${TABS[i]}">\n${h}\n</article></div></div>`).join('\n')}</div>
+<div class="rp-stage">${PAGES_HTML.map((h, i) => `<div class="rp-pg${i ? '' : ' on'}" data-pg="${i}"><div class="rp-paper"><article class="rp-doc" aria-label="샘플 보고서 ${TABS[i]}">\n${h}\n</article><button type="button" class="rp-zoom" aria-label="샘플 보고서 ${TABS[i]} 크게 보기"><span>${LENS}눌러서 크게 보기</span></button></div></div>`).join('\n')}</div>
 </div></div>
-<div class="rp-side">${NOTES.map((ns, i) => `<ol class="rp-notes${i ? '' : ' on'}" data-pg="${i}">${ns.map(([f, b, s, line]) => `<li data-for="${f}"${line === false ? ' class="nl"' : ''}><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`).join('')}<div class="rp-bxs">${BOXES.map((b, i) => `<div class="rp-bx${i ? '' : ' on'}" data-pg="${i}">${b}</div>`).join('')}</div><div class="rp-acts"><button class="btn" data-buy>내 프로젝트도 보고서로 받기</button><button type="button" class="rp-more" id="rpMore">샘플 보고서 전체 보기</button></div></div>
+<div class="rp-side">${NOTES.map((ns, i) => `<ol class="rp-notes${i ? '' : ' on'}" data-pg="${i}">${ns.map(([f, b, s, line]) => `<li data-for="${f}"${line === false ? ' class="nl"' : ''}><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`).join('')}<div class="rp-bxs">${BOXES.map((b, i) => `<div class="rp-bx${i ? '' : ' on'}" data-pg="${i}">${b}</div>`).join('')}</div><div class="rp-acts"><button class="btn" data-buy data-pixel="form2">내 프로젝트도 보고서로 받기</button><button type="button" class="rp-more" id="rpMore">샘플 보고서 전체 보기</button></div></div>
 </div>
 </div></div>
 </section>`;
@@ -170,7 +177,7 @@ type Geo = {
   sideLeft: number;   // 메모 칸 왼쪽(선이 끝나는 곳)
   notes: number[][];  // 쪽마다 메모 top(메모 칸 기준)
   boxTop: number;     // 검은 상자 top(메모 칸 기준)
-  actsTop: number;    // 버튼 묶음 top(메모 칸 기준)
+  actsTop: number;    // 버튼 묶음 top(메모 칸 기준). 낮은 화면이면 제목 오른쪽(음수)
 };
 let geo: Geo | null = null;
 
@@ -194,7 +201,7 @@ function fit(): void {
   const body = $('#rpBody'), win = body && $('.rp-win', body);
   if (!body || !win) return;
   const pgs = [...body.querySelectorAll<HTMLElement>('.rp-pg')];
-  pgs.forEach(p => { p.style.zoom = ''; });
+  pgs.forEach(p => { p.style.zoom = ''; p.style.removeProperty('--z'); });
   // 3·4쪽(.rp-clip 있는 쪽)은 1·2쪽 중 긴 쪽 높이에 맞춰 자름. 넘치는 내용은 CSS 에서 아래로 흐려짐
   const docs = pgs.map(p => $('.rp-doc', p)!);
   docs.forEach(d => { d.style.height = ''; });
@@ -205,7 +212,11 @@ function fit(): void {
     const cs = getComputedStyle(body);
     const room = body.clientWidth - parseFloat(cs.paddingLeft) * 2 - (parseFloat(cs.columnGap) || 0) - SIDE_MIN;
     const H = win.clientHeight;
-    pgs.forEach(p => { p.style.zoom = String(Math.min(1, H / (p.offsetHeight + 8), room / p.offsetWidth)); });
+    pgs.forEach(p => {
+      const z = String(Math.min(1, H / (p.offsetHeight + 8), room / p.offsetWidth));
+      p.style.zoom = z;
+      p.style.setProperty('--z', z); // 크게 보기 알약은 문서를 줄여도 원래 크기로 (styles.css .rp-zoom)
+    });
   }
   measure();
   render();
@@ -219,13 +230,16 @@ function measure(): void {
   const onSide = matchMedia('(min-width: 861px)').matches;
   body.classList.toggle('rp-on-side', onSide);
   head.style.transform = '';
+  body.classList.remove('rp-acts-up');
   if (!onSide) return;
 
   const B = body.getBoundingClientRect();
+  body.classList.add('rp-measure'); // 마우스를 올려 커진 문서도 원래 크기로 잼
   const pages = [...body.querySelectorAll<HTMLElement>('.rp-pg')].map(pg => {
     const dy = slideY(pg), dark = $('.rp-ai', pg);
     return { paper: rel($('.rp-paper', pg)!.getBoundingClientRect(), B, dy), dark: dark ? rel(dark.getBoundingClientRect(), B, dy) : null };
   });
+  body.classList.remove('rp-measure');
   const sb = rel(side.getBoundingClientRect(), B), w = rel(win.getBoundingClientRect(), B);
 
   // 메모 높이: 안 보이는 쪽 목록도 잠깐 펼쳐서 잼(그리기 전에 되돌림)
@@ -246,17 +260,28 @@ function measure(): void {
     return h;
   }));
   const bh = boxH ? boxH + BOX_GAP : 0;
-  const ah = acts.offsetHeight + ACTS_GAP;
-  const room = (B.height - sb.top) - ah - bh;
-  const gap = Math.max(NOTE_GAP_MIN, Math.min(NOTE_GAP, ...heights.map(hs => (room - sum(hs)) / Math.max(1, hs.length - 1))));
-  const notesH = Math.max(...heights.map(hs => sum(hs) + gap * (hs.length - 1)));
+  const total = (ah: number): { gap: number; notesH: number } => {
+    const room = (B.height - sb.top) - ah - bh;
+    const gap = Math.max(NOTE_GAP_MIN, Math.min(NOTE_GAP, ...heights.map(hs => (room - sum(hs)) / Math.max(1, hs.length - 1))));
+    return { gap, notesH: Math.max(...heights.map(hs => sum(hs) + gap * (hs.length - 1))) };
+  };
+  let { gap, notesH } = total(acts.offsetHeight + ACTS_GAP);
 
   // 버튼 묶음(구분선 + 버튼 두 개)은 아랫변을 문서 아랫변에 맞춤(네 쪽 중 가장 아래 문서 기준)
   // 메모 + 검은 상자는 문서 윗변 ~ 버튼 묶음 사이 세로 가운데. 네 쪽 모두 같은 자리
   const docTop = Math.min(...pages.map(p => p.paper.top)), docBottom = Math.max(...pages.map(p => p.paper.bottom));
-  const actsTop = Math.max(notesH + bh + ACTS_GAP, docBottom - sb.top - acts.offsetHeight - ACTS_LIFT);
+  let actsTop = Math.max(notesH + bh + ACTS_GAP, docBottom - sb.top - acts.offsetHeight - ACTS_LIFT);
+  let end = actsTop - ACTS_GAP; // 메모 + 검은 상자가 쓸 수 있는 아래 끝
+  // 낮은 화면(노트북): 버튼이 고정 화면 아래로 잘리면 제목 오른쪽 빈자리로 옮김(아랫변을 제목 아랫변에 맞춤)
+  const h2 = $('h2', head), P = pin.getBoundingClientRect();
+  if (h2 && matchMedia(PIN).matches && B.top + sb.top + actsTop + acts.offsetHeight > P.bottom - 4) {
+    body.classList.add('rp-acts-up');
+    ({ gap, notesH } = total(0));
+    actsTop = rel(h2.getBoundingClientRect(), B).bottom - sb.top - acts.offsetHeight;
+    end = docBottom - sb.top;
+  }
   const block = notesH + bh;
-  const headShift = Math.max(0, Math.min(actsTop - ACTS_GAP - block, docTop - sb.top + (actsTop - ACTS_GAP - (docTop - sb.top) - block) / 2));
+  const headShift = Math.max(0, Math.min(end - block, (docTop - sb.top + end - block) / 2));
   const notes = heights.map(hs => { let y = headShift; return hs.map(h => { const t = y; y += h + gap; return t; }); });
 
   geo = {
@@ -409,6 +434,8 @@ export function initReport(): void {
     else body.querySelectorAll('.rp-draw').forEach(p => p.classList.remove('rp-draw'));
   }), { threshold: 0.25 }).observe(body);
   body.addEventListener('pointerdown', autoArm);
+  // PC: 문서 어디를 눌러도 그 쪽 크게 보기 (모바일은 initMobile)
+  body.querySelectorAll<HTMLElement>('.rp-zoom').forEach((b, i) => b.addEventListener('click', () => openLb(LB_PAGE[i] ?? 1, b)));
   const narrow = (): boolean => !matchMedia('(min-width: 861px)').matches;
   initMobile(body, narrow);
   document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.addEventListener('click', () => {

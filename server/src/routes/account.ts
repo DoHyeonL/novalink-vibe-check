@@ -13,6 +13,7 @@ import {
 } from '../auth.ts';
 import { oneAtATime, logTo } from '../orders.ts';
 import { files } from '../files.ts';
+import { sendSignup } from '../metaCapi.ts';
 import { stamp } from '../days.ts';
 
 export const account = new Hono<{ Variables: Vars }>();
@@ -40,7 +41,7 @@ account.post('/signup', async c => {
   });
   if (!made) return c.json(bad('email', '이미 가입된 이메일입니다.'), 409);
   await startSession(c, re.value);
-  return c.json({ ok: true }, 201);
+  return c.json({ ok: true, eventId: sendSignup(c) }, 201);
 });
 
 /* 로그인: 같은 이메일을 같은 IP 에서 5번 / 같은 IP 30번 / 같은 이메일을 모든 곳에서 합쳐 50번 틀리면 15분 쉬기.

@@ -2,7 +2,7 @@
 // 문구는 아래 HTML 을 고치면 돼요. 빌드할 때 그대로 페이지에 들어가요(검색 노출).
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-export const aboutHtml = (): string => `<section class="band alt" id="about">
+export const aboutHtml = (): string => `<section class="band alt" id="about" data-view-end="view3">
 <div class="wrap head">
 <span class="lab">맡겨 주신 코드, 이렇게 다뤄요</span>
 <h2 class="t">실제 서비스를 만들고 운영하는<br><span class="t2">실무 개발팀이 함께 진단합니다.</span></h2>

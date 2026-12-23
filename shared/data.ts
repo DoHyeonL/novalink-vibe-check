@@ -58,6 +58,8 @@ export const DB_SHAPE = {
 
 /** 코드 ZIP 한도 (브라우저에서 먼저 검사). ⚠ 임시 값 — 서버·S3 정책 정할 때 확정 */
 export const ZIP_MAX_MB = 1024;
+/** 메타 픽셀 ID (공개 값, 공홈·해커톤과 같은 픽셀). 화면 site/src/lib/pixel.ts · 서버 server/src/metaCapi.ts */
+export const META_PIXEL_ID = '1089441320724054';
 /** 화면·오류 문구에 쓰는 한도 표기 (1024 → 1GB) */
 export const ZIP_MAX_TEXT = ZIP_MAX_MB >= 1024 && ZIP_MAX_MB % 1024 === 0 ? `${ZIP_MAX_MB / 1024}GB` : `${ZIP_MAX_MB}MB`;
 

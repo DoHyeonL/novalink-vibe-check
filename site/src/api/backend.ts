@@ -51,7 +51,7 @@ export interface Backend {
   demo: boolean;
   me(): Promise<Me | null>;
   login(email: string, password: string): Promise<Res>;
-  signup(d: { name: string; email: string; phone: string; password: string; marketing: boolean }): Promise<Res>;
+  signup(d: { name: string; email: string; phone: string; password: string; marketing: boolean }): Promise<Res<{ eventId?: string }>>;
   logout(): Promise<void>;
   updateMe(name: string, phone: string): Promise<Res>;
   /** check: 바꾸지 않고 지금 비밀번호가 맞는지만 (새 비밀번호가 규칙에 안 맞을 때 오류를 같이 보여 주려고). 바꾸면 모든 로그인이 끊김 */

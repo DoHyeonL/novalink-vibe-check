@@ -52,6 +52,12 @@ export const config = {
     senderKey: env.NHN_ALIMTALK_SENDER_KEY || '',
     api: env.NHN_ALIMTALK_API || 'https://kakaotalk-bizmessage.api.nhncloudservice.com',
   },
+  /** 메타 전환 API (metaCapi.ts). 비우면 안 보냄. 개발에서는 .env 에 있어도 안 보냄(시험 데이터가 광고 집계에 섞이지 않게) */
+  meta: {
+    token: isProd ? env.META_CAPI_ACCESS_TOKEN || '' : '',
+    /** 이벤트 관리자 「테스트 이벤트」 코드. 넣으면 테스트 탭에 찍힘. 확인 뒤 비우기 */
+    testCode: env.META_CAPI_TEST_CODE || '',
+  },
   nicepay: {
     /** mock: 결제 없이 통과(개발 전용) / sandbox / live */
     mode: (env.NICEPAY_MODE || (isProd ? 'live' : 'mock')) as 'mock' | 'sandbox' | 'live',
