@@ -22,7 +22,7 @@ export function initFloatingCta(): void {
     const tint = () => {
       q = 0;
       const a = mc.getBoundingClientRect();
-      mc.classList.toggle('on-dark', dark.some(d => { const b = d.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom; }));
+      mc.classList.toggle('on-dark', dark.some(d => { if (d.matches('.sc-door:not(.open)')) return false; const b = d.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom; }));
     };
     addEventListener('scroll', () => { if (!q && mc.isConnected) q = requestAnimationFrame(tint); }, { passive: true });
     tint();

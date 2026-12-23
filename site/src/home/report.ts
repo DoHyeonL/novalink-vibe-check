@@ -11,7 +11,7 @@
 // 내용은 tools/report/sample.json 기준.
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-import { reducedMotion } from '../lib/util';
+import { lightFx, reducedMotion } from '../lib/util';
 import { quietScroll } from '../lib/header';
 
 
@@ -149,7 +149,7 @@ export const reportHtml = (): string => `<section class="band" id="report">
 <svg class="rp-lines" id="rpLines" aria-hidden="true"></svg>
 <div class="head rp-h"><span class="lab">진단 보고서</span>
 <h2 class="t">출시 판단에 필요한 A to Z<br><span class="t2">처음부터 끝까지 담았습니다</span></h2>
-<p class="lead">무엇이 문제인지, 실제로 어떤 피해가 생길 수 있는지, 어디부터 고쳐야 하는지 순서대로 정리합니다.</p>
+<p class="lead">무엇이 문제인지, 실제로 어떤 피해가 생길 수 있는지, <br class="pc-only">어디부터 고쳐야 하는지 순서대로 정리합니다.</p>
 </div>
 <div class="rp-win"><div class="rp-x">
 <div class="rp-tabs rp-tabm" role="tablist">${TABS.map((t, i) => `<button type="button" role="tab" data-rp="${i}"${i ? '' : ' aria-selected="true"'}><span>0${i + 1}</span><em>${t}</em></button>`).join('')}</div>
@@ -384,6 +384,7 @@ function pageAt(sc: HTMLElement): number {
 
 /* 진단 영역(어두운 섹션) → 결과물: 두 섹션이 같은 색 하나(--fd-*)를 함께 써서, 화면 전체가 경계 없이 검정 → 흰색으로 물듦.
    결과물 섹션 윗변이 화면 아래 90% → 위 10% 를 지나는 동안(화면 높이 80% 스크롤) smoothstep 으로. 글자색도 반대로 함께.
+   휴대폰은 스크롤마다 색을 다시 계산하면 끊겨서, 결과물이 화면 절반쯤 올라왔을 때 한 번에 바꾸고 CSS 가 0.6초 동안 물들임(.fd-ease)
    시작·끝 색은 화면에서 읽음 → 어두운 화면 설정이면 두 색이 같아 아무 일도 안 함 (참고: toktokhan.dev 홈 AX 섹션) */
 const FD = ['--fd-bg', '--fd-fg', '--fd-mu', '--fd-p', '--fd-sub', '--fd-ln'];
 function initFade(): void {
@@ -405,11 +406,14 @@ function initFade(): void {
     ['--fd-ln', [44, 44, 44], [228, 231, 236]], // 구분선
   ];
   const mix = (a: number[], b: number[], n: number): string => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * n)).join(',')})`;
-  let raf = 0;
+  let raf = 0, last = -1;
   const run = (): void => {
     raf = 0;
     if (!sec.isConnected) { removeEventListener('scroll', on); removeEventListener('resize', on); FD.forEach(k => root.style.removeProperty(k)); return; }
-    const vh = innerHeight, i = Math.max(0, Math.min(1, (0.9 * vh - sec.getBoundingClientRect().top) / (0.8 * vh))), n = i * i * (3 - 2 * i);
+    const vh = innerHeight, i = Math.max(0, Math.min(1, (0.9 * vh - sec.getBoundingClientRect().top) / (0.8 * vh))), light = lightFx(), n = light ? Number(i > 0.45) : i * i * (3 - 2 * i);
+    root.classList.toggle('fd-ease', light);
+    if (n === last) return;
+    last = n;
     pairs.forEach(([k, a, b]) => root.style.setProperty(k, mix(a, b, n)));
   };
   const on = (): void => { if (!raf) raf = requestAnimationFrame(run); };

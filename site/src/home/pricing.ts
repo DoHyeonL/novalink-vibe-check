@@ -6,7 +6,7 @@ export const pricingHtml = (): string => `<section class="band">
 <div class="wrap head">
 <span class="lab">진단만, 깔끔하게</span>
 <h2 class="t">노바링크 바이브코딩 진단은<br><span class="t2">추가 요금 없는 안심 정찰제입니다.</span></h2>
-<p class="lead">처음부터 다시 만들자고 하지 않습니다.<br>진단만 받아도 되고, 고칠 부분만 골라 맡겨도 됩니다.</p>
+<p class="lead">처음부터 다시 만들자고 하지 않습니다.<br>진단만 받아도 되고, 고칠 부분만 골라&nbsp;맡겨도&nbsp;됩니다.</p>
 </div>
 <div class="wrap">
 <div class="duo" id="price">
