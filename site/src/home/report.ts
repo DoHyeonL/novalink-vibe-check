@@ -327,7 +327,7 @@ export function initReport(): void {
   if (!keysOn) { keysOn = true; document.addEventListener('keydown', lbKeys); }
   cur = 0;
   const more = document.getElementById('rpMore');
-  more?.addEventListener('click', () => openLb(1, more));
+  more?.addEventListener('click', () => openLb(more));
   const sc = document.getElementById('rpScroll'), body = document.getElementById('rpBody');
   if (!sc || !body) return;
   sc.classList.add('on');
@@ -341,7 +341,7 @@ export function initReport(): void {
   // 마우스를 빼면 그때부터 다시 2초
   sc.querySelectorAll(HOLD).forEach(e => e.addEventListener('mouseleave', autoArm));
   // PC: 문서 어디를 눌러도 그 쪽 크게 보기 (모바일은 initMobile)
-  body.querySelectorAll<HTMLElement>('.rp-zoom').forEach((b, i) => b.addEventListener('click', () => openLb(LB_PAGE[i] ?? 1, b)));
+  body.querySelectorAll<HTMLElement>('.rp-zoom').forEach(b => b.addEventListener('click', () => openLb(b)));
   const narrow = (): boolean => !matchMedia('(min-width: 861px)').matches;
   initMobile(body, narrow);
   document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.addEventListener('click', () => {
@@ -372,7 +372,6 @@ export function initReport(): void {
 /* ── 모바일(860 이하) ──
    쪽 전체를 줄여 카드에 통째로 보이고, 아래에 그 쪽 메모 3개.
    문서 줄을 옆으로 밀면 쪽이 바뀌고(쪽 표시·메모가 따라 바뀜), 쪽 번호를 누르면 그 쪽으로, 문서를 누르면 크게 보기 */
-const LB_PAGE = [7, 6, 5, 7, 12]; // 탭 순서 → 크게 보기 쪽 번호(표지가 1쪽)
 function initMobile(body: HTMLElement, narrow: () => boolean): void {
   const stage = $('.rp-stage', body);
   if (!stage) return;
@@ -385,7 +384,7 @@ function initMobile(body: HTMLElement, narrow: () => boolean): void {
   }, { passive: true });
   stage.addEventListener('click', e => {
     const pg = (e.target as Element).closest<HTMLElement>('.rp-pg');
-    if (pg && narrow()) openLb(LB_PAGE[Number(pg.dataset.pg)] ?? 1, pg);
+    if (pg && narrow()) openLb(pg);
   });
   document.querySelectorAll<HTMLElement>('#report [data-rp]').forEach(b => b.addEventListener('click', e => {
     if (!narrow()) return;
@@ -398,7 +397,8 @@ function initMobile(body: HTMLElement, narrow: () => boolean): void {
 let lb: HTMLElement | null = null, back: HTMLElement | null = null, page = 1;
 const lbOpen = (): boolean => !!lb?.isConnected;
 const arrow = (d: string): string => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
-function openLb(p: number, from: HTMLElement): void {
+/** 크게 보기: 어느 문서에서 열어도 표지(1쪽)부터 */
+function openLb(from: HTMLElement): void {
   back = from;
   lb = document.createElement('div');
   lb.className = 'rlb';
@@ -417,7 +417,7 @@ function openLb(p: number, from: HTMLElement): void {
   });
   document.body.append(lb);
   document.body.style.overflow = 'hidden';
-  show(p);
+  show(1);
   lb.querySelector<HTMLElement>('[data-lb=close]')!.focus();
 }
 
