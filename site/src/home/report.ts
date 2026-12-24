@@ -1,142 +1,82 @@
-// 홈 · 결과물: 우리 보고서가 어떻게 생겼는지 샘플 보고서 네 쪽으로 보여 주는 섹션
+// 홈 · 결과물: 우리 보고서가 어떻게 생겼는지 샘플 보고서 다섯 쪽으로 보여 주는 섹션
 // - 위: 라벨·제목·설명
-// - 가운데: 쪽 탭(01~04) + 샘플 보고서 한 쪽(실제 보고서 디자인 tools/report/template.html 을 글자로, 뒤에 종이 두 장)
-//   ① 한눈에 보는 결과 ② 항목별 결과 ③ 발견 사항 F-001 ④ 직접 해야 할 일
-//   쪽마다 문서 아래에 검은 설명 상자를 얹음: 판정 기준 / 점검 방법 / 발견 사항은 이렇게 적어 드려요 / 할 일만 따로 모아 드려요
+// - 가운데: 쪽 탭(01~05) + 샘플 보고서 한 쪽(뒤에 종이 두 장)
+//   ① 앱 화면·코드(F-001 상세 설명) ② 항목별 점검 결과 ③ 점검 결과 요약 ④ 발견 사항 F-001 ⑤ 조치 사항
+//   실제 보고서를 그대로 찍은 이미지예요. 공문서 글꼴은 웹 글꼴로 올릴 수 없어(라이선스) 글자로 그리지 않아요.
+//   보고서가 바뀌면 node tools/report/site-images.mjs 로 다시 만들어요
+//   쪽마다 문서 아래에 검은 설명 상자를 얹음: 이렇게 확인해요 / 점검 방법 / 판정 기준 / 발견 사항은 이렇게 적어 드려요 / 할 일만 따로 모아 드려요
 //   오른쪽 메모는 쪽마다 바뀌고, PC 는 문서 오른쪽 끝에서 메모까지 곧은 선(measure → render)
 // - PC(폭 861·높이 640 이상): 섹션이 화면에 고정(제목·메모·아래 띠는 다른 섹션과 같은 크기), 스크롤 450px 마다 한 쪽.
-//   문서는 한 쪽 전체가 한눈에 보이게 줄임(fit). 오른쪽 칸(제목·설명 + 메모 + 버튼)은 한 묶음으로 문서 칸 세로 가운데, 네 쪽 모두 같은 자리
+//   문서는 한 쪽 전체가 한눈에 보이게 줄임(fit). 오른쪽 칸(제목·설명 + 메모 + 버튼)은 한 묶음으로 문서 칸 세로 가운데, 다섯 쪽 모두 같은 자리
 //   좁은 화면: 고정 없이 탭을 눌러 넘김, 메모는 문서 아래 목록
-// - 버튼: 신청 + 샘플 전체 보기(크게 보기 1~5쪽 이미지), 메모 아래
+// - 버튼: 신청 + 샘플 전체 보기(크게 보기, 모든 쪽 이미지), 메모 아래
 // 내용은 tools/report/sample.json 기준.
 // 이 파일은 빌드 도구(Node)도 읽어요 → 파일 맨 바깥에서 document·window 를 쓰지 않아요.
 
-import { lightFx, reducedMotion } from '../lib/util';
+import { reducedMotion } from '../lib/util';
 import { quietScroll } from '../lib/header';
 
 
 type Note = [target: string, title: string, text: string, line?: boolean];
-const TABS = ['한눈에 보는 결과', '항목별 결과', '발견 사항', '직접 해야 할 일'];
+const TABS = ['앱 화면·코드', '항목별 점검 결과', '점검 결과 요약', '발견 사항', '조치 사항'];
 
-/* ── 쪽 머리·꼬리 ── */
-const run = `<div class="rp-run"><img src="/nl-logo.webp" alt="NOVALINK" width="120" height="20" loading="lazy"><span>보안 점검 보고서 · <b>NL-SR-2026-1125-01</b></span></div>`;
-const foot = (n: number): string => `<div class="rp-foot"><span>노바링크 기술진단팀 · 샘플 보고서</span><span>${n} / 5</span></div>`;
-const sec = (n: number, t: string): string => `<h4 class="rp-sec"><i>0${n}</i><span>${t}</span></h4>`;
-const sev = (s: string): string => `<span class="rp-sv ${({ 긴급: 'c', 높음: 'h', 보통: 'm', 참고: 'i' } as Record<string, string>)[s]}">${s}</span>`;
-
-/* ── ① 한눈에 보는 결과 ── */
-const page1 = `${run}
-<p class="rp-svc">동네 원데이클래스 예약 서비스<small>Lovable · 2026년 11월 25일 점검</small></p>
-${sec(1, '한눈에 보는 결과')}
-<div class="rp-vd" id="rpA1"><div class="rp-vdh">종합 판정</div>
-<div class="rp-vdb"><span class="rp-vdp">공개 보류</span><p>로그인하지 않은 사람도 수강 신청자의 이름과 연락처를 볼 수 있는 문제가 있습니다. 아래 "먼저 고칠 것"을 해결하기 전까지는 <mark class="rp-hl">공개하지 않는 것을 권합니다</mark>.</p></div>
-<div class="rp-cnt" id="rpA2">${[['긴급', 1], ['높음', 2], ['보통', 1], ['참고', 1]].map(([s, n]) => `<div>${sev(String(s))}<b>${n}<small>건</small></b></div>`).join('')}</div></div>
-<p class="rp-sub" id="rpA3">먼저 고칠 것 3가지</p>
-<ol class="rp-first">
-<li><i>1</i><span><mark class="rp-hl">로그인하지 않은 사람도 수강 신청자 명단 전체를 볼 수 있는 문제</mark></span>${sev('긴급')}</li>
-<li><i>2</i><span>일반 회원도 관리자 화면에서 수업을 지울 수 있는 문제</span>${sev('높음')}</li>
-<li><i>3</i><span>결제 금액을 브라우저에서 바꿔 적게 낼 수 있는 문제</span>${sev('높음')}</li>
-</ol>
-${foot(1)}`;
-
-/* ── ② 항목별 결과 ── */
-const CHECKS: [string, string, string?][] = [
-  ['비밀키가 누구에게나 보이는가', '통과'],
-  ['남의 회원 정보를 보거나, 로그인 없이 쓸 수 있는가', '문제 있음', 'F-001'],
-  ['일반 회원이 관리자 기능을 쓸 수 있는가', '문제 있음', 'F-002'],
-  ['업로드한 파일이 공개되어 있는가', '통과'],
-  ['서비스 설정이 안전하게 되어 있는가', '통과'],
-  ['오래되거나 위험한 부품을 쓰는가', '참고', 'F-005'],
-  ['비밀번호와 민감한 정보를 안전하게 보관·전송하는가', '통과'],
-  ['입력값을 검사하는가', '통과'],
-  ['금액이나 포인트를 조작할 수 있는가', '문제 있음', 'F-003'],
-  ['외부 서비스 요금이 폭주할 수 있는가', '문제 있음', 'F-004'],
-  ['로그인과 비밀번호 재설정이 안전한가', '통과'],
-  ['외부에서 받은 데이터를 확인하고 쓰는가', '통과'],
-  ['문제가 생기면 운영자가 알 수 있는가', '참고'],
-  ['오류가 나면 내부 정보가 보이거나 엉뚱하게 동작하는가', '참고'],
-  ['개인정보를 필요 이상으로 받는가', '확인 필요'],
+/* ── 샘플 보고서 다섯 쪽 ── */
+const ALTS = [
+  '샘플 보고서 발견 사항 F-001 상세 설명: 이름과 휴대폰 번호를 입력하는 수강 신청 화면과, 비로그인 사용자의 열람을 허용한 코드에 빨간 상자로 표시',
+  '샘플 보고서 항목별 점검 결과: 15개 항목 중 양호 7개, 취약 4개, 참고 3개, 확인 필요 1개',
+  '샘플 보고서 점검 결과 요약: 종합 판정 공개 보류, 긴급 1건, 높음 2건, 보통 1건, 참고 1건과 우선 조치 대상 3건',
+  '샘플 보고서 발견 사항 F-001: 비로그인 사용자의 수강 신청자 명단 전체 열람 가능, 위험도 긴급, 조치 난이도 간단',
+  '샘플 보고서 조치 사항: 의뢰인 조치 사항, 후속 지원 안내, 작성 및 검토, 용어 정의',
 ];
-const resCls = (r: string): string => ({ 통과: 'rp-ok', '문제 있음': 'rp-bad' } as Record<string, string>)[r] || 'rp-etc';
-const page2 = `${run}
-${sec(2, '항목별 결과')}
-<p class="rp-sum" id="rpB1"><span class="rp-ok">통과 7</span><span class="rp-bad">문제 있음 4</span><span class="rp-etc">참고 3</span><span class="rp-etc">확인 필요 1</span></p>
-<ol class="rp-chk">${CHECKS.map(([t, r, f], i) => `<li${i === 0 ? ' id="rpB2"' : i === 1 ? ' id="rpB3"' : ''}><i>${i + 1}</i><span>${r === '문제 있음' ? `<mark class="rp-hl">${t}</mark>` : t}</span><em class="${resCls(r)}">${r}${f ? `<small>${f}</small>` : ''}</em></li>`).join('')}</ol>
-${foot(2)}`;
+/** 형광펜 자리 [왼쪽, 위, 폭, 높이] %. site-images.mjs 가 재서 알려 줘요 */
+const MARKS: [number, number, number, number][][] = [
+  [[42.7, 16.29, 28.78, 1.57], [64.81, 62.48, 24.45, 1.57]],
+  [[17.29, 35.97, 29.56, 1.45], [17.29, 41.57, 28.05, 1.45], [17.29, 72.94, 18.94, 1.45], [17.29, 76.3, 26.54, 1.45]],
+  [[54.32, 52.47, 27.14, 1.57], [16.88, 82.33, 38.71, 2.05]],
+  [[65.92, 46.75, 23.35, 1.57], [28.28, 62.4, 13.64, 1.57]],
+  [[49.39, 18.31, 35.38, 1.93], [28.98, 25.26, 44.03, 1.93]],
+];
+const PAGES_HTML = ALTS.map((alt, i) => `<img src="/report-s${i + 1}.webp" alt="${alt}" width="794" height="830" loading="lazy">${MARKS[i].map(([x, y, w, h]) => `<i class="rp-hl" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}`);
 
-/* ── ③ 발견 사항 ── */
-const page3 = `${run}<div class="rp-clip">
-<div class="rp-fh"><span class="rp-tag">긴급</span><span class="rp-id">F-001</span><span>점검 항목 2번</span></div>
-<h3>로그인하지 않은 사람도 수강 신청자 명단 전체를 볼 수 있음</h3>
-<dl class="rp-rows">
-<dt id="rpC1">무슨 문제인가요</dt><dd>수강 신청 내역이 저장된 표에 "누가 볼 수 있는지" 규칙이 없습니다. <mark class="rp-hl">잠금장치가 없는 서랍과 같아서</mark>, 앱 화면에 보이지 않아도 주소만 알면 누구나 열 수 있습니다.</dd>
-<dt id="rpC2">실제로 일어날 수 있는 일</dt><dd>서비스 주소를 아는 사람이 브라우저 개발자 도구만으로 <mark class="rp-hl">모든 신청자의 이름, 전화번호, 신청한 수업</mark>을 내려받을 수 있습니다.</dd>
-<dt>어디서 발견했나요</dt><dd>수강 신청 화면 / 수강 신청 내역 표(bookings)</dd>
-</dl>
-<div class="rp-fix" id="rpC3"><div class="rp-fxh"><b>수정이 필요한 범위</b><span>수정 난이도 <b>간단</b></span></div><p><mark class="rp-hl">수강 신청 내역 표의 데이터 권한 규칙 1곳</mark>. 신청서 작성·조회·수정 권한을 역할별로 나눠야 합니다.</p></div>
-<p class="rp-evh">발견 근거</p>
-<pre class="rp-ev">public.bookings: rowsecurity = false
-anon 역할로 SELECT 가능 (supabase/migrations/20261102_bookings.sql)
-권한 설정 화면 캡처에서도 정책 0개 확인</pre>
-<div class="rp-fh rp-next"><span class="rp-tag rp-tag-h">높음</span><span class="rp-id">F-002</span><span>점검 항목 3번</span></div>
-<h3>일반 회원도 관리자 화면에서 수업을 지울 수 있음</h3>
-<dl class="rp-rows">
-<dt>무슨 문제인가요</dt><dd>관리자 메뉴를 화면에서만 숨기고 있습니다. 데이터 쪽에서는 로그인한 회원이면 누구나 수업 정보를 고치거나 지울 수 있게 되어 있습니다.</dd>
-<dt>실제로 일어날 수 있는 일</dt><dd>일반 회원 계정이 있는 사람이 관리자 화면 주소로 직접 들어가거나 요청을 보내 수업을 삭제하거나 가격을 바꿀 수 있습니다.</dd>
-<dt>어디서 발견했나요</dt><dd>관리자 화면 / 수업 표(classes)</dd>
-</dl>
-</div>${foot(3)}`;
 /* ── 쪽마다 오른쪽 메모 아래에 붙는 검은 설명 상자 ── */
 const darkBox = (id: string, title: string, body: string, extra = ''): string =>
   `<div class="rp-ai" id="${id}"><div class="rp-aih"><span>${title}</span>${extra}</div>${body}</div>`;
 const BOXES = [
+  darkBox('rpS4', '이렇게 확인해요', `<ol class="rp-how">
+<li><span>문제가 생기는 <u class="rp-u">화면을 찾아요</u>.</span></li>
+<li><span>코드에서 <u class="rp-u">원인이 되는 줄을 짚어요</u>.</span></li>
+<li><span>직접 요청을 보내 <u class="rp-u">실제로 뚫리는지 확인해요</u>.</span></li></ol>`),
+  darkBox('rpB4', '점검 방법', `<ol class="rp-how">
+<li><span>받은 코드와 설정을 <u class="rp-u">자동 점검으로 먼저 살펴요</u>.</span></li>
+<li><span><u class="rp-u">담당 개발자가 고정 점검 항목을 하나씩</u> 직접 확인해요.</span></li>
+<li><span><u class="rp-u">실제로 문제가 되는 것만 골라</u> 보고서로 정리해요.</span></li></ol>`),
   darkBox('rpA4', '판정 기준', `<ul class="rp-def">
 <li><i class="g"></i><b>공개 가능</b>지금 상태로 공개해도 괜찮아요.</li>
 <li><i class="y"></i><b>조건부 공개</b>표시한 몇 가지를 고치면 공개할 수 있어요.</li>
 <li><i class="r"></i><b>공개 보류</b>고치기 전에는 공개하지 않는 게 좋아요.</li></ul>`),
-  darkBox('rpB4', '점검 방법', `<ol class="rp-how">
-<li><span>받은 코드와 설정을 <u class="rp-u">자동 점검으로 먼저 살펴요</u>.</span></li>
-<li><span><u class="rp-u">담당 개발자가 고정 점검 항목을 하나씩</u> 직접 확인해요.</span></li>
-<li><span><u class="rp-u">실제로 문제가 되는 것만 골라</u> 쉬운 말로 정리해요.</span></li></ol>`),
-  darkBox('rpC4', '발견 사항은 이렇게 적어 드려요', `<p class="rp-intro">찾은 문제마다 한 쪽씩 따로 정리해, 무엇이 문제이고 어떻게 고치면 되는지 끝까지 읽히게 써 드려요.</p>
-<ul class="rp-res"><li>개발 용어 대신 쉬운 말과 비유로</li><li>위험도와 발견한 위치까지 함께</li><li>고칠 범위와 난이도를 미리 알 수 있게</li></ul>`),  darkBox('rpD4', '할 일만 따로 모아 드려요', `<p class="rp-intro">직접 해야 할 일부터 점검한 것과 점검하지 않은 부분까지, 한 쪽에 정리해서 알려 드려요.</p>
-<ul class="rp-opt"><li><b>해야 할 일</b>피해를 막는 임시 조치와 고치는 순서</li><li><b>점검한 것</b>받은 자료와 확인한 항목</li><li><b>점검하지 않은 것</b>이번 진단에서 보지 않은 범위</li></ul>`),];
+  darkBox('rpC4', '발견 사항은 이렇게 적어 드려요', `<p class="rp-intro">찾은 문제마다 표로 따로 정리해, 무엇이 문제이고 어디를 고치면 되는지 적어 드려요.</p>
+<ul class="rp-res"><li>위험도와 조치 난이도를 맨 위에</li><li>발견한 위치와 기술 근거까지 함께</li><li>고칠 범위를 미리 알 수 있게</li></ul>`),
+  darkBox('rpD4', '할 일만 따로 모아 드려요', `<p class="rp-intro">직접 해야 할 일부터 수정을 맡기는 방법까지, 한 쪽에 정리해서 알려 드려요.</p>
+<ul class="rp-opt"><li><b>해야 할 일</b>피해를 막는 임시 조치와 고치는 순서</li><li><b>수정을 맡길 때</b>견적 방법과 문의처</li><li><b>용어 정의</b>보고서에 나온 개발 용어의 뜻</li></ul>`),
+];
 
-/* ── ④ 직접 해야 할 일 ── */
-const page4 = `${run}<div class="rp-clip">
-${sec(4, '직접 해야 할 일')}
-<ol class="rp-todo">
-<li id="rpD1"><i>1</i><p><b>신청 기능을 잠시 닫아 두세요.</b> 긴급 항목이 고쳐질 때까지 <mark class="rp-hl">이미 받은 신청자 정보가 계속 노출되는 것을 막는</mark> 임시 조치입니다.</p></li>
-<li id="rpD2"><i>2</i><p><b><mark class="rp-hl">긴급 → 높음 → 보통 순서로 고치세요.</mark></b> 직접 고치시거나 수정을 맡기실 수 있습니다.</p></li>
-<li><i>3</i><p><b>점검용 테스트 계정 2개를 삭제하세요.</b></p></li>
-</ol>
-<div class="rp-scope" id="rpD3">
-<div><b>점검한 것</b><p>11월 24일 받은 코드 ZIP과 데이터 권한 설정 화면 캡처 2장. 고정 점검 항목 15개를 자동 점검과 담당자 검수로 확인했습니다.</p></div>
-<div><b>점검하지 않은 것</b><p><mark class="rp-hl">실제 서비스 침투 테스트, 자료를 받지 않은 호스팅 관리 화면 설정</mark>, 점검 이후 바뀐 코드, 받지 않은 자료.</p></div>
-</div>
-${sec(5, '용어 풀이')}
-<dl class="rp-rows">
-<dt>데이터 권한 규칙(RLS)</dt><dd>누가 어떤 데이터를 보고 고칠 수 있는지 정하는 규칙입니다.</dd>
-<dt>서버 함수</dt><dd>사용자 브라우저가 아니라 서버에서 실행되는 코드입니다. 금액 계산처럼 조작되면 안 되는 일은 여기서 합니다.</dd>
-</dl>
-${sec(6, '발행 이력')}
-<dl class="rp-rows"><dt>1판 · 2026.11.26</dt><dd>최초 발행</dd></dl>
-</div>${foot(5)}`;
-
-const PAGES_HTML = [page1, page2, page3, page4];
+// 문구 기준: 보고서에 뭐가 적혔는지보다, 돈 내고 받는 고객이 왜 믿어도 되는지를 말해요 (사이트·약관에 있는 약속만)
 const NOTES: Note[][] = [
-  [['rpA1', '판정은 세 가지 중 하나', '공개 가능, 조건부 공개, 공개 보류 중 하나로 먼저 알려 드려요.'],
-   ['rpA2', '위험도별로 몇 건인지', '긴급부터 참고까지 한눈에 세어 드려요.'],
-   ['rpA3', '먼저 고칠 것 3가지', '시간이 없으면 이것부터 고치면 돼요.']],
-  [['rpB1', '고정된 점검 항목', '정해진 항목을 같은 순서로 확인하고 하나씩 결과를 적어요.'],
-   ['rpB2', '통과한 것도 적어요', '무엇이 괜찮은지 알아야 안심하고 공개할 수 있어요.'],
-   ['rpB3', '문제는 발견 사항으로', '번호를 따라가면 자세한 설명이 나와요.']],
-  [['rpC1', '개발 용어 대신 비유로', '처음 듣는 분도 바로 알 수 있게 정리해요.'],
-   ['rpC2', '실제로 생길 수 있는 일', '누가, 무엇을, 어떻게 가져갈 수 있는지까지 적어요.'],
-   ['rpC3', '고칠 범위와 난이도', '몇 곳을 고쳐야 하는지 알려 드려요. 직접 고칠지 맡길지 정할 수 있어요.']],
-  [['rpD1', '지금 당장 할 임시 조치', '고치기 전에 피해부터 막는 방법을 알려 드려요.'],
-   ['rpD2', '고치는 순서', '무엇부터 손대야 하는지 정해 드려요.'],
-   ['rpD3', '어디까지 봤는지 분명히', '점검하지 않은 범위도 적어서 보고서를 과신하지 않게 해요.']],
+  [['rpS1', '실무 개발자가 직접 확인해요', '자동 점검 결과만 옮기지 않고, 화면과 코드를 하나씩 열어 봐요.'],
+   ['rpS2', '문제마다 근거를 보여 드려요', '이 샘플은 로그인 없이 명단을 볼 수 있게 한 코드 9번 줄을 찾았어요.'],
+   ['rpS3', '운영 중인 서비스는 건드리지 않아요', '받은 코드로 따로 만든 환경에서 재현해요.']],
+  [['rpB1', '누구에게나 같은 기준으로 봐요', '정해진 15개 항목을 하나씩 확인하고 결과를 모두 적어요.'],
+   ['rpB2', '문제없는 항목도 알려 드려요', '무엇을 확인했고 어디가 괜찮은지 한눈에 볼 수 있어요.'],
+   ['rpB3', '모르는 건 모른다고 적어요', '받은 자료로 판단하기 어려우면 ‘확인 필요’로 남겨요.']],
+  [['rpA1', '출시해도 되는지부터 답해요', '공개 가능, 조건부 공개, 공개 보류 중 하나로 분명하게 적어요.'],
+   ['rpA2', '왜 그런 판정인지 알 수 있어요', '판정한 이유와 위험도별 문제 개수를 같이 적어요.'],
+   ['rpA3', '급한 것부터 추려 드려요', '다 고칠 시간이 없을 때 먼저 볼 문제를 따로 모아요.']],
+  [['rpC1', '어떤 피해가 생기는지 알려 드려요', '누가 무엇을 가져갈 수 있는지 실제 상황으로 설명해요.'],
+   ['rpC2', '다른 개발자에게 보여 줘도 통해요', '문제가 있는 파일과 설정값까지 근거로 적어요.'],
+   ['rpC3', '고치기 쉬운지도 적어요', '조치 난이도를 보고 직접 고칠지 맡길지 정할 수 있어요.']],
+  [['rpD1', '당장 할 일부터 알려 드려요', '고치기 전까지 피해를 막는 임시 조치를 먼저 적어요.'],
+   ['rpD2', '두 번 확인하고 보내요', '담당 개발자가 작성하고, 책임 개발자가 검토해요.'],
+   ['rpD3', '받은 뒤에도 물어볼 수 있어요', '궁금한 점은 마이페이지에서 바로 질문하세요.']],
 ];
 
 /** 돋보기 (PC 에서 문서에 마우스를 올리면 뜨는 「눌러서 크게 보기」 알약) */
@@ -157,10 +97,11 @@ export const reportHtml = (): string => `<section class="band" id="report">
 </div></div>
 <div class="rp-side">${NOTES.map((ns, i) => `<ol class="rp-notes${i ? '' : ' on'}" data-pg="${i}">${ns.map(([f, b, s, line]) => `<li data-for="${f}"${line === false ? ' class="nl"' : ''}><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`).join('')}<div class="rp-bxs">${BOXES.map((b, i) => `<div class="rp-bx${i ? '' : ' on'}" data-pg="${i}">${b}</div>`).join('')}</div><div class="rp-acts"><button class="btn" data-buy data-pixel="form2">내 프로젝트도 보고서로 받기</button><button type="button" class="rp-more" id="rpMore">샘플 보고서 전체 보기</button></div></div>
 </div>
+<div class="rp-idx" role="group" aria-label="샘플 보고서 쪽">${TABS.map((t, i) => `<button type="button" data-rp="${i}" aria-label="${t}" aria-selected="${!i}"></button>`).join('')}</div>
 </div></div>
 </section>`;
 
-const PAGES = 5;
+const PAGES = 12;
 /** 섹션을 화면에 고정하고 스크롤로 쪽을 넘기는 조건 (styles.css 와 같게) */
 const PIN = '(min-width: 861px) and (min-height: 640px)';
 let cur = 0;
@@ -202,11 +143,6 @@ function fit(): void {
   if (!body || !win) return;
   const pgs = [...body.querySelectorAll<HTMLElement>('.rp-pg')];
   pgs.forEach(p => { p.style.zoom = ''; p.style.removeProperty('--z'); });
-  // 3·4쪽(.rp-clip 있는 쪽)은 1·2쪽 중 긴 쪽 높이에 맞춰 자름. 넘치는 내용은 CSS 에서 아래로 흐려짐
-  const docs = pgs.map(p => $('.rp-doc', p)!);
-  docs.forEach(d => { d.style.height = ''; });
-  const refH = Math.max(...docs.filter(d => !$('.rp-clip', d)).map(d => d.offsetHeight));
-  if (refH > 0) docs.forEach(d => { if ($('.rp-clip', d)) d.style.height = `${refH}px`; });
   if (matchMedia(PIN).matches) {
     // 쪽 전체가 문서 칸 높이에 들어가게, 오른쪽 메모 칸 폭(SIDE_MIN)은 남기고
     const cs = getComputedStyle(body);
@@ -267,8 +203,8 @@ function measure(): void {
   };
   let { gap, notesH } = total(acts.offsetHeight + ACTS_GAP);
 
-  // 버튼 묶음(구분선 + 버튼 두 개)은 아랫변을 문서 아랫변에 맞춤(네 쪽 중 가장 아래 문서 기준)
-  // 메모 + 검은 상자는 문서 윗변 ~ 버튼 묶음 사이 세로 가운데. 네 쪽 모두 같은 자리
+  // 버튼 묶음(구분선 + 버튼 두 개)은 아랫변을 문서 아랫변에 맞춤(다섯 쪽 중 가장 아래 문서 기준)
+  // 메모 + 검은 상자는 문서 윗변 ~ 버튼 묶음 사이 세로 가운데. 다섯 쪽 모두 같은 자리
   const docTop = Math.min(...pages.map(p => p.paper.top)), docBottom = Math.max(...pages.map(p => p.paper.bottom));
   let actsTop = Math.max(notesH + bh + ACTS_GAP, docBottom - sb.top - acts.offsetHeight - ACTS_LIFT);
   let end = actsTop - ACTS_GAP; // 메모 + 검은 상자가 쓸 수 있는 아래 끝
@@ -355,7 +291,7 @@ function autoArm(): void {
 function autoTick(): void {
   const sc = document.getElementById('rpScroll');
   if (!sc) return; // 홈이 아님
-  if (document.hidden || lbOpen()) return autoArm();
+  if (document.hidden || lbOpen() || hovering(sc)) return autoArm();
   const r = sc.getBoundingClientRect(), next = (cur + 1) % TABS.length;
   // 모바일(860 이하): 문서 줄을 다음 쪽으로 밀어 줌 → 줄의 스크롤에서 쪽 표시·메모가 함께 바뀜(initMobile)
   const stage = !matchMedia('(min-width: 861px)').matches && sc.querySelector<HTMLElement>('.rp-stage');
@@ -376,56 +312,20 @@ function autoTick(): void {
   autoArm();
 }
 
+/** PC: 문서·옆 설명·쪽 표시에 마우스를 올려 둔 동안은 자동으로 넘기지 않음 (제목·빈 곳은 제외: 섹션이 화면을 꽉 채워 늘 멈춰 버림) */
+const HOLD = '.rp-win, .rp-side, .rp-idx';
+const hovering = (sc: HTMLElement): boolean =>
+  matchMedia('(min-width: 861px) and (hover: hover)').matches && [...sc.querySelectorAll(HOLD)].some(e => e.matches(':hover'));
+
 /** 고정 구간에서 몇 번째 쪽인지 */
 function pageAt(sc: HTMLElement): number {
   const r = sc.getBoundingClientRect(), len = r.height - innerHeight;
   return Math.max(0, Math.min(TABS.length - 1, Math.floor((-r.top / Math.max(1, len)) * TABS.length)));
 }
 
-/* 진단 영역(어두운 섹션) → 결과물: 두 섹션이 같은 색 하나(--fd-*)를 함께 써서, 화면 전체가 경계 없이 검정 → 흰색으로 물듦.
-   결과물 섹션 윗변이 화면 아래 90% → 위 10% 를 지나는 동안(화면 높이 80% 스크롤) smoothstep 으로. 글자색도 반대로 함께.
-   휴대폰은 스크롤마다 색을 다시 계산하면 끊겨서, 결과물이 화면 절반쯤 올라왔을 때 한 번에 바꾸고 CSS 가 0.6초 동안 물들임(.fd-ease)
-   시작·끝 색은 화면에서 읽음 → 어두운 화면 설정이면 두 색이 같아 아무 일도 안 함 (참고: toktokhan.dev 홈 AX 섹션) */
-const FD = ['--fd-bg', '--fd-fg', '--fd-mu', '--fd-p', '--fd-sub', '--fd-ln'];
-function initFade(): void {
-  const sec = $('#report'), scope = $('#scope'), h = sec && $('.rp-h .t', sec), lead = sec && $('.rp-h .lead', sec);
-  const root = document.documentElement;
-  FD.forEach(k => root.style.removeProperty(k));
-  if (!sec || !scope || !h || !lead) return;
-  const rgb = (c: string): number[] => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-  const bg0 = rgb(getComputedStyle(scope).backgroundColor), bg1 = rgb(getComputedStyle(document.body).backgroundColor);
-  if (bg0.length < 3 || bg1.length < 3 || bg0.every((v, i) => Math.abs(v - bg1[i]) < 8)) return;
-  const ink = rgb(getComputedStyle(h).color), mut = rgb(getComputedStyle(lead).color);
-  // [어두울 때(진단 영역 원래 색), 밝을 때(결과물 원래 색)]
-  const pairs: [string, number[], number[]][] = [
-    ['--fd-bg', bg0, bg1],
-    ['--fd-fg', [242, 242, 239], ink],   // 제목·굵은 글자
-    ['--fd-mu', [181, 181, 176], mut],   // 설명
-    ['--fd-p', [214, 214, 210], mut],    // 문의 띠 글
-    ['--fd-sub', [154, 154, 149], mut],  // 작은 안내
-    ['--fd-ln', [44, 44, 44], [228, 231, 236]], // 구분선
-  ];
-  const mix = (a: number[], b: number[], n: number): string => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * n)).join(',')})`;
-  let raf = 0, last = -1;
-  const run = (): void => {
-    raf = 0;
-    if (!sec.isConnected) { removeEventListener('scroll', on); removeEventListener('resize', on); FD.forEach(k => root.style.removeProperty(k)); return; }
-    const vh = innerHeight, i = Math.max(0, Math.min(1, (0.9 * vh - sec.getBoundingClientRect().top) / (0.8 * vh))), light = lightFx(), n = light ? Number(i > 0.45) : i * i * (3 - 2 * i);
-    root.classList.toggle('fd-ease', light);
-    if (n === last) return;
-    last = n;
-    pairs.forEach(([k, a, b]) => root.style.setProperty(k, mix(a, b, n)));
-  };
-  const on = (): void => { if (!raf) raf = requestAnimationFrame(run); };
-  addEventListener('scroll', on, { passive: true });
-  addEventListener('resize', on);
-  run();
-}
-
 export function initReport(): void {
   if (!keysOn) { keysOn = true; document.addEventListener('keydown', lbKeys); }
   cur = 0;
-  initFade();
   const more = document.getElementById('rpMore');
   more?.addEventListener('click', () => openLb(1, more));
   const sc = document.getElementById('rpScroll'), body = document.getElementById('rpBody');
@@ -438,6 +338,8 @@ export function initReport(): void {
     else body.querySelectorAll('.rp-draw').forEach(p => p.classList.remove('rp-draw'));
   }), { threshold: 0.25 }).observe(body);
   body.addEventListener('pointerdown', autoArm);
+  // 마우스를 빼면 그때부터 다시 2초
+  sc.querySelectorAll(HOLD).forEach(e => e.addEventListener('mouseleave', autoArm));
   // PC: 문서 어디를 눌러도 그 쪽 크게 보기 (모바일은 initMobile)
   body.querySelectorAll<HTMLElement>('.rp-zoom').forEach((b, i) => b.addEventListener('click', () => openLb(LB_PAGE[i] ?? 1, b)));
   const narrow = (): boolean => !matchMedia('(min-width: 861px)').matches;
@@ -470,7 +372,7 @@ export function initReport(): void {
 /* ── 모바일(860 이하) ──
    쪽 전체를 줄여 카드에 통째로 보이고, 아래에 그 쪽 메모 3개.
    문서 줄을 옆으로 밀면 쪽이 바뀌고(쪽 표시·메모가 따라 바뀜), 쪽 번호를 누르면 그 쪽으로, 문서를 누르면 크게 보기 */
-const LB_PAGE = [1, 2, 3, 5]; // 탭 순서 → 크게 보기 쪽 번호(문서 아래 foot 번호와 같음)
+const LB_PAGE = [7, 6, 5, 7, 12]; // 탭 순서 → 크게 보기 쪽 번호(표지가 1쪽)
 function initMobile(body: HTMLElement, narrow: () => boolean): void {
   const stage = $('.rp-stage', body);
   if (!stage) return;
@@ -503,8 +405,8 @@ function openLb(p: number, from: HTMLElement): void {
   lb.setAttribute('role', 'dialog');
   lb.setAttribute('aria-modal', 'true');
   lb.setAttribute('aria-label', '샘플 보고서 크게 보기');
-  lb.innerHTML = `<div class="rlb-sc"><img alt=""></div>
-<div class="rlb-bar"><span class="rlb-num"></span><button data-lb="close" aria-label="닫기">${arrow('M6 6l12 12M18 6L6 18')}</button></div>
+  lb.innerHTML = `<div class="rlb-sc"><img alt=""><p class="rlb-num" aria-live="polite"></p></div>
+<div class="rlb-bar"><button data-lb="close" aria-label="닫기">${arrow('M6 6l12 12M18 6L6 18')}</button></div>
 <button class="rlb-prev" data-lb="prev" aria-label="이전 쪽">${arrow('M15 18l-6-6 6-6')}</button>
 <button class="rlb-next" data-lb="next" aria-label="다음 쪽">${arrow('M9 18l6-6-6-6')}</button>`;
   lb.addEventListener('click', e => {
@@ -527,7 +429,7 @@ function show(p: number): void {
   img.onload = () => { img.style.opacity = ''; };
   img.src = `/report-${p}-l.webp`;
   img.alt = `샘플 보고서 ${p}쪽`;
-  lb.querySelector('.rlb-num')!.textContent = `${p} / ${PAGES}`;
+  lb.querySelector('.rlb-num')!.textContent = `< ${p} / ${PAGES} >`;
   lb.querySelector<HTMLButtonElement>('[data-lb=prev]')!.disabled = p === 1;
   lb.querySelector<HTMLButtonElement>('[data-lb=next]')!.disabled = p === PAGES;
   lb.querySelector('.rlb-sc')!.scrollTop = 0;
