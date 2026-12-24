@@ -174,10 +174,11 @@ export async function render(): Promise<void> {
   if (n !== seq) return; // 받는 동안 다른 화면으로 넘어갔으면 그리지 않음
   modal.innerHTML = '';
   header();
+  // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 그리기 바로 전에 풀기
+  // (그린 뒤에 풀면 #report 처럼 홈이 나오는 주소에서 가려진 채로 크기를 재서 히어로 스캔이 시작되지 않았어요. 한 번에 그려서 깜빡이지 않음)
+  document.documentElement.classList.remove('sub');
   if (POLICY[r]) policy(r);
   else (PAGES[r] || home)();
-  // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 화면을 그렸으니 풀기
-  document.documentElement.classList.remove('sub');
   // go() 로 왔거나 새로 들어온 화면이면 맨 위, 새로고침·뒤로 가기·앞으로 가기면 그 칸에서 머물던 자리 (lib/scroll-pos.ts)
   restore(at.id, toTop || at.fresh);
   toTop = false;

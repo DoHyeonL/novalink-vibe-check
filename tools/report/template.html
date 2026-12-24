@@ -4,218 +4,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}}</title>
-<!-- 보고서 디자인 틀. 디자인은 이 파일에서만 고쳐요. 내용은 make.mjs 가 body 안에 채워요.
-     원본: 2026.12.02 확정한 보고서 샘플 (바탕 화면/진단 신청 흐름 _ 노바링크/보고서-샘플.html) -->
+<!-- 보고서 디자인 틀 (공공기관 한글 문서 양식). 디자인은 이 파일에서만 고쳐요. 내용은 make.mjs 가 body 안에 채워요.
+     글꼴: 표지·제목 HY헤드라인M, 본문 휴먼명조, 표 돋움. 한글 프로그램·윈도우에 있는 글꼴이라 파일은 레포에 넣지 않아요 -->
 <style>
-@font-face{font-family:'Pretendard';src:url({{FONT}}) format('woff2-variations');font-weight:45 920;font-display:swap}
+@font-face{font-family:'Doc Head';src:local('HY헤드라인M'),local('HYHeadLine-Medium'),local('H2hdrM')}
+@font-face{font-family:'Doc Myeongjo';src:{{MYEONGJO}}}
+@font-face{font-family:'Doc Dotum';src:local('돋움'),local('Dotum');font-weight:400}
+@font-face{font-family:'Doc Dotum Bold';src:local('함초롬돋움 Bold'),local('HCR Dotum Bold'),local('HCRDotum-Bold'),local('맑은 고딕 Bold'),local('Malgun Gothic Bold')}
 :root{
   color-scheme:light;
-  --ink:#111418;      /* 제목·강조 */
-  --body:#30353d;     /* 본문 */
-  --sub:#6b7280;      /* 보조 */
-  --line:#e4e7ec;     /* 구분선 */
-  --soft:#f5f7fa;     /* 옅은 면 */
-  --blue:#2d6bff;     /* 노바링크 파랑: 유일한 강조색 */
-  --blue-deep:#1f4fe0;
-  --page:794px;       /* A4 (96dpi) */
+  --navy:#1f3a6e;     /* 제목 상자 */
+  --head:#d3dfee;     /* 표 머리글 */
+  --red:#f00;         /* 꼭 봐야 하는 글자에만 */
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%}
-body{background:#e9ecf1;font-family:'Pretendard',system-ui,-apple-system,sans-serif;color:var(--body);font-size:15px;line-height:1.7;letter-spacing:-0.01em;word-break:keep-all;-webkit-font-smoothing:antialiased;padding:56px 20px 96px}
-b,strong{color:var(--ink);font-weight:650}
-.num{font-variant-numeric:tabular-nums}
-code,pre{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+body{background:#8b8f96;color:#000;font-family:'Doc Myeongjo',serif;font-size:14pt;line-height:1.65;word-break:keep-all;word-spacing:.06em;padding:24px 0}
+b{font-weight:700}
+.red{color:var(--red);font-weight:700}
 
 /* ───── 종이 ───── */
-.sheet{width:var(--page);max-width:100%;margin:0 auto 32px;background:#fff;border-radius:4px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 12px 32px rgba(16,24,40,.08);padding:64px 72px 56px;display:flex;flex-direction:column;min-height:1123px}
+.sheet{position:relative;width:210mm;height:297mm;margin:0 auto 24px;background:#fff;padding:14mm 20mm 12mm;display:flex;flex-direction:column;overflow:hidden}
 .sheet>.body{flex:1}
-.run{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub);padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:40px}
-.run img{height:26px;width:auto;display:block}
-.foot{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);padding-top:16px;border-top:1px solid var(--line);margin-top:48px}
+.run{display:flex;justify-content:space-between;font-size:9pt;line-height:1.3;padding-bottom:1mm;border-bottom:1px dotted #000;margin-bottom:7mm}
+.foot{text-align:center;font-size:9.5pt;line-height:1.3;padding-top:4mm}
 
 /* ───── 표지 ───── */
-.cover-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:72px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.cover-top img{height:26px;width:auto;display:block}
-.docno,.run .dn{font-size:13px;color:var(--ink);font-weight:400;line-height:1.6;white-space:nowrap}
-.docno{text-align:right}
-.docno b,.run .dn b{margin-left:6px;font-size:13px;color:var(--ink);font-weight:500;letter-spacing:0}
-h1{font-size:40px;line-height:1.25;font-weight:750;letter-spacing:-0.03em;color:var(--ink)}
-.h1-sub{font-size:20px;font-weight:500;color:var(--ink);margin-top:10px;letter-spacing:-0.02em}
-.note{font-size:13px;color:var(--sub);margin-top:16px}
-.meta{display:grid;grid-template-columns:1fr 1fr;margin-top:48px;border-top:2px solid var(--ink)}
-.meta div{padding:14px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:84px 1fr;gap:12px;font-size:14px}
-.meta div:nth-child(odd){padding-right:24px}
-.meta div:nth-child(even){padding-left:24px;border-left:1px solid var(--line)}
-.meta span{color:var(--sub)}
-.meta em{font-style:normal;color:var(--ink);font-weight:500}
-.meta small{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
+.cover{font-family:'Doc Head',sans-serif;font-size:12pt;line-height:1.7;text-align:center;padding:62mm 20mm 15mm}
+.cover .no{position:absolute;top:15mm;right:20mm;font-family:'Doc Myeongjo',serif;font-size:10.5pt;line-height:1.5;text-align:right}
+/* 제목 위아래 띠 하나씩 (로고 파랑) */
+.cover .title{--band:linear-gradient(90deg,#16305f,#2a62ae 55%,#6fa8dc)}
+.cover .title::before,.cover .title::after{content:'';display:block;height:1.9mm;background:var(--band)}
+.cover .title::after{transform:scaleX(-1)}
+.cover h1{font-size:30pt;font-weight:400;word-spacing:.12em;line-height:1.4;padding:8.5mm 0}
+.cover .who{margin-top:11mm;font-size:21pt;line-height:1.6;word-spacing:.12em}
+.cover .date{margin-top:21mm;font-size:18pt;word-spacing:.45em}
+.cover .org{margin-top:auto}
+.cover .org img{height:12mm;width:auto}
+.cover .org p{font-size:15pt;margin-top:2mm}
+.cover .box{margin:16mm 0 4mm;border:1.5px solid #000;padding:1.5mm 2.5mm;font-family:'HCR Batang','함초롬바탕','바탕',serif;font-weight:700;font-size:9.5pt;line-height:1.6;text-align:justify}
+.cover .box p{position:relative;padding-left:5mm}
+.cover .box p::before{content:'※';position:absolute;left:0}
 
-/* ───── 섹션 제목 ───── */
-h2{display:grid;align-items:baseline;font-size:32px;font-weight:800;color:var(--ink);letter-spacing:-0.035em;line-height:1.2;margin:72px 0 22px}
-h2>*{grid-area:1/1}
-h2:first-child{margin-top:0}
-.meta+h2{margin-top:56px}
-h2 i{position:relative;z-index:-1;margin-left:-22px;font-style:normal;font-size:128px;font-weight:800;line-height:1;letter-spacing:-0.055em;color:#e2eaff;font-variant-numeric:tabular-nums;pointer-events:none;user-select:none}
-.sheet{position:relative;isolation:isolate}
-h3{font-size:16px;font-weight:700;color:var(--ink);margin:32px 0 12px}
-.lead{color:var(--sub);font-size:14px;margin:-8px 0 20px}
+/* ───── 목차 ───── */
+.toc-h{width:56mm;margin:8mm auto 10mm;padding:2mm 0;border:3px double #000;text-align:center;font-family:'Doc Head',sans-serif;font-size:17pt;line-height:1.3;white-space:pre}
+.toc a{display:flex;align-items:baseline;color:inherit;text-decoration:none;font-size:12.25pt;line-height:2;padding-left:7mm}
+.toc a.l1{font-family:'Doc Head',sans-serif;font-size:14.5pt;padding-left:0;margin-top:5mm}
+.toc a i{flex:1;overflow:hidden;white-space:nowrap;height:1.65em;line-height:1.65;font:inherit;margin:0 2mm;direction:rtl}
 
-/* ───── 종합 판정 ───── */
-.summary+h3{margin-top:44px}
-.summary{border-radius:18px;overflow:hidden;border:1px solid #e1e6ef;box-shadow:0 1px 2px rgba(16,24,40,.04),0 12px 32px rgba(16,30,70,.07)}
-.verdict{position:relative;background:#fff;color:var(--body);padding:0 40px 28px}
-.verdict .vl{max-width:none;margin:0 -40px 32px;padding:16px 40px;background:var(--ink);color:#fff;font-size:17px;font-weight:700;letter-spacing:-0.01em}
-.verdict .vv{display:inline-flex;align-items:center;height:60px;padding:0 28px;border-radius:999px;font-size:32px;font-weight:800;letter-spacing:-0.03em;line-height:1;margin:0 0 20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(16,24,40,.1);padding-top:1px}
-.vv.ok{background:#e3f5ea;color:#1b6e40}.vv.cond{background:#fff0d4;color:#965a00}.vv.hold{background:#ffe6e4;color:#c22f29}
-.verdict p{font-size:15px;line-height:1.75;color:var(--body);max-width:580px}
-.verdict .vu{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;font-weight:500;color:var(--sub);max-width:none}
+/* ───── 제목·본문: 1. → 가. → 1) → ○ → ※ (크기는 공공기관 보고서 실측: 18 / 16 / 14 / 표 10) ───── */
+h2,h3{font-family:'Doc Head',sans-serif;font-weight:400;line-height:1.35;word-spacing:.12em}
+h2{font-size:16.5pt;margin-bottom:4.5mm}
+h3{font-size:14pt;margin:8.5mm 0 3mm 1.5mm}
+h4{font-size:12pt;font-weight:400;line-height:1.4;margin:0 0 2mm 4mm}
+h2+h3,.body>h3:first-child{margin-top:0}
+.p+.ref,.o+.ref{margin-top:2mm}
+.ref{margin-left:6.5mm}
+.body>h2:not(:first-child){margin-top:13mm}
+.o,.ref{position:relative;text-align:justify}
+.o{font-size:11.5pt;line-height:1.7;padding-left:13.5mm;margin-bottom:1.5mm}
+.o::before{content:'○';position:absolute;left:6.5mm}
+.o b{font-weight:400}
+.p{font-size:11.5pt;line-height:1.8;text-align:justify;text-indent:4mm;padding-left:3mm}
+.p.in{padding-left:13.5mm;text-indent:0;margin-bottom:2mm}
+.d{font-size:10.5pt;line-height:1.75;padding-left:14mm}
+.d a{color:inherit;text-decoration:none}
+.d .red{font-weight:400}
+.o+table{margin-top:3mm}
+.ref{font-size:9.5pt;line-height:1.6;padding-left:7mm}
+.ref::before{content:'※';position:absolute;left:1.5mm}
+table+.ref{margin-top:2.5mm}
+.gap{height:6mm}
 
-/* ───── 위험도별 개수 ───── */
-.sev{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px dashed #c9d3e6}
-.sev div{position:relative;display:flex;flex-direction:column;align-items:center;padding:24px 0 22px}
-.sev div+div::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:linear-gradient(180deg,rgba(214,222,236,0) 0%,#d6deec 30%,#d6deec 70%,rgba(214,222,236,0) 100%)}
-.sev .tag{height:24px;min-width:46px;padding:1px 11px 0;font-size:12px}
-.sev b{display:flex;align-items:baseline;gap:3px;font-size:38px;font-weight:750;line-height:1;margin-top:14px;color:var(--ink);letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
-.sev b small{position:relative;top:-2px;font-size:26px;font-weight:600;color:var(--sub);letter-spacing:-0.03em;margin-left:2px}
-.sev div.zero b{color:#c3c8d0}
+/* ───── 표: 위아래 굵은 선, 좌우는 트임 ───── */
+table{width:calc(100% - 2mm);margin-left:2mm;border-collapse:collapse;font-family:'Doc Dotum',sans-serif;font-size:9pt;line-height:1.65;border-top:2px solid #000;border-bottom:2px solid #000}
+th,td{border:1px solid #000;padding:1.6mm 2.2mm;vertical-align:middle}
+th:first-child,td:first-child{border-left:0}
+th:last-child,td:last-child{border-right:0}
+/* 돋움은 굵은 글꼴이 없어서 함초롬돋움 굵게를 써요 (글자 둘레 선으로 굵게 하면 PDF에서 글자가 두 번씩 복사돼요) */
+th,table b,table .red{font-weight:400;font-family:'Doc Dotum Bold','Doc Dotum',sans-serif}
+th{background:var(--head);text-align:center;letter-spacing:.06em}
+thead th{border-bottom:3px double #000;padding-top:1.1mm;padding-bottom:1.1mm}
+td.c{text-align:center}
+td a{color:inherit;text-decoration:none}
+.verdict{font-family:'Doc Head',sans-serif;font-size:13pt;font-weight:400}
+.check td{padding-top:1.1mm;padding-bottom:1.1mm;line-height:1.55}
 
-/* 위험도 표시: 색이 아니라 진하기 + 글자로 구분 (강조색은 파랑 하나만) */
-.tag{display:inline-flex;align-items:center;justify-content:center;height:28px;min-width:52px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(16,24,40,.1);line-height:1;padding-top:1px}
-.t-c{background:#e5484d;color:#fff}
-.t-h{background:#ffe6e4;color:#d23a32}
-.t-m{background:#e3f5ea;color:#23784a}
-.t-i{background:#e8efff;color:#2559d9}
+/* 점검 결과 칸: 양호 / 취약 / 참고 / 확인 필요 (흑백으로 뽑아도 글자로 구분돼요) */
+.check td[class*=" r"]{font-family:'Doc Dotum Bold','Doc Dotum',sans-serif;white-space:nowrap}
+.check td.r0{color:#1f4e8c}
+.check td.r1{color:#c00000;background:#fbe3e3}
+.check td.r2{color:#404040;background:#eeeeee}
+.check td.r3{color:#9a4a00;background:#fdeacc}
 
-/* ───── 먼저 고칠 것 ───── */
-.first{list-style:none;counter-reset:f;margin-top:8px}
-.first li{counter-increment:f;display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--ink);font-weight:500}
-.first li::before{content:counter(f);width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--ink);font-size:13px;font-weight:700;display:grid;place-items:center}
-.first a{color:inherit;text-decoration:none}
-.first a:hover{color:var(--blue)}
+/* 한눈에 보는 표: 점검 정보, 종합 판정 */
+.kv th{width:25mm}
+.kv td{padding-left:3mm}
+.sum td{height:17mm}
+.sum td.n{font-family:'Doc Head',sans-serif;font-size:15.5pt;line-height:1.3}
+.sum td.verdict{font-size:20.5pt;line-height:1.3}
+.sum td.red{font-family:'Doc Head',sans-serif;font-weight:400}
+.sum+.p{margin-top:4mm}
 
-/* ───── 항목별 결과 표 ───── */
-table{width:100%;border-collapse:collapse;font-size:14px}
-thead th{background:var(--ink);color:#fff;font-weight:600;font-size:13px;padding:12px 14px;text-align:center}
-thead th:first-child{border-radius:8px 0 0 0}thead th:last-child{border-radius:0 8px 0 0}
-tbody td{padding:14px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.6}
-/* 점검 항목 15개가 A4 한 쪽에 들어가게 */
-.check tbody td{padding-top:9px;padding-bottom:9px}
-tbody tr:nth-child(even) td{background:#fafbfc}
-td.n{text-align:center;color:var(--sub);font-variant-numeric:tabular-nums;width:52px}
-td.item{font-size:15px;color:var(--ink);font-weight:700;width:39%}
-td.res{width:112px;text-align:left;padding-left:20px}
-td.desc{color:var(--body)}
-td.desc a{color:var(--blue);text-decoration:none;font-weight:600}
-.res span{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:650;line-height:1;white-space:nowrap;vertical-align:middle}
-.res svg{width:15px;height:15px;flex:none;margin-top:-1px}
-.r-issue{color:var(--ink)}
-.r-pass{color:var(--blue)}
-.r-info,.r-review{color:var(--sub)}
+.target td{word-break:break-all}
 
-/* ───── 발견 사항 ───── */
-.find{padding:32px 0;border-top:1px solid var(--line)}
-h2+.find{border-top:2px solid var(--ink)}.body>.find:first-child{border-top:0;padding-top:0}
-.fh{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--sub)}
-.fh .id{color:var(--ink);font-weight:750;font-size:18px;letter-spacing:-0.01em;line-height:1;font-variant-numeric:tabular-nums}
-.find h4{font-size:20px;line-height:1.45;font-weight:700;color:var(--ink);letter-spacing:-0.02em;margin:12px 0 20px}
-.rows{display:grid;grid-template-columns:186px 1fr;font-size:15px;border-top:1px solid var(--line)}
-.rows dt,.rows dd{padding:13px 0;border-bottom:1px solid var(--line)}
-.rows dt{color:var(--ink);font-size:15px;font-weight:700;background:#f6f8fb;padding-left:16px;padding-right:16px}
-.rows dd{color:var(--body);padding-left:20px}
-.find.split{padding-bottom:0}.find-more{padding-bottom:32px}.body>.find-more:first-child .fix{margin-top:0}
-.body>.find-more:first-child::before{content:attr(data-cont);display:block;font-size:13px;font-weight:600;color:var(--sub);margin-bottom:10px}
-.fix{margin:20px 0 0;background:#f1f5fd;border-radius:10px;padding:18px 22px 20px}
-.fx-h{display:flex;align-items:center;gap:12px;margin-bottom:8px;line-height:1.4}
-.fx-h>b{font-size:15px;font-weight:700;color:var(--ink)}
-.fx-h span{display:inline-flex;align-items:center;font-size:14px;color:var(--sub);white-space:nowrap;padding-left:12px;border-left:1px solid #cdd8ee}
-.fx-h span b{display:inline-flex;align-items:center;height:24px;padding:0 11px;margin-left:8px;border-radius:999px;background:var(--ink);color:#fff;font-size:12.5px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(16,24,40,.12);line-height:1;padding-top:1px}
-.fix p{font-size:15px;color:var(--body)}
-.dev{margin-top:14px}
-.dev summary{cursor:pointer;font-size:13px;color:var(--sub);list-style:none;display:inline-flex;align-items:center;gap:6px}
-.dev summary::-webkit-details-marker{display:none}
-.dev summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
-.dev[open] summary::before{transform:rotate(45deg)}
-.dev pre{margin-top:10px;font-size:12.5px;line-height:1.7;color:#3a404a;background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:14px 16px;white-space:pre-wrap;word-break:break-all}
+/* 점검 도구 */
+.tools td{padding-top:1.1mm;padding-bottom:1.1mm;line-height:1.55}
+.tools td.n{border-left:1px solid #000}
 
-/* ───── 마무리 ───── */
-.steps{list-style:none;counter-reset:s;border-top:1px solid var(--line)}
-.steps li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;column-gap:18px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--body)}
-.steps li::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(16,24,40,.12)}
-.scope{font-size:15px;color:var(--body);margin-bottom:14px}
-.scope b{display:block;font-size:17px;font-weight:700;color:var(--ink);margin-bottom:4px}
-.scope p+b{margin-top:20px}
-.limits{list-style:none;font-size:15px;color:var(--body)}
-.limits li{position:relative;padding:6px 0 6px 16px}
-.limits li::before{content:'';position:absolute;left:2px;top:17px;width:4px;height:4px;border-radius:50%;background:#9aa1ad}
-.next{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:2px solid var(--ink)}
-.next div{padding:22px 24px 22px 0}
-.next div:only-child{grid-column:1/-1;padding-right:0}
-.next div+div{padding-left:24px;padding-right:0;border-left:1px solid var(--line)}
-.next b{display:block;font-size:16px;margin-bottom:6px}
-.next p{font-size:15px}
-.contact{margin-top:16px;font-size:14px;color:var(--sub)}
-.contact b{color:var(--ink);font-weight:600}
-.sign{margin-top:8px}
-.sign th{font-size:13px}
-.sign td{text-align:center;height:64px;color:var(--sub);font-size:14px}
-.hist{font-size:13px;color:var(--sub);margin-top:12px}
-.terms{display:grid;grid-template-columns:200px 1fr;border-top:1px solid var(--line)}
-.terms dt,.terms dd{padding:14px 0;border-bottom:1px solid var(--line);font-size:15px}
-.terms dt{color:var(--ink);font-weight:600}
-
-/* ───── 휴대폰 ───── */
-@media (max-width:820px){
-  body{padding:0;background:#fff}
-  .sheet{min-height:0;border-radius:0;box-shadow:none;padding:40px 22px 32px;margin:0;border-bottom:8px solid #eef0f3}
-  .cover-top{margin-bottom:48px}
-  h1{font-size:30px}.h1-sub{font-size:17px}
-  .meta{grid-template-columns:1fr}
-  .meta div:nth-child(odd),.meta div:nth-child(even){padding:12px 0;border-left:0}
-  .verdict{padding:0 24px 24px}.verdict .vl{margin:0 -24px 22px;padding:14px 24px}
-  .verdict .vv{font-size:30px}
-  h2{font-size:26px}h2 i{font-size:100px;margin-left:-12px}
-  .sev b{font-size:28px}.sev b small{font-size:22px;top:-2px}
-  .first li{grid-template-columns:28px 1fr;row-gap:4px}
-  .first li .tag{grid-column:2;justify-self:start}
-  table.check thead{display:none}
-  table.check tr{display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:16px 0;border-bottom:1px solid var(--line)}
-  table.check td{padding:0;border:0;background:none!important;width:auto}
-  table.check td.n{text-align:left;padding-top:1px}
-  table.check td.desc{grid-column:2/-1;font-size:14px}
-  .rows{grid-template-columns:1fr}
-  .rows dt{border-right:0;border-bottom:0;padding:12px 0 2px;background:none}
-  .rows dd{padding:0 0 12px}
-  .next{grid-template-columns:1fr}
-  .next div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}
-  .terms{grid-template-columns:1fr}
-  .terms dt{border-bottom:0;padding-bottom:2px}
-  .terms dd{padding-top:0}
-}
+/* 발견 사항: 제목 띠 + 문장으로 채운 표 (공공기관 진단 보고서 양식). 묶음마다 따로 된 표를 이어 붙여요 */
+.ff{margin-top:-1px;border:1px solid #000;font-size:10pt}
+.ff th,.ff td{border:1px solid #000}
+.ff th{padding:1mm 2mm;letter-spacing:.06em}
+.ff td{padding:1.6mm 2.2mm;line-height:1.62;text-align:justify}
+.ff.top{margin-top:0}
+.ff td.lv{text-align:center;font-family:'Doc Dotum Bold','Doc Dotum',sans-serif;font-size:10.5pt}
+.ff td.c{text-align:center}
+.ff.sum td{height:14mm}
+.ff.sum td.n{font-size:15.5pt}
+.ref+.ff,.ref+.check{margin-top:3mm}
+.cnt td.c{font-size:11pt}
+.pri{table-layout:fixed}
+.pri .t{font-family:'Doc Dotum Bold','Doc Dotum',sans-serif;margin-bottom:.8mm}
+/* 상세 표의 위험도 글자색: 긴급 → 높음 → 보통 → 참고 */
+.ff td.v0{color:#d00000}.ff td.v1{color:#c65300}.ff td.v2{color:#8a6a00}.ff td.v3{color:#666}
+.li,.sub{position:relative}
+.li{padding-left:5mm}
+.li::before{content:'○';position:absolute;left:0}
+.sub{padding-left:9mm;text-align:left;word-break:break-all}
+.sub::before{content:'-';position:absolute;left:6mm}
+/* 상세 설명: STEP 문장 + 캡처. 세 장은 휴대폰 화면처럼 세로로 긴 그림용 */
+.step td{border-top:0;border-bottom:0;padding-top:1.6mm;padding-bottom:2mm}
+.step.s1 td{border-top:1px solid #000}
+.shots{display:flex;justify-content:center;margin-top:1.4mm}
+.shots img{display:block;border:1px solid #000}
+.shots img+img{margin-left:-1px}
+.nt{margin-top:1.4mm}
+.find-gap{height:6.5mm}
+.body>.find-gap:first-child{display:none}
+.sign td{height:13mm}
 
 /* ───── 인쇄 (A4 PDF로 저장) ───── */
 @page{size:A4;margin:0}
 @media print{
   body{background:#fff;padding:0}
-  .sheet{box-shadow:none;border-radius:0;margin:0;width:calc(210mm / var(--k,1));height:calc(297mm / var(--k,1));min-height:0;overflow:hidden;break-after:page}
+  .sheet{margin:0;break-after:page}
   .sheet:last-child{break-after:auto}
-  /* PDF 1쪽: 표지 + 한눈에 보는 결과 + 먼저 고칠 것이 한 장에 들어가게 간격만 줄여요 (글자 크기는 그대로) */
-  .sheet:first-child .cover-top{margin-bottom:36px}
-  .sheet:first-child .note{margin-top:10px}
-  .sheet:first-child .meta{margin-top:28px}
-  .sheet:first-child .meta div{padding-top:10px;padding-bottom:10px}
-  .sheet:first-child .meta+h2{margin-top:36px;margin-bottom:18px}
-  .sheet:first-child .verdict{padding-bottom:22px}
-  .sheet:first-child .verdict .vl{margin-bottom:24px}
-  .sheet:first-child .verdict .vu{margin-top:16px;padding-top:12px}
-  .sheet:first-child .sev div{padding:18px 0 16px}
-  .sheet:first-child .summary+h3{margin-top:28px}
-  .sheet:first-child .first li{padding-top:11px;padding-bottom:11px}
-  .sheet:first-child .foot{margin-top:16px}
-  .sheet{padding-bottom:48px}
-  /* PDF에서는 기술 근거를 펼친 채로, "보기" 없이 제목만 */
-  .dev summary{cursor:default;font-size:0}
-  .dev summary::before{display:none}
-  .dev summary::after{content:"기술 근거";font-size:13px;color:var(--sub)}
 }
 </style>
 </head>

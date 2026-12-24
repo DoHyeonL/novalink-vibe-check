@@ -86,7 +86,8 @@ export function updateAreas(): void {
   if (!sec) return;
   const vh = innerHeight;
   // 진단 영역이 화면에서 멀리 있으면 계산하지 않음(스크롤마다 하는 일 줄이기)
-  {
+  // 단, 아직 고른 영역이 없으면(홈을 막 그렸을 때) 멀리 있어도 첫 영역(보안)은 켜 둠: 휴대폰은 스크롤로 다시 부르지 않아 빈 채로 남음
+  if (sec.querySelector('[data-area].on')) {
     const r = sec.getBoundingClientRect();
     if (r.bottom < -vh || r.top > vh * 2) return;
   }
@@ -207,7 +208,7 @@ export function startAreasAuto(): void {
 }
 
 /** 휴대폰 문 열림: 스크롤에 맞춰 매번 오려 내지 않고, 섹션이 화면에 들어오면 바탕 판이 한 번 펼쳐짐
- *  (transform·opacity 만 움직여 느린 휴대폰도 부드러움, styles.css .sc-door). 색 전환(report.ts)이 원래 바탕색을 읽은 뒤에 불러야 함 */
+ *  (transform·opacity 만 움직여 느린 휴대폰도 부드러움, styles.css .sc-door). */
 export function initDoor(): void {
   const sec = document.getElementById('scope');
   if (!sec || !lightFx() || reducedMotion() || !window.IntersectionObserver) return;
