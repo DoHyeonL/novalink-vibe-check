@@ -1,4 +1,4 @@
-// 카카오 알림톡 (NHN Cloud KakaoTalk Bizmessage). 관리자가 처리한 일을 고객에게 알려요: 보완 요청 · 보고서 전달 · 환불 완료.
+// 카카오 알림톡 (NHN Cloud KakaoTalk Bizmessage). 고객에게 알려요: 결제 완료 · 보완 요청 · 보고서 전달 · 환불 완료.
 // 템플릿은 NHN 콘솔(프로젝트 「노바링크 바이브코딩」, 발신 프로필 @novalink)에서 카카오 심사를 받은 것만 보낼 수 있어요.
 // 문구를 바꾸려면 콘솔에서 새로 등록·심사 → 아래 TEMPLATES 의 변수 이름도 같게.
 // 키가 없으면(개발·테스트) 보내지 않고 kakaoOutbox 에 쌓아요. 실패해도 오류를 내지 않아요(관리자 처리는 그대로, 결과는 처리 기록에).
@@ -6,6 +6,7 @@ import { config, isTest } from './config.ts';
 
 /** 템플릿 코드 → 넣을 변수 이름 (콘솔에 등록한 #{변수} 와 같아야 함) */
 export const TEMPLATES = {
+  VC_PAID: ['이름', '프로젝트', '금액'], // 카카오 승인 뒤 .env NHN_ALIMTALK_PAID=on 이어야 보냄 (orders.ts tellPaid)
   VC_HOLD: ['이름', '프로젝트', '요청내용', '기한'],
   VC_REPORT: ['이름', '프로젝트', '전달일'],
   VC_REFUND: ['이름', '프로젝트', '금액', '방법'],

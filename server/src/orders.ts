@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { db } from './db.ts';
 import { files } from './files.ts';
 import { sendLater, notifyStaff } from './mail.ts';
+import { sendKakao } from './kakao.ts';
 import { bankInfoMail, paidMail, expiredMail } from './mailHtml.ts';
 import { sendLead, leadEventId } from './metaCapi.ts';
 import { today, stamp, dueDay, purgeDay, addDays } from './days.ts';
@@ -96,12 +97,18 @@ export function toAdmin(o: OrderDoc) {
   };
 }
 
+const won = (o: OrderDoc) => `${o.amount.toLocaleString('ko-KR')}원`;
+
 /* ───── 무통장입금 안내 메일 (신청 직후). 화면 checkout.ts bankInfo 와 같은 내용 ───── */
 export function sendBankInfo(o: OrderDoc) {
   sendLater({ to: o.applicant.email, ...bankInfoMail(o, config.publicUrl) });
   notifyStaff(`새 무통장입금 신청 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})
 입금자명: ${o.bank!.depositor} · 기한 ${o.bank!.due}
-증빙: ${o.tax}`);
+금액: ${won(o)}
+증빙: ${o.tax}
+
+통장에서 입금을 확인한 뒤 관리자 화면에서 「입금 확인」을 눌러 주세요.
+${config.publicUrl}/admin`);
 }
 
 /* ───── 결제 확정 (나이스페이 승인 성공 뒤, 또는 관리자가 무통장입금을 확인한 뒤) ───── */
@@ -119,7 +126,28 @@ export async function markPaid(o: OrderDoc, tid: string | undefined, by = o.emai
   sendLater({ to: o.applicant.email, ...paidMail(o, config.publicUrl, config.goodsName) });
   notifyStaff(`새 결제 ${o.id}`, `${o.applicant.name} (${o.applicant.email}, ${o.applicant.phone})
 프로젝트: ${o.name}
-자료 제출을 기다리는 중입니다.`);
+결제: ${won(o)} · ${tid ? o.method : '계좌이체 (입금 확인)'}
+
+고객의 자료 제출을 기다리는 중입니다.
+${config.publicUrl}/admin`);
+  void tellPaid(o);
+}
+
+/** 결제 완료 알림톡 (카드는 승인 직후, 계좌이체는 관리자가 입금을 확인한 직후). 기다리지 않아서 카카오가 느려도 결제 화면은 바로 넘어가요.
+    결과는 처리 기록에. 보내는 사이 고객이 자료를 냈을 수 있어, 줄을 서서 주문을 새로 읽은 뒤 기록만 더해요 */
+async function tellPaid(o: OrderDoc) {
+  if (!config.kakao.paid) return;
+  try {
+    const r = await sendKakao({ template: 'VC_PAID', to: o.applicant.phone, params: { 이름: o.applicant.name, 프로젝트: o.name, 금액: o.amount.toLocaleString('ko-KR') } });
+    await oneAtATime(o.id, async () => {
+      const now = await db.get('orders', o.id);
+      if (!now) return;
+      logTo(now, r.ok ? '고객 알림 · 결제 완료 (알림톡·메일)' : `고객 알림 · 결제 완료 (알림톡 실패: ${r.msg} → 메일만 보냄)`, '시스템');
+      await db.put('orders', now.id, now);
+    });
+  } catch (e) {
+    console.error('[알림톡] 결제 완료 기록 실패', o.id, e);
+  }
 }
 
 /* ───── 진단 자료 파기 ───── */

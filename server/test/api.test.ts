@@ -10,6 +10,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'vibe-check-test-'));
 process.env.NODE_ENV = 'test';
 process.env.DATA_DIR = dir;
 process.env.ADMIN_EMAILS = 'boss@novalink.kr';
+process.env.NHN_ALIMTALK_PAID = 'on';
 const { app } = await import('../src/app.ts');
 const { outbox } = await import('../src/mail.ts');
 const { kakaoOutbox, sendKakao } = await import('../src/kakao.ts');
@@ -173,9 +174,16 @@ test('결제 결과: 금액이 다르거나 실패면 결제완료로 안 바뀜
   assert.equal(o!.paid, today());
   assert.equal(o!.log[0].by, 'alice@example.com');
   assert.ok(outbox.some(m => m.to === 'alice@example.com' && /접수되었습니다/.test(m.subject) && /환불 규정/.test(m.text)));
-  assert.ok(outbox.some(m => /새 결제/.test(m.subject)));
+  assert.ok(outbox.some(m => /새 결제/.test(m.subject) && /결제: 121,000원 · 카드/.test(m.text) && /\/admin$/.test(m.text)));
+  // 결제 완료 알림톡 1건, 결과는 처리 기록에 (기다리지 않고 보내므로 잠깐 뒤에 확인)
+  const paidTalk = () => kakaoOutbox.filter(k => k.template === 'VC_PAID' && k.params.프로젝트 === o!.name);
+  for (let i = 0; i < 50 && !(await db.get('orders', orderId))!.log.some(l => /알림 · 결제 완료/.test(l.what)); i++) await new Promise(ok => setTimeout(ok, 10));
+  assert.deepEqual(paidTalk().at(-1)!.params, { 이름: o!.applicant.name, 프로젝트: o!.name, 금액: '121,000' });
+  const talks = paidTalk().length;
+  assert.equal((await db.get('orders', orderId))!.log.filter(l => /알림 · 결제 완료/.test(l.what)).length, 1);
   r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' }); // 새로고침으로 또 와도 그대로
   assert.match(r.headers.get('location')!, /\/pay-done\?order=/);
+  assert.equal(paidTalk().length, talks); // 다시 와도 또 보내지 않음
 });
 
 test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', async () => {
@@ -513,7 +521,13 @@ test('무통장입금: 입금자명·증빙 검사, 입금 대기로 바로 보�
   assert.equal((await cu('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 403);
   assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, {})).json.field, 'confirm');
   const m2 = outbox.length;
+  // 결제 완료 알림톡은 신청 때가 아니라 입금을 확인한 뒤에만
+  const talked = async () => (await db.get('orders', id))!.log.filter(l => /알림 · 결제 완료/.test(l.what)).length;
+  assert.equal(await talked(), 0);
   assert.equal((await ad('POST', `/api/admin/orders/${id}/deposit`, { confirm: true })).status, 200);
+  for (let i = 0; i < 50 && !(await talked()); i++) await new Promise(ok => setTimeout(ok, 10));
+  assert.equal(await talked(), 1);
+  assert.equal(kakaoOutbox.at(-1)!.template, 'VC_PAID');
   o = (await db.get('orders', id))!;
   assert.equal(o.status, 'paid');
   assert.equal(o.tid, undefined);
