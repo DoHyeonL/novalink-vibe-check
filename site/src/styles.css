@@ -3,8 +3,7 @@
    PICTURE: 히어로의 진단 보고서 카드, 마이페이지의 진행 단계 표시.
    COLOUR and TYPE: 흰 바탕, 검정 #111, 노바링크 파랑 #2d6bff 포인트. SUIT(로컬, 공홈·해커톤과 같은 글꼴).
    LAYOUT: 1200px 콘텐츠, 섹션은 화면 끝까지, 600px 이하에서 한 줄로 쌓임. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--sf:light-dark(#F4F4F2,#1B1B1B);--card:light-dark(#fff,#202020);--ink:light-dark(#111,#F2F2EF);--mut:light-dark(#5E5E5E,#ABABA6);--ln:light-dark(#E2E2DE,#333);--lime:#2d6bff;--limeh:#1f4fe0;--limet:#8fb4ff;--grn:light-dark(#1f4fe0,#8fb4ff);--dark:#111;--red:light-dark(#B42318,#F97066);--amb:light-dark(#B54708,#FDB022);--blu:light-dark(#175CD3,#84CAFF)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:only light;--bg:light-dark(#fff,#111);--sf:light-dark(#F4F4F2,#1B1B1B);--card:light-dark(#fff,#202020);--ink:light-dark(#111,#F2F2EF);--mut:light-dark(#5E5E5E,#ABABA6);--ln:light-dark(#E2E2DE,#333);--lime:#2d6bff;--limeh:#1f4fe0;--limet:#8fb4ff;--grn:light-dark(#1f4fe0,#8fb4ff);--dark:#111;--red:light-dark(#B42318,#F97066);--amb:light-dark(#B54708,#FDB022);--blu:light-dark(#175CD3,#84CAFF)}
 [hidden]{display:none!important} /* hidden 속성이 .btn 같은 display 규칙에 덮이지 않게 */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'SUIT',system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
@@ -515,11 +514,10 @@ h2.t{font-size:clamp(32px,4.2vw,48px);line-height:1.22;font-weight:800;letter-sp
 .tl li:last-child .dot{background:var(--lime);color:#fff}
 .tl .badge{margin-top:24px}
 .tl h3{font-size:21px;margin-top:14px;letter-spacing:-0.02em}.tl p{color:var(--mut);font-size:16px;margin:8px auto 0;max-width:300px}
-/* 연결선: 회색 점선과 똑같은 파란 점선을 겹쳐 두고 1번 → 3번으로 한 번에 드러냄(회색이 파랑으로 물드는 모습). 3번에 닿으면 파란 불이 켜짐 (process.ts initProcess)
-   --tl-b: 모바일에서 3번 아래로 남는 선 길이(파랑은 3번까지만) */
+/* 연결선: 회색 점선과 똑같은 파란 점선을 겹쳐 두고 1번 → 3번으로 한 번에 드러냄(회색이 파랑으로 물드는 모습). 3번에 닿으면 파란 불이 켜짐 (process.ts initProcess) */
 .tl{isolation:isolate}
 .tl::before{z-index:-2}
-.tl::after{content:'';position:absolute;z-index:-1;top:27px;left:calc(16.66% + 28px);right:calc(16.66% + 28px);border-top:2px dashed var(--lime);clip-path:inset(0 0 var(--tl-b,0px) 0)}
+.tl::after{content:'';position:absolute;z-index:-1;top:27px;left:calc(16.66% + 28px);right:calc(16.66% + 28px);border-top:2px dashed var(--lime);clip-path:inset(0)}
 .tl li:last-child .dot{box-shadow:0 0 0 8px rgba(45,107,255,.16),0 0 32px 8px rgba(45,107,255,.5)}
 .tl li:last-child .dot::after{content:'';position:absolute;inset:0;border-radius:50%;border:2px solid #2d6bff;opacity:0}
 .tl-wait::after{clip-path:inset(0 100% 0 0)}
@@ -731,8 +729,6 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
 .ri{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 0}.ri span:nth-child(2){color:var(--mut);font-size:15px;flex:1}
 @media(max-width:700px){.qrow{grid-template-columns:minmax(0,1fr)}}
 .logo img{height:30px;width:auto;display:block}
-:root[data-theme=dark] .logo img{filter:invert(1) hue-rotate(180deg)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .logo img{filter:invert(1) hue-rotate(180deg)}}
 /* 진단 프로젝트 내역 보드: 단계가 진행될수록 조금씩 짙어지는 푸른 바탕 (회색 → 연파랑 → 파랑) */
 .bd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;position:relative;margin:24px 0 12px}
 .bcol{position:relative;border-radius:16px;padding:18px 14px 14px;display:flex;flex-direction:column;gap:8px;min-height:200px}
@@ -890,9 +886,11 @@ summary{padding:26px 44px 26px 4px;font-size:18px}
   .cv>li{flex:0 0 84%;scroll-snap-align:center;margin-top:0}
   .vs-st h3{font-size:22px}.vs-st li b{font-size:17px}.vs-st li span{font-size:15px}
   /* 진행 과정: 가운데 큰 단계 대신 왼쪽 번호 + 오른쪽 설명 */
-  .tl{grid-template-columns:minmax(0,1fr);gap:28px}
-  .tl::before{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed light-dark(#BDBDB7,#444)}
-  .tl::after{display:block;top:20px;bottom:20px;left:19px;right:auto;border-top:0;border-left:2px dashed var(--lime)}
+  .tl{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,auto);gap:28px}
+  /* 세로 선은 1~2번 칸 기준으로 잡고 간격 28px + 원 반지름 20px 만큼 더 내려 3번 원 뒤에서 끝남 */
+  .tl::before,.tl::after{grid-row:1/3}
+  .tl::before{display:block;top:20px;bottom:-48px;left:19px;right:auto;border-top:0;border-left:2px dashed light-dark(#BDBDB7,#444)}
+  .tl::after{display:block;top:20px;bottom:-48px;left:19px;right:auto;border-top:0;border-left:2px dashed var(--lime)}
   .tl-wait::after{clip-path:inset(0 0 100% 0)}
   .tl-run::after{animation-name:tlFillV}
   @keyframes tlFillV{from{clip-path:inset(0 0 100% 0)}}

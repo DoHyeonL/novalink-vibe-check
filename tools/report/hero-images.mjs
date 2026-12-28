@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { veil } from './veil.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../site/public');
@@ -75,6 +76,7 @@ try {
   for (const [k, no, file, width, H, tilt, first] of SHOTS) {
     await page.goto(pathToFileURL(path.join(dir, `${k}.html`)).href, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready);
+    if (file === 'hero-report-2.webp') await veil(page, ['check']); // 앞 5개 항목만 읽힘
     const s = page.locator('.sheet').nth(no - 1);
     // 점검 결과 요약 쪽 위에 서비스 이름과 점검 정보를 얹어 첫 장으로
     if (first) await s.evaluate((e, [lines, D]) => {
