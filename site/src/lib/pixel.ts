@@ -14,6 +14,7 @@
 // 이름·연락처·이메일·주문번호는 보내지 않아요. 보내는 내용을 바꾸면 처리방침 7조(pages/policy.ts)와 CSP(deploy/apache-site.conf)도 같이 고치기
 import { META_PIXEL_ID as PIXEL_ID } from '../shared/data';
 import { readVisit } from './visit';
+import { route } from './route';
 
 const HOST = 'vibe.novalink.co.kr';
 const on = () => import.meta.env.VITE_API === '1' && location.hostname === HOST;
@@ -47,7 +48,7 @@ export function loadPixel(): void {
   document.head.appendChild(s);
 }
 
-const page = () => location.hash.slice(1) || 'home';
+const page = route;
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`; // 예전 브라우저는 randomUUID 가 없음
 
 /** 메타 쿠키 _fbp(브라우저)·_fbc(광고 클릭). 원래 메타 스크립트가 심는데, 막히면 서버 이벤트를 광고와 이을 단서가 없어 먼저 심음 (공홈과 같은 방식) */
@@ -101,7 +102,7 @@ export function initPixelViews(): void {
   io = new IntersectionObserver(es => es.forEach(e => {
     const v = ends.get(e.target)!;
     // 하단 띠는 모든 화면에 있어서 홈일 때만
-    if (!e.isIntersecting || seen.has(v) || (location.hash.slice(1) || 'home') !== 'home') return;
+    if (!e.isIntersecting || seen.has(v) || route() !== 'home') return;
     seen.add(v);
     send('track', 'ViewContent', v);
   }));

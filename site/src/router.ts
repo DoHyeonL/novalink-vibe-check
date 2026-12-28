@@ -1,7 +1,8 @@
-// 화면 전환 (해시 라우팅: #login, #mypage …) 과 상단 계정 영역
+// 화면 전환 (주소: /login, /mypage … lib/route.ts) 과 상단 계정 영역
 import { S, be, me, startMe } from './store';
 import { esc, $ } from './lib/util';
 import { entry, restore } from './lib/scroll-pos';
+import { route, urlOf } from './lib/route';
 import { home } from './home/home';
 import { login, signup, find, findEmail } from './pages/auth';
 import { checkout, payDone, payFail } from './pages/checkout';
@@ -67,16 +68,20 @@ export const ui = {
 
 /** 다음 화면을 다 그린 뒤 맨 위로 (먼저 올리면 데이터를 받는 동안 이전 화면의 맨 위가 잠깐 보임) */
 let toTop = false;
+/** 지금 그려진 화면 이름 (main.ts 가 뒤로 가기에서 주소가 바뀌었는지 볼 때) */
+export const nav = { here: route() };
 export const go = (r: string): void => {
   toTop = true;
-  if (location.hash === '#' + r) render();
-  else location.hash = r;
+  if (route() !== r) history.pushState(null, '', urlOf(r));
+  nav.here = r;
+  void render();
 };
 /** 지금 화면을 기록에서 바꿔 끼움 (로그인·가입 화면처럼 뒤로 가기로 돌아오면 안 되는 화면에서 나갈 때) */
 export const goReplace = (r: string): void => {
   toTop = true;
-  if (location.hash === '#' + r) render();
-  else location.replace('#' + r);
+  if (route() !== r) history.replaceState(null, '', urlOf(r));
+  nav.here = r;
+  void render();
 };
 
 /* 상세 화면(마이페이지 프로젝트·관리자 신청)은 주소가 같아서 그냥 열면 브라우저 기록에 안 남아요.
@@ -95,7 +100,7 @@ export const loadFailed = (): string =>
   '<h1 style="font-size:28px">불러오지 못했습니다</h1><p role="alert" style="color:var(--mut);margin-top:8px">연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.</p><button type="button" class="btn" style="margin-top:24px" data-act="retry">다시 시도</button>';
 
 /** 로그인이 필요한 화면: 안 돼 있으면 로그인으로 보내고 false.
-   그 화면(#checkout 등)을 기록에서 로그인으로 바꿔 끼움 — 쌓으면 뒤로 가기가 그 화면으로 돌아가 다시 로그인으로 보내서 빠져나갈 수 없었어요 */
+   그 화면(/checkout 등)을 기록에서 로그인으로 바꿔 끼움 — 쌓으면 뒤로 가기가 그 화면으로 돌아가 다시 로그인으로 보내서 빠져나갈 수 없었어요 */
 export const need = (r: string): boolean => {
   if (!me() && S.meFail) { // 로그인했는지 확인을 못 함 → 로그인 화면으로 보내지 않고 다시 시도
     view.innerHTML = `<div class="auth">${loadFailed()}</div>`;
@@ -158,9 +163,9 @@ async function load(r: string): Promise<void> {
 
 let seq = 0;
 export async function render(): Promise<void> {
-  // 홈은 주소 뒤에 #home 을 붙이지 않음(vibe.novalink.co.kr 그대로). 들어온 기록 칸의 주소만 바꿔 끼우므로 뒤로 가기는 그대로
-  if (location.hash === '#home') history.replaceState(history.state, '', location.pathname + location.search);
-  const r = location.hash.slice(1) || 'home';
+  const r = route();
+  // 없는 주소로 들어오면 홈을 보여 주므로 주소도 홈으로
+  if (r === 'home' && location.pathname !== '/') history.replaceState(history.state, '', '/' + location.search);
   const n = ++seq;
   const at = entry(); // 기록 칸: 처음 보는 칸이면 맨 위, 다시 온 칸(새로고침·뒤로 가기)이면 머물던 자리
   // 데이터 받는 게 0.15초를 넘으면 화면 맨 위에 얇은 진행 막대 (눌렀는데 멈춘 것처럼 보이지 않게)
@@ -174,8 +179,8 @@ export async function render(): Promise<void> {
   if (n !== seq) return; // 받는 동안 다른 화면으로 넘어갔으면 그리지 않음
   modal.innerHTML = '';
   header();
-  // index.html 머리 스크립트가 #주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 그리기 바로 전에 풀기
-  // (그린 뒤에 풀면 #report 처럼 홈이 나오는 주소에서 가려진 채로 크기를 재서 히어로 스캔이 시작되지 않았어요. 한 번에 그려서 깜빡이지 않음)
+  // index.html 머리 스크립트가 홈이 아닌 주소로 바로 들어온 경우 미리 넣은 홈을 잠깐 가려 둠 → 그리기 바로 전에 풀기
+  // (그린 뒤에 풀면 없는 주소처럼 홈이 나오는 주소에서 가려진 채로 크기를 재서 히어로 스캔이 시작되지 않았어요. 한 번에 그려서 깜빡이지 않음)
   document.documentElement.classList.remove('sub');
   if (POLICY[r]) policy(r);
   else (PAGES[r] || home)();

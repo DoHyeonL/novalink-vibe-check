@@ -150,12 +150,12 @@ test('결제 결과: 금액이 다르거나 실패면 결제완료로 안 바뀜
   const post = (f: Record<string, string>) =>
     app.request('/api/orders/pay/return', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(f) });
   let r = await post({ authResultCode: '0000', orderId, amount: '100', tid: 'T1' });
-  assert.match(r.headers.get('location')!, /#pay-fail$/);
+  assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
   r = await post({ authResultCode: '9999', orderId, amount: '121000', tid: 'T1' });
-  assert.match(r.headers.get('location')!, /#pay-fail$/);
+  assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
   assert.equal((await db.get('orders', orderId))!.status, 'pending');
   r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' });
-  assert.match(r.headers.get('location')!, /\?order=NL-.*#pay-done$/);
+  assert.match(r.headers.get('location')!, /\/pay-done\?order=NL-/);
   // 돌아온 주소의 확인 표시: 맞는 표시일 때만 결제됨, 주인의 로그인이 있을 때만 mine 이고 한 번만
   const q = new URL(r.headers.get('location')!).searchParams, order = q.get('order')!, paid = q.get('paid')!;
   const check = async (b: ReturnType<typeof browser>, d: object) => (await b('POST', '/api/orders/pay/check', d)).json;
@@ -175,7 +175,7 @@ test('결제 결과: 금액이 다르거나 실패면 결제완료로 안 바뀜
   assert.ok(outbox.some(m => m.to === 'alice@example.com' && /접수되었습니다/.test(m.subject) && /환불 규정/.test(m.text)));
   assert.ok(outbox.some(m => /새 결제/.test(m.subject)));
   r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' }); // 새로고침으로 또 와도 그대로
-  assert.match(r.headers.get('location')!, /#pay-done$/);
+  assert.match(r.headers.get('location')!, /\/pay-done\?order=/);
 });
 
 test('권한: 남의 주문은 없는 것처럼, 관리자는 볼 수 있음', async () => {
@@ -685,7 +685,7 @@ test('결제 결과: 승인됐는데 주문 정보가 다르면 바로 취소, �
   const a = await newPendingOrder('pay1@example.com');
   await withNicepay(() => ({ resultCode: '0000', orderId: 'NL-OTHER', amount: 121000 }), async calls => {
     const r = await payReturn({ authResultCode: '0000', orderId: a.id, amount: '121000', tid: 'TID-A' });
-    assert.match(r.headers.get('location')!, /#pay-fail$/);
+    assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
     assert.deepEqual(calls, ['approve', 'cancel']); // 돈만 빠진 채로 두지 않음
     assert.equal((await db.get('orders', a.id))!.status, 'pending');
     assert.ok(outbox.some(m => /주문 정보 불일치/.test(m.subject) && /자동 취소 성공/.test(m.text)));
@@ -694,8 +694,8 @@ test('결제 결과: 승인됐는데 주문 정보가 다르면 바로 취소, �
   await withNicepay(body => ({ resultCode: '0000', orderId: b.id, amount: body.amount }), async calls => {
     const f = { authResultCode: '0000', orderId: b.id, amount: '121000', tid: 'TID-B' };
     const [r1, r2] = await Promise.all([payReturn(f), payReturn(f)]);
-    assert.match(r1.headers.get('location')!, /#pay-done$/);
-    assert.match(r2.headers.get('location')!, /#pay-done$/);
+    assert.match(r1.headers.get('location')!, /\/pay-done\?order=/);
+    assert.match(r2.headers.get('location')!, /\/pay-done\?order=/);
     assert.deepEqual(calls, ['approve']);
     assert.equal((await db.get('orders', b.id))!.status, 'paid');
   });
@@ -711,7 +711,7 @@ test('결제 결과: 승인 뒤 결제완료 저장이 실패하면 결제를 �
   try {
     await withNicepay(body => ({ resultCode: '0000', orderId: c.id, amount: body.amount }), async calls => {
       const r = await payReturn({ authResultCode: '0000', orderId: c.id, amount: '121000', tid: 'TID-C' });
-      assert.match(r.headers.get('location')!, /#pay-fail$/);
+      assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
       assert.deepEqual(calls, ['approve', 'cancel']);
       assert.ok(outbox.some(m => /결제완료 저장 실패/.test(m.subject) && /DB 연결 끊김/.test(m.text) && /자동 취소 성공/.test(m.text)));
     });
@@ -818,7 +818,7 @@ test('문서 id: Firestore 가 거절하는 id(빈 값·__이름__·/ 포함)는
   const before = outbox.length;
   assert.equal((await cu('GET', '/api/orders/__x__')).status, 404);
   assert.equal((await (await bossLogin())('GET', '/api/admin/orders/__x__')).status, 404);
-  assert.equal((await payReturn({ authResultCode: '0000', orderId: '__x__', amount: '121000', tid: 'T' })).headers.get('location')?.endsWith('#pay-fail'), true);
+  assert.equal((await payReturn({ authResultCode: '0000', orderId: '__x__', amount: '121000', tid: 'T' })).headers.get('location')?.includes('/pay-fail?'), true);
   assert.equal(outbox.slice(before).filter(m => /오류/.test(m.subject)).length, 0);
   // 상태 확인이 실제로 DB 에 닿는 id 를 읽는지 (예약어 id 면 Firestore 에서 늘 오류였음)
   const get = db.get, seen: string[] = [];
@@ -926,7 +926,7 @@ test('탈퇴하면 결제창만 연 신청은 지움 → 그 뒤에 결제가 �
   assert.equal(await db.get('orders', id), null);
   await withNicepay(() => ({ resultCode: '0000', orderId: id, amount: 121000 }), async calls => {
     const r = await payReturn({ authResultCode: '0000', orderId: id, amount: '121000', tid: 'TID-LEAVE' });
-    assert.match(r.headers.get('location')!, /#pay-fail$/);
+    assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
     assert.deepEqual(calls, []);
   });
 });
@@ -1348,7 +1348,7 @@ test('결제 결과 주소에 깨진 요청이 와도 오류·메일 없이 실�
   for (const [type, body] of [['multipart/form-data', 'x'], ['multipart/form-data; boundary=a', '--b'], ['application/json', '{'], ['', '']]) {
     const r = await app.request('/api/orders/pay/return', { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} });
     assert.equal(r.status, 303);
-    assert.match(r.headers.get('location')!, /#pay-fail$/);
+    assert.match(r.headers.get('location')!, /\/pay-fail\?order=/);
   }
   assert.equal(outbox.length, mails);
 });

@@ -57,7 +57,7 @@ export const loadMe = async (): Promise<void> => {
   if (S.user || S.meFail) sessionStorage.setItem(TAB, '1');
 };
 
-/* 결제창에서 돌아온 주소(/?order=주문번호&paid=확인표시#pay-done). 읽자마자 주소에서 지워요:
+/* 결제창에서 돌아온 주소(/pay-done?order=주문번호&paid=확인표시). 읽자마자 주소에서 지워요:
    새로고침·공유·광고 픽셀(메타가 주소를 읽음)에 주문번호가 남지 않게 */
 let payMark = '';
 const takePayReturn = (): void => {
@@ -68,7 +68,7 @@ const takePayReturn = (): void => {
   q.delete('order');
   q.delete('paid');
   const rest = q.toString();
-  history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : ''));
 };
 
 /** 사이트를 열 때: 회원 정보를 받고, 이 탭에서 로그인한 게 아니면(탭을 닫았다 다시 연 경우) 로그아웃 */
