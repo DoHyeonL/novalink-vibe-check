@@ -53,6 +53,8 @@ export const config = {
     appkey: env.NHN_ALIMTALK_APPKEY || '',
     secret: env.NHN_ALIMTALK_SECRET || '',
     senderKey: env.NHN_ALIMTALK_SENDER_KEY || '',
+    /** 결제 완료 알림톡(VC_PAID)을 보낼지. 템플릿이 승인되기 전에 켜면 결제마다 발송 실패가 기록돼요 */
+    paid: env.NHN_ALIMTALK_PAID === 'on',
     api: env.NHN_ALIMTALK_API || 'https://kakaotalk-bizmessage.api.nhncloudservice.com',
   },
   /** 메타 전환 API (metaCapi.ts). 비우면 안 보냄. 개발에서는 .env 에 있어도 안 보냄(시험 데이터가 광고 집계에 섞이지 않게) */

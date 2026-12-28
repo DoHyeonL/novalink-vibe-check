@@ -110,7 +110,7 @@ privacy:{t:'개인정보처리방침',b:()=>`
 <tr><td>${B('host','서버 호스팅 업체')}</td><td>서비스 운영 서버</td></tr>
 <tr><td>Google LLC (Firebase)</td><td>회원 정보, 진단 신청·처리 기록 보관 (데이터 저장 위치: 서울)</td></tr>
 <tr><td>Amazon Web Services, Inc. (Amazon S3)</td><td>진단 자료 파일과 보고서, 회원·신청 데이터 백업 보관 (데이터 저장 위치: 서울)</td></tr>
-<tr><td>NHN Cloud 주식회사, 주식회사 카카오</td><td>카카오톡 알림톡 발송 (자료 보완 요청·보고서 전달·환불 안내)</td></tr>
+<tr><td>NHN Cloud 주식회사, 주식회사 카카오</td><td>카카오톡 알림톡 발송 (결제 완료·자료 보완 요청·보고서 전달·환불 안내)</td></tr>
 <tr><td>${B('notify','이메일 발송 업체')}</td><td>비밀번호 찾기 인증번호, 결제 내용 안내 메일 발송</td></tr>
 </tbody></table>
 <p>위탁 업체가 바뀌면 이 방침에 반영해 알립니다.</p>
