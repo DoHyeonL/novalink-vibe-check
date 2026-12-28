@@ -1,6 +1,6 @@
-// 파일 저장소: 보고서 PDF, 고객이 올린 코드 ZIP.
+// 파일 저장소: 진단 보고서, 고객이 올린 코드 ZIP.
 // S3 설정이 있으면 AWS S3(서울, 비공개 버킷), 없으면 로컬 폴더(dataDir/files) — 개발·테스트 전용(실서비스는 config.ts 가 S3 를 강제).
-// 고객 ZIP은 우리 서버를 거치지 않고 브라우저가 S3로 바로 올려요(uploadForm). 로컬에서는 같은 모양의 양식을
+// 고객 ZIP과 보고서는 우리 서버를 거치지 않고 브라우저가 S3로 바로 올려요(uploadForm). 로컬에서는 같은 모양의 양식을
 // 우리 서버의 /api/files/local-upload 가 받아 줘서, 화면 코드는 S3·로컬 구분 없이 똑같이 동작해요.
 import { promises as fs } from 'node:fs';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -96,6 +96,6 @@ export const files = {
     const ok = timingSafeEqual(Buffer.from(f.sig, 'hex'), Buffer.from(localSig(f.key, max, exp), 'hex'));
     return ok ? { key: f.key, max } : null;
   },
-  /** 관리자가 받을 주소: S3 는 5분짜리 임시 링크, 로컬은 null (서버가 직접 내려보냄) */
-  downloadUrl: (key: string, fileName: string) => (s3 ? s3.downloadUrl(key, fileName) : null),
+  /** 받을 주소: S3 는 5분짜리 임시 링크, 로컬은 null (서버가 직접 내려보냄). openPdf 면 내려받지 않고 브라우저에서 PDF 로 열기 */
+  downloadUrl: (key: string, fileName: string, openPdf = false) => (s3 ? s3.downloadUrl(key, fileName, 300, openPdf) : null),
 };

@@ -1,9 +1,10 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
 import { bankDueText } from '../shared/data';
 import { bankInfo } from './checkout';
-import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, isPdfName, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
+import { uploadTo, fakeUpload, Refused, type Upload } from '../lib/upload';
 import { S, be, me, myProjects, loadMe } from '../store';
-import { type Me, EXPIRED } from '../api/backend';
+import type { Me } from '../api/backend';
 import { view, modal, ui, need, header, render, ask, onBackdrop, go, loadFailed } from '../router';
 import type { Project, ProjectInfo } from '../shared/types';
 import { esc, $, dueDay, fsize } from '../lib/util';
@@ -145,10 +146,10 @@ function detail(p: Project): string {
   else if (p.status === 'wait' && p.bank) act = `<div class="box wt"><h3>입금 대기 중</h3><p class="wt-d">${bankDueText(p.bank.due)}까지 입금해 주세요</p>${bankInfo(p.id, p.name, p.bank.depositor, p.bank.due, false)}<button type="button" class="btn ghost sm" id="bcx" style="margin-top:16px">신청 취소</button></div>`;
   else if (p.status === 'paid' && p.refundReq) act = `<div class="box" role="status"><h3 style="font-size:18px">환불을 요청했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px;line-height:1.6">${esc(p.refundReq.at)}에 요청하셨습니다. 확인 후 3영업일 안에 ${p.method === '계좌이체' ? `알려 주신 계좌(${esc(p.refundReq.account || '')})로 121,000원을 환불해 드립니다.` : '결제를 취소해 드립니다. 카드사 사정에 따라 실제 반영까지 며칠 더 걸릴 수 있습니다.'} 계속 진단받으시려면 전화나 문의하기로 알려 주세요. 요청을 취소해 드립니다.</p></div>`;
   else if (p.status === 'paid') act = materialsForm(p);
-  else if (p.hold) act = `<div class="box hold" role="status"><h3>자료 보완이 필요합니다</h3><p class="hold-l">담당 개발자의 요청 내용</p><p class="hold-m">${esc(p.hold.what)}</p><p class="hold-d">보완해 주시면 진단을 이어 갑니다. 보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다. 보완할 내용은 전화나 카카오톡으로 알려 주시고, 코드 파일은 ${esc(BIZ.mail || "")}로 보내 주세요.</p></div>`;
+  else if (p.hold) act = `<div class="box hold" role="status"><h3>자료 보완이 필요합니다</h3><p class="hold-l">담당 개발자의 요청 내용</p><p class="hold-m">${esc(p.hold.what)}</p><p class="hold-d">보완해 주시면 진단을 이어 갑니다. 보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다.</p><p class="hold-h">보완할 내용은 <b>전화나 카카오톡</b>으로 알려 주시고, <br>코드 파일은 <b>${esc(BIZ.mail || "")}</b>로 보내 주세요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 카카오톡과 이메일로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
-    <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
+    <div class="cta" style="margin-top:18px">${p.report ? `${isPdfName(p.report.name) ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : `<a class="btn" href="${reportUrl(p.id)}?download=1" data-rpt="dl">보고서 내려받기</a>`}` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><div><b>보고서를 보다 궁금한 점이 생기면</b><p>마이페이지 <b>문의하기</b>로 남겨 주세요. 진단한 개발자가 직접 답해 드립니다.</p><p>보고서에 나온 문제를 고치는 작업이 필요하면 따로 견적을 드립니다.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : p.hold && p.status === 'prep' && !p.refund ? 's-hold' : ST[p.status][1]}">${p.cancel ? '신청 취소' : p.hold && p.status === 'prep' && !p.refund ? '자료 보완 필요' : ST[p.status][0]}</span></div>
@@ -453,54 +454,10 @@ export function discard(): void {
 // 자료 보내기 폼에 적던 내용이 있거나 올리는 중이면 창을 닫거나 새로고침할 때 브라우저가 한 번 물어봄
 addEventListener('beforeunload', e => { if (uploading || document.querySelector('#ff[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
 
-/** 연결은 됐는데 서버·저장소가 받지 않음. 문구를 고객에게 그대로 보여 줌 */
-class Refused extends Error {}
-const NOT_SAVED = '파일을 올리지 못했습니다. "다시 올리기"를 눌러 주세요.';
-
 /* ───── ZIP 올리기 (고르는 즉시. 진행률·끊기면 다시 올리기는 bindMaterials) ─────
-   실서비스: 서버(POST /api/orders/:id/upload)에서 올릴 곳(S3 서명 양식)을 받아 브라우저가 S3로 바로 올림. 1GB는 몇 분 걸릴 수 있음
-   데모: 서버가 없어 같은 화면을 흉내만 냄(초당 약 40MB). 인터넷이 끊기면(navigator.onLine) 실패로 보여 줌
-   onProgress 는 0~1 (올라간 비율) */
-function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { done: Promise<void>; abort: () => void } {
-  if (be.demo) {
-    let t = 0, stop = () => {};
-    const done = new Promise<void>((ok, fail) => {
-      const total = f.size, step = Math.max(total / 40, 40 * 1048576 / 10);
-      let sent = 0;
-      stop = () => { clearInterval(t); fail(new Error('abort')); };
-      t = setInterval(() => {
-        if (!navigator.onLine) { clearInterval(t); fail(new Error('offline')); return; }
-        sent = Math.min(total, sent + step);
-        onProgress(sent / total);
-        if (sent >= total) { clearInterval(t); ok(); }
-      }, 100) as unknown as number;
-    });
-    return { done, abort: () => stop() };
-  }
-  const ctl = new AbortController();
-  let x: XMLHttpRequest | null = null;
-  const done = fetch(`/api/orders/${encodeURIComponent(p.id)}/upload`, {
-    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: f.name, size: f.size }), signal: ctl.signal,
-  }).then(async r => {
-    if (r.status === 401) dispatchEvent(new Event(EXPIRED));
-    if (!r.ok) throw new Refused((await r.json().catch(() => ({}))).error || NOT_SAVED);
-    const { url, fields } = await r.json() as { url: string; fields: Record<string, string> };
-    const fd = new FormData();
-    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
-    fd.append('file', f);
-    await new Promise<void>((ok, fail) => {
-      x = new XMLHttpRequest();
-      x.open('POST', url);
-      // 보내는 양에는 서명 칸도 들어 있어 파일 크기가 아니라 전체(e.total)로 나눔
-      x.upload.onprogress = e => onProgress(e.lengthComputable ? Math.min(1, e.loaded / e.total) : 0);
-      x.onload = () => (x!.status >= 200 && x!.status < 300 ? ok() : fail(new Refused(NOT_SAVED)));
-      x.onerror = x.ontimeout = x.onabort = () => fail(new Error('network'));
-      x.send(fd);
-    });
-  });
-  return { done, abort: () => { ctl.abort(); x?.abort(); } };
-}
+   실서비스: lib/upload.ts 가 S3로 바로 올림. 1GB는 몇 분 걸릴 수 있음 */
+const uploadZip = (p: Project, f: File, onProgress: (frac: number) => void): Upload =>
+  be.demo ? fakeUpload(f, onProgress) : uploadTo(`/api/orders/${encodeURIComponent(p.id)}/upload`, f, onProgress);
 
 /** 보고서 파일 주소 (서버 server/src/routes/orders.ts). 기본은 브라우저에서 열기, ?download=1 은 내려받기 */
 const reportUrl = (id: string): string => `/api/orders/${encodeURIComponent(id)}/report`;

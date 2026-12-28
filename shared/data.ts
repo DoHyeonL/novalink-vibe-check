@@ -81,6 +81,11 @@ export const META_PIXEL_ID = '1089441320724054';
 /** 화면·오류 문구에 쓰는 한도 표기 (1024 → 1GB) */
 export const ZIP_MAX_TEXT = ZIP_MAX_MB >= 1024 && ZIP_MAX_MB % 1024 === 0 ? `${ZIP_MAX_MB / 1024}GB` : `${ZIP_MAX_MB}MB`;
 
+/** 보고서 파일 한도. 종류는 제한 없음. 관리자 브라우저가 저장소로 바로 올려서 서버 메모리와 관계없음 */
+export const REPORT_MAX_MB = 500;
+/** 브라우저에서 바로 열어 볼 수 있는 보고서인지 (PDF만. 나머지는 내려받기만) */
+export const isPdfName = (name: string): boolean => /\.pdf$/i.test(name);
+
 /** 환불 사유 (관리자 화면·서버 공통, 순서 바꾸지 않기) */
 export const REFUND_REASONS = [
   '고객 요청 (자료 제출 전)',

@@ -3,6 +3,7 @@
 import { type Backend, type Fail, type Me, type AdminOrder, EXPIRED } from './backend';
 import type { Project } from '../shared/types';
 import { readVisit } from '../lib/visit';
+import { uploadTo, Refused } from '../lib/upload';
 
 const OFFLINE = '연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.';
 
@@ -113,10 +114,14 @@ export const http: Backend = {
   admin: {
     list: () => call<{ orders: AdminOrder[] }>('GET', '/admin/orders'),
     get: id => call<{ order: AdminOrder }>('GET', `/admin/orders/${encodeURIComponent(id)}`),
-    report(id, file) {
-      const fd = new FormData();
-      fd.append('file', file);
-      return call('POST', `/admin/orders/${encodeURIComponent(id)}/report`, fd);
+    async report(id, file, onProgress) {
+      const path = `/admin/orders/${encodeURIComponent(id)}/report`;
+      try {
+        const { at } = await uploadTo<{ at: string }>(`/api${path}/upload`, file, onProgress, '파일을 올리지 못했습니다. 다시 눌러 주세요.').done;
+        return await call('POST', path, { at, name: file.name });
+      } catch (e) {
+        return { ok: false, error: e instanceof Refused ? e.message : '올리다가 끊겼습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.' };
+      }
     },
     async zip(id) {
       // 받을 수 있는지 먼저 확인 → 파기·보관 기간 지남이면 오류 파일 대신 안내 문구

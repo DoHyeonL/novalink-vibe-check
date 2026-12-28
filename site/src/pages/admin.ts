@@ -13,10 +13,10 @@ import { view, ui, need, render, ask, openDetail, closeDetail, loadFailed } from
 import type { Project } from '../shared/types';
 import { esc, $, today, dueDay, fsize, parseDay, holdEnd } from '../lib/util';
 import { busy } from './auth';
-import { refundReasonsFor, bankLine } from '../shared/data';
+import { refundReasonsFor, bankLine, REPORT_MAX_MB } from '../shared/data';
 
-/** 보고서 파일 한도 (PDF만). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
-const REPORT_MAX = 20 * 1024 * 1024;
+/** 보고서 파일 한도 (종류 제한 없음). 넘으면 올리기 전에 막고 이유를 알려 줘요 */
+const REPORT_MAX = REPORT_MAX_MB * 1048576;
 const DOC_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
 /** user: 지금도 회원이면 {} (탈퇴했으면 없음. 이름·연락처는 신청 당시 값 applicant 를 씀) */
 type Row = { email: string; p: AdminOrder; user?: { name?: string; phone?: string } };
@@ -52,7 +52,7 @@ const dday = (day: string, label: string) => {
 /** 보완 대기 표시: 요청일부터 7일이 지나면 빨강 (계약 해지·환불 가능) */
 const holdTag = (h: NonNullable<Project['hold']>) => {
   const n = daysLeft(holdEnd(h.at));
-  return `<span class="${n <= 0 ? 'late' : n <= 1 ? 'soon' : ''}">보완 대기 · ${esc(h.at)} 요청 · ${n > 0 ? `7일까지 D-${n}` : '7일 지남'}</span>`;
+  return `<span class="${n <= 0 ? 'late' : n <= 1 ? 'soon' : ''}">보완 대기 · ${esc(h.at)} 요청 · ${n > 0 ? (n === 1 ? '오늘까지' : `7일까지 D-${n - 1}`) : '7일 지남'}</span>`;
 };
 
 /** 목록 한 줄의 "다음 할 일" */
@@ -185,12 +185,14 @@ function detail(r: Row): string {
   </div><aside class="ad-act">${act}</aside></div>`;
 }
 
-/** 보고서 PDF 고르기 (올리기·다시 올리기 공통) */
+/** 보고서 파일 고르기 (올리기·다시 올리기 공통) */
 function reportForm(btn: string): string {
   return `<form id="rpf" novalidate>
-    <label class="drop" id="drop" for="rpfile"><input id="rpfile" type="file" accept="application/pdf,.pdf" aria-describedby="e-rpfile">
-      <span class="drop-i" aria-hidden="true">${DOC_ICON}</span><b>보고서 PDF를 끌어다 놓거나<br>눌러서 고르세요</b><small>PDF 한 개 · 20MB까지</small></label>
+    <label class="drop" id="drop" for="rpfile"><input id="rpfile" type="file" aria-describedby="e-rpfile">
+      <span class="drop-i" aria-hidden="true">${DOC_ICON}</span><b>보고서 파일을 끌어다 놓거나<br>눌러서 고르세요</b><small>파일 한 개 · ${REPORT_MAX_MB}MB까지</small></label>
     <div class="drop-f" id="dropf" hidden><span class="drop-i" aria-hidden="true">${DOC_ICON}</span><div><b id="dropn"></b><small id="drops"></small></div><button type="button" class="drop-x" id="dropx">지우기</button></div>
+    <div class="zst" id="rpup" hidden><div class="upl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="보고서 올리기"><i style="width:0%"></i></div>
+      <p class="upl-s"><b id="rppct">0%</b> · 다 올라갈 때까지 이 창을 닫지 마세요.</p></div>
     <p class="err" id="e-rpfile"></p>
     <button class="btn full" style="margin-top:16px">${btn}</button></form>`;
 }
@@ -263,8 +265,8 @@ export function admin(): void {
     const check = () => {
       const f = picked;
       const m = !f ? '보고서 파일을 골라 주세요.'
-        : !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf' ? 'PDF 파일만 올릴 수 있습니다.'
-        : f.size > REPORT_MAX ? `20MB까지 올릴 수 있습니다. 지금 파일은 ${fsize(f.size)}입니다. 이미지를 줄여 다시 저장해 주세요.`
+        : !f.size ? '빈 파일입니다. 파일을 확인해 주세요.'
+        : f.size > REPORT_MAX ? `${REPORT_MAX_MB}MB까지 올릴 수 있습니다. 지금 파일은 ${fsize(f.size)}입니다.`
         : '';
       $('e-rpfile').textContent = m;
       drop.classList.toggle('bad', !!m);
@@ -289,7 +291,27 @@ export function admin(): void {
       e.preventDefault();
       const f = check();
       if (!f) { drop.hidden = false; row.hidden = true; fi.focus(); return; }
-      await run(rpf, be.admin.report(p.id, f), $('e-rpfile'));
+      const up = $('rpup'), bar = up.querySelector<HTMLElement>('.upl-bar')!, x = $<HTMLButtonElement>('dropx');
+      const show = (frac: number) => {
+        const n = Math.min(100, Math.floor(frac * 100));
+        bar.querySelector<HTMLElement>('i')!.style.width = `${n}%`;
+        bar.setAttribute('aria-valuenow', String(n));
+        const t = up.querySelector('#rppct');
+        if (t) t.textContent = `${n}%`;
+      };
+      const stay = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ''; }; // 올리는 중에 창을 닫으면 한 번 물어봄
+      show(0);
+      up.hidden = false;
+      x.disabled = true;
+      $('e-rpfile').textContent = '';
+      addEventListener('beforeunload', stay);
+      try {
+        await run(rpf, be.admin.report(p.id, f, show), $('e-rpfile'));
+      } finally {
+        removeEventListener('beforeunload', stay);
+        up.hidden = true;
+        x.disabled = false;
+      }
     };
   }
 

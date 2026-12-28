@@ -1,6 +1,7 @@
 // 체험판 데이터 (브라우저 localStorage). 서버 없이 화면만 올릴 때(PG 심사 등) 쓰는 backend 구현.
 // 실서비스는 http.ts 가 같은 일을 서버 API 로 해요. 규칙·문구는 서버(server/src/routes)와 맞춰 두었어요.
 // 데모라 비밀번호를 평문으로 브라우저에 둬요. 실서비스에서는 절대 이렇게 하지 않아요.
+import { fakeUpload } from '../lib/upload';
 import type { Backend, Me, Res, AdminOrder } from './backend';
 import type { DemoState, Project, User } from '../shared/types';
 import { today, dueDay, bizDaysBetween, holdEnd, fsize, parseDay, fmtDay, stampAt } from '../lib/util';
@@ -296,7 +297,8 @@ export const demo: Backend = {
       const order = r.ok && r.orders.find(o => o.id === id);
       return order ? { ok: true, order } : fail('요청한 내용을 찾을 수 없습니다.');
     },
-    async report(id, f) {
+    async report(id, f, onProgress) {
+      try { await fakeUpload(f, onProgress).done; } catch { return fail('올리다가 끊겼습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'); }
       const p = find(id)!;
       if (p.status === 'done') {
         logTo(p, `보고서 다시 올림 (${p.report?.name} → ${f.name}, ${fsize(f.size)})`);

@@ -111,13 +111,14 @@ export function s3Client(c: S3Conf) {
         fields: { key, success_action_status: '204', 'x-amz-algorithm': 'AWS4-HMAC-SHA256', 'x-amz-credential': credential, 'x-amz-date': date, policy, 'x-amz-signature': signature },
       };
     },
-    /** 관리자가 받는 임시 링크 (기본 5분) */
-    downloadUrl(key: string, fileName: string, ttlSec = 300) {
+    /** 임시 링크 (기본 5분). openPdf 면 내려받지 않고 브라우저에서 PDF 로 열림 */
+    downloadUrl(key: string, fileName: string, ttlSec = 300, openPdf = false) {
       const date = amzDate(), day = date.slice(0, 8);
       const query: Record<string, string> = {
         'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${c.keyId}/${day}/${c.region}/s3/aws4_request`,
         'X-Amz-Date': date, 'X-Amz-Expires': String(ttlSec), 'X-Amz-SignedHeaders': 'host',
-        'response-content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        'response-content-disposition': `${openPdf ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        ...(openPdf ? { 'response-content-type': 'application/pdf' } : {}),
       };
       const auth = authorization({ method: 'GET', path: keyPath(key), query, headers: { host }, payloadHash: 'UNSIGNED-PAYLOAD', date, region: c.region, service: 's3', keyId: c.keyId, secret: c.secret });
       const sig = auth.slice(auth.indexOf('Signature=') + 10);

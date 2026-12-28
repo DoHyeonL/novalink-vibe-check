@@ -44,9 +44,9 @@ export const dueDay = (prep: string, paused = 0): string => addBizDays(prep, 7 +
 /** 시각 "2026.12.04 14:32" (기본은 지금. 입금 기한 = 지금 + BANK_DAYS 일) */
 export const stampAt = (ms = Date.now()): string => { const d = new Date(ms); return `${fmtDay(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-/** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있어요 (약관 제7조, 7일) */
+/** 이날부터 회사가 계약을 끝내고 환불할 수 있어요: 보완 기한(요청 다음 날부터 7일)의 다음 날 (약관 제7조, 서버 days.ts 와 같음) */
 export const HOLD_DAYS = 7;
-export const holdEnd = (at: string): string => { const d = parseDay(at); d.setDate(d.getDate() + HOLD_DAYS); return fmtDay(d); };
+export const holdEnd = (at: string): string => { const d = parseDay(at); d.setDate(d.getDate() + HOLD_DAYS + 1); return fmtDay(d); };
 
 /** 파일 크기 "2.4MB" */
 export const fsize = (b: number): string => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + 'KB' : (b / 1048576).toFixed(1) + 'MB');

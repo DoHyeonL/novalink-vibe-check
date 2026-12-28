@@ -1111,7 +1111,10 @@ html.loading::before{content:'';position:fixed;z-index:1000;top:0;left:0;height:
 .box.hold h3{font-size:20px;font-weight:800;color:var(--red)}
 .hold-l{margin-top:14px;font-size:14px;font-weight:600;color:var(--mut)}
 .hold-m{margin-top:4px;font-size:17px;font-weight:700;line-height:1.55;white-space:pre-wrap;word-break:keep-all}
-.hold-d{margin-top:12px;font-size:15px;line-height:1.6;color:var(--mut)}
+.hold-d{margin-top:12px;font-size:15px;line-height:1.6;color:var(--mut);word-break:keep-all}
+.hold-h{margin-top:14px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--red) 18%,transparent);font-size:17px;font-weight:500;line-height:1.65;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.hold-h b{font-weight:800}
+@media (max-width:560px){.hold-h br{display:none}}
 
 /* 마이페이지 목록 카드 글자: PC 에서 한 단계 크게 (프로젝트 이름·날짜·버튼) */
 @media(min-width:701px){
