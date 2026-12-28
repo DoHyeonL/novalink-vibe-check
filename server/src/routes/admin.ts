@@ -24,6 +24,7 @@ admin.use('*', needAdmin);
 type C = Context<{ Variables: Vars }>;
 const REPORT_MAX = REPORT_MAX_MB * 1048576;
 const REPORT_TOO_BIG = `보고서는 ${REPORT_MAX_MB}MB까지 올릴 수 있습니다.`;
+const PDF_ONLY = 'PDF 파일만 올릴 수 있습니다.';
 const notFound = { error: '신청 내역을 찾을 수 없습니다.' };
 
 /** 주문 하나를 고치는 관리자 기능의 공통 틀:
@@ -77,14 +78,15 @@ const reportTmp = (id: string, at: string) => `uploads/${id}/report-${at}`;
 admin.post('/orders/:id/report/upload', onOrder(async (o, c) => {
   const no = reportBlocked(o);
   if (no) return c.json({ error: no }, 409);
-  const size = Number((await body(c)).size);
+  const b = await body(c), size = Number(b.size);
+  if (!isPdfName(String(b.name ?? ''))) return c.json({ error: PDF_ONLY }, 400);
   if (!(size > 0)) return c.json({ error: '빈 파일입니다. 파일을 확인해 주세요.' }, 400);
   if (size > REPORT_MAX) return c.json({ error: REPORT_TOO_BIG }, 413);
   const at = String(Date.now());
   return c.json({ ...files.uploadForm(reportTmp(o.id, at), REPORT_MAX), at });
 }));
 
-/* 올린 보고서 전달 → 전달완료. 종류 제한 없음. 이름이 .pdf 면 파일 앞부분(%PDF-)으로 진짜 PDF인지 확인(고객이 바로 열어 보므로)
+/* 올린 보고서 전달 → 전달완료. PDF 만. 이름이 아니라 파일 앞부분(%PDF-)으로 진짜 PDF인지 확인(고객이 바로 열어 보므로)
    전달완료 뒤 잘못 올린 파일은 자료 파기 전까지 다시 올려 바꿀 수 있음 (전달일·파기 기한은 그대로, 기록 남김) */
 admin.post('/orders/:id/report', onOrder(async (o, c, by) => {
   const no = reportBlocked(o);
@@ -92,12 +94,13 @@ admin.post('/orders/:id/report', onOrder(async (o, c, by) => {
   const b = await body(c);
   const at = String(b.at ?? ''), name = String(b.name ?? '').replace(/[\\/\r\n"]/g, '_').trim();
   if (!/^\d{13}$/.test(at) || !name) return c.json({ error: '보고서 파일을 골라 주세요.' }, 400);
+  if (!isPdfName(name)) return c.json({ error: PDF_ONLY }, 400);
   if (name.length > 120) return c.json({ error: '파일 이름이 너무 깁니다. 120자 안으로 줄여 주세요.' }, 400);
   // 화면이 알려 준 크기를 믿지 않고 실제로 올라간 파일을 확인
   const tmp = reportTmp(o.id, at), bytes = await files.size(tmp);
   if (!bytes) return c.json({ error: '파일이 올라가지 않았습니다. 다시 올려 주세요.' }, 400);
   if (bytes > REPORT_MAX) return c.json({ error: REPORT_TOO_BIG }, 413);
-  if (isPdfName(name) && (await files.head(tmp, 5))?.toString('latin1') !== '%PDF-')
+  if ((await files.head(tmp, 5))?.toString('latin1') !== '%PDF-')
     return c.json({ error: 'PDF 파일이 손상되었거나 PDF가 아닙니다. 파일을 열어 확인해 주세요.' }, 400);
   const key = `reports/${o.id}`, before = o.report;
   await files.copy(tmp, key);

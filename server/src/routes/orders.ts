@@ -2,7 +2,7 @@
 // 문의는 전화·카카오톡 채널·이메일, 그리고 마이페이지 1:1 이메일 문의(routes/account.ts /inquiry, 2026.12.09 추가)
 // 권한: 주문은 주인과 관리자만. 남의 주문은 "없음"(404)으로 답해 있는지조차 알 수 없게
 import { Hono, type Context } from 'hono';
-import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr, isPdfName } from '../../../shared/data.ts';
+import { TOOLS, STAGES, WORRIES, ZIP_MAX_MB, ZIP_MAX_TEXT, DB_SHAPE, BANK_DAYS, CANCEL_BY_USER, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../../../shared/data.ts';
 import { checkRepo, checkUrl, checkPhone, checkEmail, checkBizNo, maskAccount, looksSecret, SECRET_MSG } from '../../../shared/validate.ts';
 import type { ProjectInfo, TaxInfo } from '../../../shared/types.ts';
 import { parseVisit, describeVisit } from '../../../shared/visit.ts';
@@ -364,20 +364,20 @@ function readInfo(b: Record<string, unknown>): ProjectInfo | string {
 }
 
 /* 보고서 보기·받기 (주인·관리자만, 저장 안 되게)
-   PDF 는 브라우저에서 바로 열기(inline), ?download=1 이거나 다른 종류면 내려받기.
+   기본은 브라우저에서 바로 열기(inline), ?download=1 이면 내려받기.
    권한을 확인한 뒤 S3 5분짜리 임시 주소로 보내요(큰 파일이 서버 메모리를 쓰지 않게). 로컬(개발)이면 직접 내려보냄.
-   .pdf 는 올릴 때 진짜 PDF인지 확인했고, nosniff로 다른 형식으로 해석되지 않게 함 */
+   올릴 때 진짜 PDF인지 확인했고, nosniff로 다른 형식으로 해석되지 않게 함 */
 orders.get('/:id/report', needUser, async c => {
   const o = await mine(c, c.req.param('id'));
   if (!o?.report || (await files.size(o.report.key)) === null) return notFound(c);
-  const { key, name } = o.report, pdf = isPdfName(name), open = pdf && !c.req.query('download');
+  const { key, name } = o.report, open = !c.req.query('download');
   const url = files.downloadUrl(key, name, open);
   if (url) return c.redirect(url, 302);
   const data = await files.get(key);
   if (!data) return notFound(c);
   return c.body(new Uint8Array(data), 200, {
-    'Content-Type': pdf ? 'application/pdf' : 'application/octet-stream',
-    'Content-Disposition': `${open ? 'inline' : 'attachment'}; filename="${pdf ? 'report.pdf' : 'report'}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `${open ? 'inline' : 'attachment'}; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`,
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
   });

@@ -267,7 +267,7 @@ test('영업일 계산: 보완으로 멈춘 영업일만큼 기한이 밀림', (
   assert.equal(bizDaysBetween('2026.12.24', '2026.12.28'), 1);
 });
 
-test('보고서: 종류 제한 없이 올리면 전달완료, 주인·관리자만 받음', async () => {
+test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', async () => {
   assert.equal((await sendReport(alice, orderId)).status, 403);
   assert.equal((await sendReport(boss, orderId, 'a.pdf', 'MZ fake')).status, 400);
   // 이름만 .pdf 인 파일은 거절(위), 빈 파일·한도 초과·안 올린 파일·잘못된 번호도 거절
@@ -303,12 +303,9 @@ test('보고서: 종류 제한 없이 올리면 전달완료, 주인·관리자�
   assert.equal(again.json.order.done, today());
   assert.match(again.json.order.log.at(-1).what, /^보고서 다시 올림/);
   assert.equal(kakaoOutbox.length, sentBefore); // 다시 올리기는 알리지 않음
-  // PDF 가 아닌 파일: 브라우저에서 열지 않고 내려받기만 (HTML 이 우리 주소에서 실행되지 않게)
-  const html = await sendReport(boss, orderId, '보고서.html', '<script>1</script>');
-  assert.equal(html.status, 200);
-  const dl3 = await alice('GET', `/api/orders/${orderId}/report`);
-  assert.equal(dl3.res.headers.get('content-type'), 'application/octet-stream');
-  assert.match(dl3.res.headers.get('content-disposition')!, /^attachment; /);
+  // PDF 가 아닌 파일은 올릴 곳을 받을 때도, 전달할 때도 거절
+  assert.equal((await sendReport(boss, orderId, '보고서.html', '<script>1</script>')).status, 400);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, { at: '1700000000000', name: '보고서.hwp' })).json.error, 'PDF 파일만 올릴 수 있습니다.');
 });
 
 test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, 두 번 안 됨', async () => {

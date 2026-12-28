@@ -1,7 +1,7 @@
 // 마이페이지(#mypage): 진단 프로젝트 내역·상세 / 회원 정보 / 문의하기
 import { bankDueText } from '../shared/data';
 import { bankInfo } from './checkout';
-import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, isPdfName, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
+import { BCOL, ST, GUIDES, SUPABASE_SQL, DB_SHAPE, ZIP_MAX_MB, ZIP_MAX_TEXT, guideKey, BANKS, ACCOUNT_DIGITS, refundHolders, holderOk, holderErr } from '../shared/data';
 import { uploadTo, fakeUpload, Refused, type Upload } from '../lib/upload';
 import { S, be, me, myProjects, loadMe } from '../store';
 import type { Me } from '../api/backend';
@@ -149,7 +149,7 @@ function detail(p: Project): string {
   else if (p.hold) act = `<div class="box hold" role="status"><h3>자료 보완이 필요합니다</h3><p class="hold-l">담당 개발자의 요청 내용</p><p class="hold-m">${esc(p.hold.what)}</p><p class="hold-d">보완해 주시면 진단을 이어 갑니다. 보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다.</p><p class="hold-h">보완할 내용은 <b>전화나 카카오톡</b>으로 알려 주시고, <br>코드 파일은 <b>${esc(BIZ.mail || "")}</b>로 보내 주세요.</p></div>`;
   else if (p.status === 'prep') act = `<div class="box"><h3 style="font-size:18px">실무 개발자가 진단하고 있습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">보고서가 준비되면 카카오톡과 이메일로 알려 드립니다. <b>${esc(dueDay(p.prep || p.paid, p.paused))}</b>까지 전달해 드립니다.</p></div>`;
   else if (p.status === 'done') act = `<div class="box" style="border:2px solid var(--ink)"><h3 style="font-size:18px">진단 보고서가 도착했습니다</h3><p style="color:var(--mut);font-size:15px;margin-top:4px">출시 판단과 우선순위별 문제 목록을 확인해 보세요.</p>
-    <div class="cta" style="margin-top:18px">${p.report ? `${isPdfName(p.report.name) ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : `<a class="btn" href="${reportUrl(p.id)}?download=1" data-rpt="dl">보고서 내려받기</a>`}` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
+    <div class="cta" style="margin-top:18px">${p.report ? `<a class="btn" href="${reportUrl(p.id)}" target="_blank" rel="noopener" data-rpt>보고서 보기</a><a class="btn lm" href="${reportUrl(p.id)}?download=1" data-rpt="dl">PDF 내려받기</a>` : '<p style="color:var(--mut)">보고서 파일을 준비하고 있습니다.</p>'}</div>
     <div class="brief"><span class="bri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><div><b>보고서를 보다 궁금한 점이 생기면</b><p>마이페이지 <b>문의하기</b>로 남겨 주세요. 진단한 개발자가 직접 답해 드립니다.</p><p>보고서에 나온 문제를 고치는 작업이 필요하면 따로 견적을 드립니다.</p></div></div></div>`;
   return `<button class="lnk" data-act="back" style="font-size:15px">← 진단 프로젝트 내역</button>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px"><h2 style="font-size:26px">${esc(p.name)}</h2><span class="badge ${p.cancel ? 's-paid' : p.hold && p.status === 'prep' && !p.refund ? 's-hold' : ST[p.status][1]}">${p.cancel ? '신청 취소' : p.hold && p.status === 'prep' && !p.refund ? '자료 보완 필요' : ST[p.status][0]}</span></div>
