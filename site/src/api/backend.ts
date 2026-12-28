@@ -88,7 +88,8 @@ export interface Backend {
     list(): Promise<Res<{ orders: AdminOrder[] }>>;
     /** 신청 하나. 환불 계좌 전체·점검용 계정은 여기에만 들어 있음 (목록에는 가린 계좌만) */
     get(id: string): Promise<Res<{ order: AdminOrder }>>;
-    report(id: string, file: File): Promise<Res>;
+    /** 보고서 올리고 전달 (전달완료면 파일만 바꿈). onProgress 는 0~1 */
+    report(id: string, file: File, onProgress: (frac: number) => void): Promise<Res>;
     zip(id: string): Promise<Res>;
     hold(id: string, what: string): Promise<Res>;
     resume(id: string): Promise<Res>;

@@ -39,10 +39,10 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-/* 요청 크기: 보통 64KB까지. 자료 제출은 DB 구조 붙여넣기(20만 자)가 있어 1MB, 보고서 올리기는 관리자 라우트에서 20MB,
+/* 요청 크기: 보통 64KB까지. 자료 제출은 DB 구조 붙여넣기(20만 자)가 있어 1MB, 보고서와 ZIP 은 S3 로 바로 올라가 여기를 안 거침,
    로컬 업로드(개발 전용, S3 대신)는 그 라우트에서 ZIP 한도까지 */
 app.use('/api/*', async (c, next) => {
-  if (/\/api\/admin\/orders\/[^/]+\/report$/.test(c.req.path) || c.req.path === '/api/files/local-upload') return next();
+  if (c.req.path === '/api/files/local-upload') return next();
   const maxSize = /^\/api\/orders\/[^/]+\/submit$/.test(c.req.path) ? 1024 * 1024 : 64 * 1024;
   return bodyLimit({ maxSize, onError: cc => cc.json({ error: '요청이 너무 큽니다.' }, 413) })(c, next);
 });

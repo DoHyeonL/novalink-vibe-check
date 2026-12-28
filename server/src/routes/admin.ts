@@ -2,7 +2,6 @@
 // 보완 요청·보고서 전달·환불 완료는 고객에게 카카오 알림톡 + 메일(tellCustomer)
 // 관리자 여부는 서버가 ADMIN_EMAILS 로만 정해요. 모든 처리는 처리 기록(처리자 = 관리자 이메일)에 남아요.
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { db } from '../db.ts';
 import { body } from '../body.ts';
 import { files } from '../files.ts';
@@ -16,14 +15,15 @@ import { today, stamp, bizDaysBetween, dueDay, holdEnd, holdLastDay } from '../d
 import { seal } from '../secret.ts';
 import { maskAccount } from '../../../shared/validate.ts';
 import { logTo, toAdmin, toAdminDetail, purge, markPaid, oneAtATime, REFUND_REASONS, refundReasonsFor } from '../orders.ts';
-import { CANCEL_BY_USER } from '../../../shared/data.ts';
+import { CANCEL_BY_USER, REPORT_MAX_MB, isPdfName } from '../../../shared/data.ts';
 import type { OrderDoc } from '../types.ts';
 
 export const admin = new Hono<{ Variables: Vars }>();
 admin.use('*', needAdmin);
 
 type C = Context<{ Variables: Vars }>;
-const REPORT_MAX = 20 * 1024 * 1024; // 보고서 PDF 한도 (화면과 같음)
+const REPORT_MAX = REPORT_MAX_MB * 1048576;
+const REPORT_TOO_BIG = `보고서는 ${REPORT_MAX_MB}MB까지 올릴 수 있습니다.`;
 const notFound = { error: '신청 내역을 찾을 수 없습니다.' };
 
 /** 주문 하나를 고치는 관리자 기능의 공통 틀:
@@ -61,41 +61,62 @@ admin.get('/orders/:id', async c => {
   return c.json({ order: toAdminDetail(o), refundReasons: REFUND_REASONS });
 });
 
-/* 보고서 올리기 → 전달완료. PDF 한 개, 20MB까지. 이름이 아니라 파일 앞부분(%PDF-)으로 진짜 PDF인지 확인
+/** 지금 보고서를 올릴 수 없는 이유 (올릴 수 있으면 null) */
+function reportBlocked(o: OrderDoc): string | null {
+  if (o.refund || o.purged || (o.status !== 'prep' && o.status !== 'done')) return '진단 중이거나 자료 파기 전인 신청에만 보고서를 올릴 수 있습니다.';
+  if (o.hold) return '보완을 기다리는 중입니다. 보완 받음으로 바꾼 뒤 올려 주세요.';
+  // 탈퇴한 고객: 받을 사람이 없고, 보고서는 탈퇴 때 지웠어요(개인정보처리방침: 회원 탈퇴 때까지 보관)
+  if (!o.email) return '탈퇴한 고객의 신청이라 보고서를 올릴 수 없습니다.';
+  return null;
+}
+/** 관리자가 올리는 보고서의 임시 위치. 번호(at)만 화면과 주고받고 위치는 서버가 정함.
+    uploads/ 아래라 올리다 만 파일은 진단 자료를 파기할 때 함께 지워져요 */
+const reportTmp = (id: string, at: string) => `uploads/${id}/report-${at}`;
+
+/* 보고서 올릴 곳 받기: 고객 ZIP 과 같은 방식으로 브라우저가 S3 로 바로 올려요 (서버 메모리가 작아 큰 파일을 거치지 않게) */
+admin.post('/orders/:id/report/upload', onOrder(async (o, c) => {
+  const no = reportBlocked(o);
+  if (no) return c.json({ error: no }, 409);
+  const size = Number((await body(c)).size);
+  if (!(size > 0)) return c.json({ error: '빈 파일입니다. 파일을 확인해 주세요.' }, 400);
+  if (size > REPORT_MAX) return c.json({ error: REPORT_TOO_BIG }, 413);
+  const at = String(Date.now());
+  return c.json({ ...files.uploadForm(reportTmp(o.id, at), REPORT_MAX), at });
+}));
+
+/* 올린 보고서 전달 → 전달완료. 종류 제한 없음. 이름이 .pdf 면 파일 앞부분(%PDF-)으로 진짜 PDF인지 확인(고객이 바로 열어 보므로)
    전달완료 뒤 잘못 올린 파일은 자료 파기 전까지 다시 올려 바꿀 수 있음 (전달일·파기 기한은 그대로, 기록 남김) */
-admin.post(
-  '/orders/:id/report',
-  bodyLimit({ maxSize: REPORT_MAX + 64 * 1024, onError: c => c.json({ error: '보고서는 20MB까지 올릴 수 있습니다.' }, 413) }),
-  onOrder(async (o, c, by) => {
-    const replace = o.status === 'done';
-    if (o.refund || o.purged || (o.status !== 'prep' && !replace)) return c.json({ error: '진단 중이거나 자료 파기 전인 신청에만 보고서를 올릴 수 있습니다.' }, 409);
-    if (o.hold) return c.json({ error: '보완을 기다리는 중입니다. 보완 받음으로 바꾼 뒤 올려 주세요.' }, 409);
-    // 탈퇴한 고객: 받을 사람이 없고, 보고서는 탈퇴 때 지웠어요(개인정보처리방침: 회원 탈퇴 때까지 보관)
-    if (!o.email) return c.json({ error: '탈퇴한 고객의 신청이라 보고서를 올릴 수 없습니다.' }, 409);
-    const f = (await c.req.parseBody()).file;
-    if (!(f instanceof File)) return c.json({ error: '보고서 PDF를 골라 주세요.' }, 400);
-    if (f.size > REPORT_MAX) return c.json({ error: '보고서는 20MB까지 올릴 수 있습니다.' }, 413);
-    const data = new Uint8Array(await f.arrayBuffer());
-    if (!/\.pdf$/i.test(f.name) || new TextDecoder().decode(data.slice(0, 5)) !== '%PDF-')
-      return c.json({ error: 'PDF 파일만 올릴 수 있습니다.' }, 400);
-    const key = `reports/${o.id}.pdf`;
-    await files.put(key, data);
-    const name = f.name.replace(/[\\/\r\n"]/g, '_').slice(0, 120);
-    const size = `${(f.size / 1048576).toFixed(1)}MB`;
-    if (replace) {
-      logTo(o, `보고서 다시 올림 (${o.report!.name} → ${name}, ${size})`, by);
-      o.report = { name, size: f.size, at: today(), key };
-    } else {
-      o.status = 'done';
-      o.done = today();
-      o.report = { name, size: f.size, at: o.done, key };
-      logTo(o, `보고서 전달 (${name}, ${size})`, by);
-      // 처음 전달할 때만 알림 (다시 올리기는 조용히)
-      await tellCustomer(o, 'VC_REPORT', { 전달일: o.done! }, reportMail(o, config.publicUrl), '보고서 전달');
-    }
-    await db.put('orders', o.id, o);
-  }),
-);
+admin.post('/orders/:id/report', onOrder(async (o, c, by) => {
+  const no = reportBlocked(o);
+  if (no) return c.json({ error: no }, 409);
+  const b = await body(c);
+  const at = String(b.at ?? ''), name = String(b.name ?? '').replace(/[\\/\r\n"]/g, '_').trim();
+  if (!/^\d{13}$/.test(at) || !name) return c.json({ error: '보고서 파일을 골라 주세요.' }, 400);
+  if (name.length > 120) return c.json({ error: '파일 이름이 너무 깁니다. 120자 안으로 줄여 주세요.' }, 400);
+  // 화면이 알려 준 크기를 믿지 않고 실제로 올라간 파일을 확인
+  const tmp = reportTmp(o.id, at), bytes = await files.size(tmp);
+  if (!bytes) return c.json({ error: '파일이 올라가지 않았습니다. 다시 올려 주세요.' }, 400);
+  if (bytes > REPORT_MAX) return c.json({ error: REPORT_TOO_BIG }, 413);
+  if (isPdfName(name) && (await files.head(tmp, 5))?.toString('latin1') !== '%PDF-')
+    return c.json({ error: 'PDF 파일이 손상되었거나 PDF가 아닙니다. 파일을 열어 확인해 주세요.' }, 400);
+  const key = `reports/${o.id}`, before = o.report;
+  await files.copy(tmp, key);
+  await files.del(tmp);
+  const size = `${(bytes / 1048576).toFixed(1)}MB`;
+  if (o.status === 'done') {
+    logTo(o, `보고서 다시 올림 (${before?.name ?? '없음'} → ${name}, ${size})`, by);
+    o.report = { name, size: bytes, at: today(), key };
+  } else {
+    o.status = 'done';
+    o.done = today();
+    o.report = { name, size: bytes, at: o.done, key };
+    logTo(o, `보고서 전달 (${name}, ${size})`, by);
+    // 처음 전달할 때만 알림 (다시 올리기는 조용히)
+    await tellCustomer(o, 'VC_REPORT', { 전달일: o.done! }, reportMail(o, config.publicUrl), '보고서 전달');
+  }
+  await db.put('orders', o.id, o);
+  if (before && before.key !== key) await files.del(before.key); // 예전 위치(reports/<주문번호>.pdf)에 있던 파일
+}));
 
 /* 고객이 올린 코드 ZIP 받기 (관리자만, 자료 파기 전까지). S3 면 5분짜리 임시 주소로 보내고, 로컬(개발)이면 직접 내려보냄.
    받을 때마다 처리 기록에 남김 → 누가 언제 고객 코드를 내려받았는지 증빙 (파기할 때 "사본 삭제" 확인과 짝)

@@ -50,11 +50,12 @@ export const bizDaysBetween = (from: string, to: string): number => {
 /** 보고서 전달 기한: 자료 제출일로부터 7영업일 + 보완을 기다린 영업일 (약관 제7조) */
 export const dueDay = (prep: string, paused = 0) => addBizDays(prep, 7 + paused);
 
-/** 보완 요청 후 이 날이 지나도 보완이 없으면 회사가 계약을 끝내고 환불할 수 있음 (약관 제7조, 7일) */
+/** 보완 기한 7일 (약관 제7조). 요청한 날은 빼고 세며, 주말·공휴일도 포함한 날짜 수 */
 export const HOLD_DAYS = 7;
-export const holdEnd = (at: string) => addDays(at, HOLD_DAYS);
-/** 고객에게 알리는 보완 기한 ("이날까지 보완해 주세요") = holdEnd 하루 전 */
-export const holdLastDay = (at: string) => addDays(at, HOLD_DAYS - 1);
+/** 고객에게 알리는 보완 기한 ("이날까지 보완해 주세요") */
+export const holdLastDay = (at: string) => addDays(at, HOLD_DAYS);
+/** 이날부터 회사가 계약을 끝내고 환불할 수 있음 (보완 기한 다음 날) */
+export const holdEnd = (at: string) => addDays(at, HOLD_DAYS + 1);
 
 /** 진단 자료 파기일: 보고서 전달(또는 환불) 후 180일 (약관 제8조, 개인정보처리방침 2조) */
 export const PURGE_DAYS = 180;

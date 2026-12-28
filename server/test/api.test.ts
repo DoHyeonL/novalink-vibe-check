@@ -47,10 +47,16 @@ function browser() {
 const agree = { age: true, terms: true, privacy: true };
 const signup = (b: ReturnType<typeof browser>, email: string, extra = {}) =>
   b('POST', '/api/auth/signup', { name: '이도현', email, phone: '+82 10-1234-5678', password: 'abc12345!', agree, ...extra });
-const pdf = (name = 'report.pdf', head = '%PDF-1.7') => {
+/** 보고서 올리기: 올릴 곳 받기 → 저장소에 올리기 → 전달. 중간에 거절되면 그 응답을 돌려줌 */
+const sendReport = async (b: ReturnType<typeof browser>, id: string, name = 'report.pdf', head = '%PDF-1.7') => {
+  const f = new File([head + '\n' + 'x'.repeat(2000)], name);
+  const form = await b('POST', `/api/admin/orders/${id}/report/upload`, { name, size: f.size });
+  if (form.status !== 200) return form;
   const fd = new FormData();
-  fd.append('file', new File([head + '\n' + 'x'.repeat(2000)], name, { type: 'application/pdf' }));
-  return fd;
+  for (const [k, v] of Object.entries(form.json.fields as Record<string, string>)) fd.append(k, v);
+  fd.append('file', f);
+  assert.equal((await b('POST', form.json.url, fd)).status, 204);
+  return b('POST', `/api/admin/orders/${id}/report`, { at: form.json.at, name });
 };
 
 const alice = browser(), bob = browser(), boss = browser(), anon = browser();
@@ -233,12 +239,12 @@ test('보완 요청: 기한 멈춤·고객 화면 기한 숨김, 7일 전엔 그
   assert.equal(h.status, 200);
   assert.equal(h.json.order.hold.at, today());
   assert.equal(h.json.order.due, undefined);
-  // 고객에게 알림톡(기한 = 보완받을 마지막 날, 7일째부터 환불 가능) + 같은 내용 메일, 처리 기록에 남김
-  assert.deepEqual(kakaoOutbox.at(-1), { template: 'VC_HOLD', to: '010-9999-8888', params: { 이름: '앨리스', 프로젝트: h.json.order.name, 요청내용: 'GitHub 초대 수락 안 됨', 기한: addDays(today(), 6) } });
-  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /자료 보완 요청/.test(m.subject) && m.text.includes(addDays(today(), 6) + '까지')));
+  // 고객에게 알림톡(기한 = 보완받을 마지막 날(요청 다음 날부터 7일), 그다음 날부터 환불 가능) + 같은 내용 메일, 처리 기록에 남김
+  assert.deepEqual(kakaoOutbox.at(-1), { template: 'VC_HOLD', to: '010-9999-8888', params: { 이름: '앨리스', 프로젝트: h.json.order.name, 요청내용: 'GitHub 초대 수락 안 됨', 기한: addDays(today(), 7) } });
+  assert.ok(outbox.some(m => m.to === 'alice@example.com' && /자료 보완 요청/.test(m.subject) && m.text.includes(addDays(today(), 7) + '까지')));
   assert.match(h.json.order.log.at(-1).what, /^고객 알림 · 자료 보완 요청 \(알림톡·메일\)/);
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/hold`, { what: '또' })).status, 409);
-  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.pdf'))).status, 409);
+  assert.equal((await sendReport(boss, orderId, 'a.pdf')).status, 409);
   assert.equal((await boss('POST', `/api/admin/orders/${orderId}/refund`, { reason: '보완 요청 후 7일 동안 보완 없음' })).json.field, 'reason');
   const r = await boss('POST', `/api/admin/orders/${orderId}/resume`);
   assert.equal(r.status, 200);
@@ -261,11 +267,16 @@ test('영업일 계산: 보완으로 멈춘 영업일만큼 기한이 밀림', (
   assert.equal(bizDaysBetween('2026.12.24', '2026.12.28'), 1);
 });
 
-test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', async () => {
-  assert.equal((await alice('POST', `/api/admin/orders/${orderId}/report`, pdf())).status, 403);
-  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.pdf', 'MZ fake'))).status, 400);
-  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('a.exe'))).status, 400);
-  const r = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서.pdf'));
+test('보고서: 종류 제한 없이 올리면 전달완료, 주인·관리자만 받음', async () => {
+  assert.equal((await sendReport(alice, orderId)).status, 403);
+  assert.equal((await sendReport(boss, orderId, 'a.pdf', 'MZ fake')).status, 400);
+  // 이름만 .pdf 인 파일은 거절(위), 빈 파일·한도 초과·안 올린 파일·잘못된 번호도 거절
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report/upload`, { name: 'a.pdf', size: 0 })).status, 400);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report/upload`, { name: 'a.pdf', size: 501 * 1048576 })).status, 413);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, { at: '1700000000000', name: 'a.pdf' })).status, 400);
+  assert.equal((await boss('POST', `/api/admin/orders/${orderId}/report`, { at: '../../x', name: 'a.pdf' })).status, 400);
+  assert.equal((await db.get('orders', orderId))!.status, 'prep');
+  const r = await sendReport(boss, orderId, '카페_진단보고서.pdf');
   assert.equal(r.status, 200);
   assert.equal(r.json.order.status, 'done');
   assert.equal(r.json.order.purgeDue, addDays(today(), PURGE_DAYS));
@@ -286,12 +297,18 @@ test('보고서: PDF만, 올리면 전달완료, 주인·관리자만 받음', a
   const o = await db.get('orders', orderId);
   assert.equal(o!.log.at(-2)!.by, 'boss@novalink.kr'); // 마지막은 고객 알림(시스템)
   // 잘못 올린 파일 바꾸기: 전달일은 그대로, 기록 남김
-  const again = await boss('POST', `/api/admin/orders/${orderId}/report`, pdf('카페_진단보고서_수정.pdf'));
+  const again = await sendReport(boss, orderId, '카페_진단보고서_수정.pdf');
   assert.equal(again.status, 200);
   assert.equal(again.json.order.report.name, '카페_진단보고서_수정.pdf');
   assert.equal(again.json.order.done, today());
   assert.match(again.json.order.log.at(-1).what, /^보고서 다시 올림/);
   assert.equal(kakaoOutbox.length, sentBefore); // 다시 올리기는 알리지 않음
+  // PDF 가 아닌 파일: 브라우저에서 열지 않고 내려받기만 (HTML 이 우리 주소에서 실행되지 않게)
+  const html = await sendReport(boss, orderId, '보고서.html', '<script>1</script>');
+  assert.equal(html.status, 200);
+  const dl3 = await alice('GET', `/api/orders/${orderId}/report`);
+  assert.equal(dl3.res.headers.get('content-type'), 'application/octet-stream');
+  assert.match(dl3.res.headers.get('content-disposition')!, /^attachment; /);
 });
 
 test('환불: 사유 확인, 자료 낸 뒤에는 "제출 전" 사유 불가, 두 번 안 됨', async () => {
@@ -647,7 +664,7 @@ test('탈퇴 뒤 같은 이메일로 새로 가입해도 예전 주문·보고�
   await cu('POST', `/api/orders/${id}/mock-pay`);
   assert.equal((await cu('POST', `/api/orders/${id}/submit`, { url: 'https://leave.app', db: 'no', agree: true })).status, 200);
   const boss2 = await bossLogin();
-  assert.equal((await boss2('POST', `/api/admin/orders/${id}/report`, pdf())).status, 200);
+  assert.equal((await sendReport(boss2, id)).status, 200);
   assert.equal((await cu('POST', '/api/auth/withdraw', { password: 'abc12345!', agree: true })).status, 200);
   const o = (await db.get('orders', id))!;
   assert.equal(o.email, '');
@@ -662,9 +679,9 @@ test('탈퇴 뒤 같은 이메일로 새로 가입해도 예전 주문·보고�
   assert.equal(a.member, false);
   // 보고서 파일은 탈퇴 때 지움(개인정보처리방침: 탈퇴할 때까지), 기록엔 남김. 탈퇴한 신청엔 다시 올릴 수 없음
   assert.equal(o.report, undefined);
-  assert.equal(await files.get(`reports/${id}.pdf`), null);
+  assert.equal(await files.get(`reports/${id}`), null);
   assert.ok(o.log.some(l => /보고서 파일 삭제 \(회원 탈퇴/.test(l.what)));
-  assert.equal((await boss2('POST', `/api/admin/orders/${id}/report`, pdf())).status, 409);
+  assert.equal((await sendReport(boss2, id)).status, 409);
 });
 
 test('결제 결과: 승인됐는데 주문 정보가 다르면 바로 취소, 같은 결과가 동시에 두 번 와도 승인은 한 번·둘 다 성공 화면', async () => {
