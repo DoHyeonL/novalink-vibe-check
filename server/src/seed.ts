@@ -11,8 +11,8 @@ if (config.db !== 'file') throw new Error('샘플 데이터는 개발용 파일 
 
 const D = 'demo@novalink.kr';
 const t = today();
-await db.put('users', D, { email: D, name: '김데모', phone: '010-1234-5678', pw: await hashPassword('demo1234!'), marketing: false, createdAt: stamp() });
-await db.put('users', 'admin@novalink.kr', { email: 'admin@novalink.kr', name: '관리자', phone: '010-0000-0000', pw: await hashPassword('admin1234!'), marketing: false, createdAt: stamp() });
+await db.put('users', D, { email: D, name: '김데모', phone: '010-1234-5678', pw: await hashPassword('demo1234!'), createdAt: stamp() });
+await db.put('users', 'admin@novalink.kr', { email: 'admin@novalink.kr', name: '관리자', phone: '010-0000-0000', pw: await hashPassword('admin1234!'), createdAt: stamp() });
 
 const base = { email: D, amount: 121000, method: '카드', tax: '없음', worries: [] as string[], applicant: { name: '김데모', email: D, phone: '010-1234-5678' } };
 const L = (day: string, by: string, what: string) => ({ at: day + ' 10:00', by, what });

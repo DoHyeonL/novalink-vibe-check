@@ -17,7 +17,7 @@ const { config } = await import('../src/config.ts');
 const { db } = await import('../src/db.ts');
 const { runPurge, purge } = await import('../src/orders.ts');
 const { files } = await import('../src/files.ts');
-const { seal, open } = await import('../src/secret.ts');
+const { seal, open, payMark, checkPayMark } = await import('../src/secret.ts');
 const { authorization } = await import('../src/s3.ts');
 const { addDays, addBizDays, bizDaysBetween, dueDay, today, PURGE_DAYS } = await import('../src/days.ts');
 
@@ -150,6 +150,18 @@ test('결제 결과: 금액이 다르거나 실패면 결제완료로 안 바뀜
   assert.equal((await db.get('orders', orderId))!.status, 'pending');
   r = await post({ authResultCode: '0000', orderId, amount: '121000', tid: 'T1' });
   assert.match(r.headers.get('location')!, /\?order=NL-.*#pay-done$/);
+  // 돌아온 주소의 확인 표시: 맞는 표시일 때만 결제됨, 주인의 로그인이 있을 때만 mine 이고 한 번만
+  const q = new URL(r.headers.get('location')!).searchParams, order = q.get('order')!, paid = q.get('paid')!;
+  const check = async (b: ReturnType<typeof browser>, d: object) => (await b('POST', '/api/orders/pay/check', d)).json;
+  assert.deepEqual(await check(anon, { order, paid }), { paid: true, mine: false });
+  assert.deepEqual(await check(bob, { order, paid }), { paid: true, mine: false });
+  assert.deepEqual(await check(alice, { order, paid }), { paid: true, mine: true });
+  assert.deepEqual(await check(alice, { order, paid }), { paid: true, mine: false });
+  const no = { paid: false, mine: false };
+  assert.deepEqual(await check(alice, { order }), no);
+  assert.deepEqual(await check(alice, { order: 'NL-OTHER', paid }), no);
+  assert.deepEqual(await check(alice, { order, paid: paid.slice(0, -1) + (paid.endsWith('0') ? '1' : '0') }), no);
+  assert.equal(checkPayMark(payMark(order, Date.now() - 11 * 60_000), order), false); // 10분이 지난 표시
   const o = await db.get('orders', orderId);
   assert.equal(o!.status, 'paid');
   assert.equal(o!.paid, today());

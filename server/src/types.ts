@@ -8,7 +8,6 @@ export interface UserDoc {
   phone: string;
   /** scrypt 해시 (원래 비밀번호는 어디에도 남지 않음) */
   pw: string;
-  marketing: boolean;
   createdAt: string;
 }
 

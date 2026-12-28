@@ -195,14 +195,11 @@ export function checkout(): void {
    실서비스: 나이스페이 결제창 → 돌아오는 주소(서버) → 서버가 승인 API로 금액·주문을 확인한 뒤에만 주문을 만들고
    성공이면 #pay-done, 실패·취소면 #pay-fail 로 보냄. 화면은 서버가 확인한 결과만 보여 줌 */
 
-/** 결제 완료: 방금 결제한 신청. 나이스페이에서 돌아오면 서버가 /?order=주문번호#pay-done 으로 보냄 */
+/** 결제 완료: 방금 결제한 신청. 나이스페이에서 돌아오면 서버가 /?order=주문번호&paid=확인표시#pay-done 으로 보냄 */
 export function payDone(): void {
-  if (!need('mypage')) return;
-  const q = new URLSearchParams(location.search).get('order');
-  if (q) {
-    ui.sel = q;
-    history.replaceState(null, '', location.pathname + location.hash); // 새로고침해도 주소에 주문번호가 남지 않게
-  }
+  if (S.payOrder) { ui.sel = S.payOrder; S.payOrder = null; } // 결제창에서 돌아온 주문 (주소에서는 store.ts 가 이미 지움)
+  if (!need('pay-done')) return; // 로그인하면 다시 이 화면으로
+  S.paidBack = false;
   if (S.loadFail) { view.innerHTML = `<div class="auth">${loadFailed()}</div>`; return; }
   const p = myProjects().find(x => x.id === ui.sel);
   if (!p) { go('mypage'); return; }
@@ -227,7 +224,7 @@ export function bankInfo(id: string, name: string, depositor: string, due: strin
 /** 결제 실패·취소 (실서비스는 결제대행사가 준 사유를 짧게 보여 줌, 내부 오류 코드는 숨김) */
 export function payFail(): void {
   view.innerHTML = `<div class="auth pay"><h1>결제가 완료되지 않았습니다</h1>
-  <p class="pay-p">결제를 취소했거나 카드사 승인이 되지 않았습니다. 돈은 빠져나가지 않았으니 다시 시도해 주세요.</p>
+  <p class="pay-p">결제를 취소했거나 카드사 승인이 되지 않았습니다. 카드 승인 문자를 받으셨다면 다시 결제하지 말고 아래 연락처로 알려 주세요.</p>
   <button class="btn full" data-buy>다시 결제하기</button>
   <p class="pay-q">같은 문제가 계속되면 070-7537-0823 또는 connect@novalink.co.kr 로 알려 주세요.</p></div>`;
 }

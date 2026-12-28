@@ -18,6 +18,10 @@ export const S = {
   meFail: false,
   /** 지금 화면의 목록을 받아 오지 못함 → 빈 목록 대신 「불러오지 못했습니다」 */
   loadFail: false,
+  /** 결제창에서 돌아온 주문번호 (결제 완료 화면이 읽고 비움) */
+  payOrder: null as string | null,
+  /** 서버가 확인한 결제에서 돌아왔는데 로그인이 안 돼 있음 → 로그인 화면이 결제 완료를 알려 줌 */
+  paidBack: false,
 };
 
 /** 로그인한 회원 (없으면 undefined) */
@@ -53,16 +57,39 @@ export const loadMe = async (): Promise<void> => {
   if (S.user || S.meFail) sessionStorage.setItem(TAB, '1');
 };
 
+/* 결제창에서 돌아온 주소(/?order=주문번호&paid=확인표시#pay-done). 읽자마자 주소에서 지워요:
+   새로고침·공유·광고 픽셀(메타가 주소를 읽음)에 주문번호가 남지 않게 */
+let payMark = '';
+const takePayReturn = (): void => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('order')) return;
+  S.payOrder = q.get('order');
+  payMark = q.get('paid') || '';
+  q.delete('order');
+  q.delete('paid');
+  const rest = q.toString();
+  history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+};
+
 /** 사이트를 열 때: 회원 정보를 받고, 이 탭에서 로그인한 게 아니면(탭을 닫았다 다시 연 경우) 로그아웃 */
 export const startMe = async (): Promise<void> => {
+  takePayReturn();
   const r = await be.me();
   S.meFail = !r.ok;
   if (!r.ok) return;
   const u = r.user;
-  if (u && !sessionStorage.getItem(TAB) && !(await otherTab())) {
-    await be.logout();
-    S.user = null;
-    return;
+  const closed = !!u && !sessionStorage.getItem(TAB) && !(await otherTab());
+  if (!u || closed) {
+    // 방금 결제하고 새 탭·다른 브라우저 앱으로 돌아온 경우: 주인의 로그인이 남아 있으면 그대로 두고, 없으면 로그인 화면이 결제 완료를 알려 줌
+    const c = payMark && S.payOrder ? await be.payCheck(S.payOrder, payMark) : null;
+    payMark = '';
+    S.paidBack = !!c?.ok && c.paid;
+    if (!(closed && c?.ok && c.mine)) {
+      if (closed) await be.logout();
+      S.user = null;
+      return;
+    }
+    S.paidBack = false;
   }
   S.user = u;
   if (u) sessionStorage.setItem(TAB, '1');

@@ -240,6 +240,8 @@ function bindMaterials(p: Project): void {
   const zst = $('zst');
   const stop = () => { job?.abort(); if (uploading === job) uploading = null; job = null; };
   const ZIP_FAIL = '올리다가 끊겼어요. 인터넷 연결을 확인하고 "다시 올리기"를 눌러 주세요.';
+  /** 지금 보여 줄 실패 이유 (연결 끊김이 아니라 거절된 것이면 그 이유) */
+  let zipFail = ZIP_FAIL;
   const startUpload = () => {
     const f = zip!;
     stop();
@@ -265,16 +267,17 @@ function bindMaterials(p: Project): void {
       zipState = 'done';
       zst.hidden = true; // 다 올라가면 진행률은 치움
       if (tried) validate();
-    }, () => {
+    }, (e: unknown) => {
       if (job !== me) return; // 다른 파일로 바꾸거나 빼서 취소한 경우
       job = null;
       if (uploading === me) uploading = null;
       if (!zst.isConnected) return;
       zipState = 'fail';
+      zipFail = e instanceof Refused ? e.message : ZIP_FAIL;
       zst.className = 'zst bad';
       zst.innerHTML = '<button type="button" class="btn sm ghost" id="zre">다시 올리기</button>';
       $('zre').onclick = startUpload;
-      fieldErr(m4, ZIP_FAIL);
+      fieldErr(m4, zipFail);
     });
   };
   const showZip = () => {
@@ -345,7 +348,7 @@ function bindMaterials(p: Project): void {
   };
   const dbIs = (k: string) => fd().get('db') === k;
   const checks: [HTMLElement, () => string, string?][] = [
-    [m4, () => (!zip ? '' : zipState === 'up' ? 'ZIP 파일을 올리고 있어요. 다 올라간 뒤에 제출해 주세요.' : zipState === 'fail' ? ZIP_FAIL : ''), 'zip'],
+    [m4, () => (!zip ? '' : zipState === 'up' ? 'ZIP 파일을 올리고 있어요. 다 올라간 뒤에 제출해 주세요.' : zipState === 'fail' ? zipFail : ''), 'zip'],
     [m5, () => { if (!v(m5)) return ''; const r = checkRepo(v(m5)); return r.ok ? secret(v(m5)) : r.msg; }, 'git'],
     [m1, () => { if (!v(m1)) return ''; const r = checkUrl(v(m1)); return r.ok ? secret(v(m1)) : r.msg; }, 'none'],
     [$('e-cm'), () => (zip || v(m5) || v(m1) ? '' : 'ZIP 파일, GitHub 주소, 서비스 주소 중 하나 이상 보내 주세요.')],
@@ -450,6 +453,10 @@ export function discard(): void {
 // 자료 보내기 폼에 적던 내용이 있거나 올리는 중이면 창을 닫거나 새로고침할 때 브라우저가 한 번 물어봄
 addEventListener('beforeunload', e => { if (uploading || document.querySelector('#ff[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
 
+/** 연결은 됐는데 서버·저장소가 받지 않음. 문구를 고객에게 그대로 보여 줌 */
+class Refused extends Error {}
+const NOT_SAVED = '파일을 올리지 못했습니다. "다시 올리기"를 눌러 주세요.';
+
 /* ───── ZIP 올리기 (고르는 즉시. 진행률·끊기면 다시 올리기는 bindMaterials) ─────
    실서비스: 서버(POST /api/orders/:id/upload)에서 올릴 곳(S3 서명 양식)을 받아 브라우저가 S3로 바로 올림. 1GB는 몇 분 걸릴 수 있음
    데모: 서버가 없어 같은 화면을 흉내만 냄(초당 약 40MB). 인터넷이 끊기면(navigator.onLine) 실패로 보여 줌
@@ -477,7 +484,7 @@ function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { d
     body: JSON.stringify({ name: f.name, size: f.size }), signal: ctl.signal,
   }).then(async r => {
     if (r.status === 401) dispatchEvent(new Event(EXPIRED));
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'upload-form');
+    if (!r.ok) throw new Refused((await r.json().catch(() => ({}))).error || NOT_SAVED);
     const { url, fields } = await r.json() as { url: string; fields: Record<string, string> };
     const fd = new FormData();
     for (const [k, v] of Object.entries(fields)) fd.append(k, v);
@@ -487,7 +494,7 @@ function uploadZip(p: Project, f: File, onProgress: (frac: number) => void): { d
       x.open('POST', url);
       // 보내는 양에는 서명 칸도 들어 있어 파일 크기가 아니라 전체(e.total)로 나눔
       x.upload.onprogress = e => onProgress(e.lengthComputable ? Math.min(1, e.loaded / e.total) : 0);
-      x.onload = () => (x!.status >= 200 && x!.status < 300 ? ok() : fail(new Error('status ' + x!.status)));
+      x.onload = () => (x!.status >= 200 && x!.status < 300 ? ok() : fail(new Refused(NOT_SAVED)));
       x.onerror = x.ontimeout = x.onabort = () => fail(new Error('network'));
       x.send(fd);
     });

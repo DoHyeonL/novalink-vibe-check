@@ -18,7 +18,7 @@ if (!email.ok || !name.ok || !phone.ok) {
   if (!config.adminEmails.includes(email.value)) stop(`${email.value} 이 ADMIN_EMAILS 에 없어요. .env 에 먼저 넣어 주세요.`);
   const ABC = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const pw = Array.from({ length: 16 }, () => ABC[randomInt(ABC.length)]).join('') + '-7a';
-  const made = await db.create('users', email.value, { email: email.value, name: name.value, phone: phone.value, pw: await hashPassword(pw), marketing: false, createdAt: stamp() });
+  const made = await db.create('users', email.value, { email: email.value, name: name.value, phone: phone.value, pw: await hashPassword(pw), createdAt: stamp() });
   if (!made) stop(`${email.value} 계정이 이미 있어요. 바꾸지 않았어요.`);
   console.log(`관리자 계정을 만들었어요: ${email.value}\n임시 비밀번호: ${pw}\n로그인한 뒤 회원 정보에서 비밀번호를 바꿔 주세요.`);
   process.exit(0);
