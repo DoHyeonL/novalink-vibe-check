@@ -17,7 +17,7 @@ export const heroHtml = (): string => `<section class="hz" data-view-end="view1"
 </div>
 <div class="rep${SCAN ? '' : ' still'}" id="heroScan">
 <div class="hs-app" aria-hidden="true">
-<img class="hs-w1" src="/hero-app-pilates.webp" srcset="/hero-app-pilates-2x.webp 2x" alt="" width="417" height="301" loading="lazy">
+<img class="hs-w1" src="/hero-app-pilates.webp?v=2" srcset="/hero-app-pilates-2x.webp?v=2 2x" alt="" width="417" height="301" loading="lazy">
 <img class="hs-w2" src="/hero-app-class.webp" srcset="/hero-app-class-2x.webp 2x" alt="" width="407" height="288" loading="lazy">
 <img class="hs-m1" src="/hero-app-study.webp" srcset="/hero-app-study-2x.webp 2x" alt="" width="191" height="349" loading="lazy">
 <img class="hs-m2" src="/hero-app-mbti.webp" srcset="/hero-app-mbti-2x.webp 2x" alt="" width="183" height="336" loading="lazy">
