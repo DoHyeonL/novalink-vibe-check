@@ -15,19 +15,20 @@ export const processHtml = (): string => `<section class="band soft" data-view-e
 </ol></div>
 </section>`;
 
-/** 섹션에 들어올 때마다: 회색 연결선이 1번부터 3번까지 이어서 파랗게 물들고, 닿으면 3번이 켜짐 (움직임은 styles.css .tl-wait·.tl-run) */
+let lit = false; // 한 번 켜졌으면 다른 화면에 다녀와도 켜진 채로
+
+/** 섹션에 처음 들어올 때 한 번: 회색 연결선이 1번부터 3번까지 이어서 파랗게 물들고, 닿으면 3번이 켜짐. 그 뒤로는 계속 켜져 있음 (움직임은 styles.css .tl-wait·.tl-run) */
 export function initProcess(): void {
   const tl = document.querySelector<HTMLElement>('.tl');
-  if (!tl || reducedMotion() || !window.IntersectionObserver) return; // 이때는 다 켜진 모습 그대로
-  const last = tl.lastElementChild as HTMLElement;
+  if (!tl || lit || reducedMotion() || !window.IntersectionObserver) return; // 이때는 다 켜진 모습 그대로
   tl.classList.add('tl-wait');
-  new IntersectionObserver(([e]) => {
-    if (e.intersectionRatio >= 0.4) {
-      // 모바일 세로 선은 3번 아래까지 이어져 있어(목록 끝에서 20px 위), 파랑은 3번에서 멈추게
-      if (matchMedia('(max-width:600px)').matches) tl.style.setProperty('--tl-b', `${last.offsetHeight - 20}px`);
-      else tl.style.removeProperty('--tl-b');
-      tl.classList.replace('tl-wait', 'tl-run');
-    }
-    else if (!e.isIntersecting) tl.classList.replace('tl-run', 'tl-wait'); // 완전히 벗어나면 꺼 두고 다음에 다시
-  }, { threshold: [0, 0.4] }).observe(tl);
+  // 다 켜지면 움직임을 떼어 냄 → 화면 폭이 바뀌어도 다시 재생되지 않음
+  tl.addEventListener('animationend', e => { if (e.animationName === 'tlRing') tl.classList.remove('tl-run'); });
+  const io = new IntersectionObserver(([e]) => {
+    if (e.intersectionRatio < 0.4) return;
+    io.disconnect();
+    lit = true;
+    tl.classList.replace('tl-wait', 'tl-run');
+  }, { threshold: 0.4 });
+  io.observe(tl);
 }
