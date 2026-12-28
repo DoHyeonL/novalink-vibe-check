@@ -78,6 +78,11 @@ export const DB_SHAPE = {
 export const ZIP_MAX_MB = 1024;
 /** 메타 픽셀 ID (공개 값, 공홈·해커톤과 같은 픽셀). 화면 site/src/lib/pixel.ts · 서버 server/src/metaCapi.ts */
 export const META_PIXEL_ID = '1089441320724054';
+/** Microsoft Clarity 프로젝트 ID. 공홈(novalink-web lib/site.ts)과 같은 프로젝트라 Clarity 에서 주소(vibe.novalink.co.kr)로 걸러 봄. 공개되는 값, 비우면 꺼짐 */
+export const CLARITY_ID: string = 'yt9io8szm0';
+/** 구글 애널리틱스(GA4)·구글 광고 태그 ID. 공홈과 같음. 공개되는 값 */
+export const GA_ID = 'G-JFFG230CJT';
+export const GOOGLE_ADS_ID = 'AW-18441906811';
 /** 화면·오류 문구에 쓰는 한도 표기 (1024 → 1GB) */
 export const ZIP_MAX_TEXT = ZIP_MAX_MB >= 1024 && ZIP_MAX_MB % 1024 === 0 ? `${ZIP_MAX_MB / 1024}GB` : `${ZIP_MAX_MB}MB`;
 

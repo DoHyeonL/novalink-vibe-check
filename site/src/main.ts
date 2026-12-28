@@ -11,6 +11,8 @@ import { leave, mustAsk, discard, mailForm } from './pages/mypage';
 import { EXPIRED } from './api/backend';
 import { captureVisit } from './lib/visit';
 import { initPixel, loadPixel, pixelClick } from './lib/pixel';
+import { loadClarity } from './lib/clarity';
+import { loadGoogle } from './lib/google';
 
 captureVisit(); // 유입 경로 (진단 신청 때 같이 보냄 → 구글 시트)
 initPixel(); // 메타 픽셀 (운영 도메인에서만)
@@ -121,4 +123,4 @@ addEventListener(EXPIRED, () => {
 });
 // 로그인 상태부터 확인한 뒤 첫 화면을 그림 (서버 쿠키 → 회원 정보. 탭을 닫았다 다시 열었으면 로그아웃, store.ts startMe)
 initHeader();
-startMe().then(render).then(loadPixel);
+startMe().then(render).then(() => { loadPixel(); loadGoogle(); loadClarity(); });
