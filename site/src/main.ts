@@ -2,7 +2,8 @@
 // 버튼은 data-route(화면 이동) · data-scroll(홈 섹션으로) · data-buy(진단 신청) · data-open(프로젝트 열기) · data-tab(마이페이지 탭) · data-act(그 밖의 동작)
 import { be, S, startMe } from './store';
 import { initHeader } from './lib/header';
-import { modal, ui, go, render, openDetail, closeDetail } from './router';
+import { route, urlOf, fromHash } from './lib/route'; // 예전 #주소를 먼저 바꾸도록 다른 화면 코드보다 위에
+import { modal, ui, go, nav, render, openDetail, closeDetail } from './router';
 import { SUPABASE_SQL } from './shared/data';
 import { initHomeEvents } from './home/home';
 import { reducedMotion } from './lib/util';
@@ -72,7 +73,7 @@ function run(t: HTMLElement): void {
   } else if (d.scroll) {
     const id = d.scroll;
     const s = () => document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
-    if ((location.hash.slice(1) || 'home') !== 'home') { go('home'); setTimeout(s, 50); }
+    if (route() !== 'home') { go('home'); setTimeout(s, 50); }
     else s();
   } else if (t.hasAttribute('data-buy')) go('checkout');
   else if (d.open) { ui.sel = d.open; openDetail(); void render().then(() => window.scrollTo(0, 0)); }
@@ -83,27 +84,22 @@ function run(t: HTMLElement): void {
 document.addEventListener('keydown', e => { // 신청·결제를 보내는 중인 창(data-lock)은 Esc 로 닫지 않음 → 끝난 줄 알고 다시 누르지 않게
   if (e.key === 'Escape' && modal.innerHTML && !modal.querySelector('[data-lock]')) modal.innerHTML = ''; });
 
-// 브라우저 뒤로 가기도 같은 확인. 머무르기로 하면 주소를 되돌림
-/** 지금 화면 주소. 홈은 #home 이 지워지므로 '' 와 같게 봄 */
-const hashNow = () => (location.hash === '#home' ? '' : location.hash);
-let here = hashNow(), back = false;
-addEventListener('hashchange', () => {
-  if (back) { back = false; return; }
-  if (mustAsk()) {
-    const to = location.hash;
-    back = true;
-    location.hash = here || 'home'; // 묻는 동안은 지금 화면 그대로
-    leave(() => (location.hash = to));
+// 브라우저 뒤로·앞으로 가기도 같은 확인
+addEventListener('popstate', () => {
+  fromHash();
+  const to = route();
+  if (to !== nav.here) {
+    if (mustAsk()) { // 묻는 동안은 지금 화면 주소로 되돌려 두고, 나가기로 하면 이동
+      history.pushState(null, '', urlOf(nav.here));
+      leave(() => go(to));
+      return;
+    }
+    nav.here = to;
+    void render();
     return;
   }
-  here = hashNow();
-  void render();
-});
-// 상세 화면에서 뒤로 가기: 주소는 그대로고 열 때 남긴 기록 칸(router.ts openDetail)만 빠짐 → 목록으로.
-// 주소가 바뀌는 뒤로 가기는 위 hashchange 가 처리 (popstate 가 먼저 오므로 here 와 비교해 구분)
-addEventListener('popstate', () => {
-  // back: 위 hashchange 가 "머무르기"로 주소를 되돌리는 중. 되돌리기도 popstate 를 보내서, 무시하지 않으면 확인 창이 두 번 떴어요
-  if (back || hashNow() !== here || history.state?.detail || !(ui.sel || ui.adSel)) return;
+  // 상세 화면에서 뒤로 가기: 주소는 그대로고 열 때 남긴 기록 칸(router.ts openDetail)만 빠짐 → 목록으로
+  if (history.state?.detail || !(ui.sel || ui.adSel)) return;
   if (mustAsk()) {
     // 자료를 적던 중이면 일단 머무르고(기록 칸 다시 남김) 물어본 뒤 나가기로 하면 목록으로
     history.pushState({ detail: 1 }, '', location.href);
@@ -119,7 +115,7 @@ addEventListener(EXPIRED, () => {
   if (!S.user) return; // 이미 로그아웃 상태로 처리함
   S.user = null; S.projects = []; S.admin = []; S.adminOne = null;
   discard(); // 적던 자료·올리던 ZIP 은 이어 갈 수 없으니 묻지 않고 넘어감
-  ui.after = location.hash.slice(1) || 'mypage';
+  ui.after = route() === 'home' ? 'mypage' : route();
   ui.expired = true;
   go('login');
 });

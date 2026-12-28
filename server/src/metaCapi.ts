@@ -36,7 +36,7 @@ async function send(name: string, eventId: string, ad: AdClue | undefined, page:
     event_time: Math.floor(Date.now() / 1000), // 초 단위
     event_id: eventId,
     action_source: 'website',
-    event_source_url: config.publicUrl + (page === 'home' ? '/' : '/#' + page),
+    event_source_url: config.publicUrl + (page === 'home' ? '/' : '/' + page),
     user_data: {
       client_user_agent: ad.ua,
       ...(ad.ip !== 'unknown' && { client_ip_address: ad.ip }),

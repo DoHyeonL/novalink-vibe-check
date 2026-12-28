@@ -73,9 +73,9 @@ export function signup(): void {
   <div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
   <label class="cb"><input type="checkbox" id="all"> <b>전체 동의</b></label>
   <label class="cb"><input type="checkbox" class="ag" id="ag0" data-req> [필수] 만 14세 이상입니다</label>
-  <label class="cb"><input type="checkbox" class="ag" id="ag1" data-req> [필수] 이용약관 동의 <a class="cb-v" href="#terms" target="_blank">보기</a></label>
+  <label class="cb"><input type="checkbox" class="ag" id="ag1" data-req> [필수] 이용약관 동의 <a class="cb-v" href="/terms" target="_blank">보기</a></label>
   <label class="cb"><input type="checkbox" class="ag" id="ag2" data-req> [필수] 개인정보 수집·이용 동의 <button type="button" class="cb-v" data-pv="pv2" aria-expanded="false" aria-controls="pv2">보기</button></label>
-  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>이름, 이메일, 휴대폰 번호, 비밀번호</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="#privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div></div><p class="err" id="e-ag0"></p>
+  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>이름, 이메일, 휴대폰 번호, 비밀번호</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div></div><p class="err" id="e-ag0"></p>
   <button class="btn full" style="margin-top:20px">가입하기</button></form>
   <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
   const nm = $<HTMLInputElement>('nm'), em = $<HTMLInputElement>('em'), ph = $<HTMLInputElement>('ph'),

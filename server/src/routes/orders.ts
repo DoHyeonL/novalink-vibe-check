@@ -138,7 +138,7 @@ orders.post('/pay/return', async c => {
   // 누구나 부를 수 있는 주소라, 형식이 깨진 요청은 오류(운영자 메일) 없이 실패 화면으로만
   const f: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
   const orderId = String(f.orderId ?? ''), tid = String(f.tid ?? '');
-  const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}${ok ? `&paid=${payMark(orderId)}#pay-done` : '#pay-fail'}`, 303);
+  const back = (ok: boolean) => c.redirect(`${config.publicUrl}/${ok ? 'pay-done' : 'pay-fail'}?order=${encodeURIComponent(orderId)}${ok ? `&paid=${payMark(orderId)}` : ''}`, 303);
   if (!orderId) return back(false);
   return back(await oneAtATime(orderId, () => payReturn(orderId, tid, String(f.authResultCode), Number(f.amount))));
 });

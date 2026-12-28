@@ -104,7 +104,7 @@ export function bankInfoMail(o: OrderDoc, site: string): MailBody {
           ['프로젝트', esc(o.name)],
         ]) +
         note(['기한까지 입금이 확인되지 않으면 신청은 자동으로 취소됩니다.', '노바링크는 위 계좌 외의 계좌로 입금을 요청하지 않습니다.']) +
-        button('신청 내역 보기', `${site}/#mypage`),
+        button('신청 내역 보기', `${site}/mypage`),
     }),
   };
 }
@@ -126,7 +126,7 @@ export function paidMail(o: OrderDoc, site: string, goodsName: string): MailBody
       '',
       '이제 마이페이지에서 프로젝트 자료를 보내 주세요. 자료를 보낸 날부터 7영업일 안에 보고서를 전달합니다.',
       '자료를 보내기 전까지는 전액 환불되며, 자료를 보내면 진단이 시작되어 환불할 수 없습니다.',
-      `환불 규정: ${site}/#refund`,
+      `환불 규정: ${site}/refund`,
       ...textFooter,
     ].join('\n'),
     html: layout({
@@ -146,9 +146,9 @@ export function paidMail(o: OrderDoc, site: string, goodsName: string): MailBody
         ]) +
         note([
           '자료를 보내기 전까지는 전액 환불됩니다. 자료를 보내면 진단이 시작되어 환불할 수 없습니다.',
-          `<a href="${esc(site)}/#refund" style="color:${MUTED}">환불 규정 보기</a>`,
+          `<a href="${esc(site)}/refund" style="color:${MUTED}">환불 규정 보기</a>`,
         ]) +
-        button('자료 보내기', `${site}/#mypage`),
+        button('자료 보내기', `${site}/mypage`),
     }),
   };
 }
@@ -161,7 +161,7 @@ export function expiredMail(o: OrderDoc, site: string): MailBody {
     text: [
       `${o.applicant.name}님, ${due}까지 입금이 확인되지 않아 진단 신청(${o.name})이 취소되었습니다.`,
       '이미 입금하셨다면 연락 주세요. 확인 후 바로 처리해 드립니다.',
-      `다시 신청: ${site}/#checkout`,
+      `다시 신청: ${site}/checkout`,
       ...textFooter,
     ].join('\n'),
     html: layout({
@@ -176,7 +176,7 @@ export function expiredMail(o: OrderDoc, site: string): MailBody {
           ['프로젝트', esc(o.name)],
         ]) +
         note([`이미 입금하셨다면 ${esc(BIZ.tel)}로 연락 주세요. 확인 후 바로 처리해 드립니다.`]) +
-        button('다시 신청하기', `${site}/#checkout`),
+        button('다시 신청하기', `${site}/checkout`),
     }),
   };
 }
@@ -230,7 +230,7 @@ export function holdMail(o: OrderDoc, site: string, lastDay: string): MailBody {
           '보완을 기다리는 동안은 보고서 전달 기한이 멈춥니다.',
           `보완할 내용은 전화(${esc(BIZ.tel)})나 카카오톡으로 알려 주시고, 코드 파일은 이 메일에 답장으로 보내 주세요.`,
         ]) +
-        button('요청 내용 보기', `${site}/#mypage`),
+        button('요청 내용 보기', `${site}/mypage`),
     }),
   };
 }
@@ -246,7 +246,7 @@ export function reportMail(o: OrderDoc, site: string): MailBody {
       `전달일: ${o.done}`,
       '',
       '마이페이지에서 보고서를 확인해 주세요. 보고서를 보다 궁금한 점이 생기면 마이페이지 문의하기로 남겨 주세요.',
-      `마이페이지: ${site}/#mypage`,
+      `마이페이지: ${site}/mypage`,
       ...textFooter,
     ].join('\n'),
     html: layout({
@@ -261,7 +261,7 @@ export function reportMail(o: OrderDoc, site: string): MailBody {
           ['전달일', esc(o.done)],
         ]) +
         note(['보고서를 보다 궁금한 점이 생기면 마이페이지 문의하기로 남겨 주세요.']) +
-        button('보고서 보기', `${site}/#mypage`),
+        button('보고서 보기', `${site}/mypage`),
     }),
   };
 }
@@ -297,7 +297,7 @@ export function refundMail(o: OrderDoc, site: string, how: string): MailBody {
           ['환불 방법', esc(how)],
         ]) +
         note([tail]) +
-        button('신청 내역 보기', `${site}/#mypage`),
+        button('신청 내역 보기', `${site}/mypage`),
     }),
   };
 }

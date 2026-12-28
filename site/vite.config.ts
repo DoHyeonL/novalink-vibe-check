@@ -49,7 +49,7 @@ function prerender(site: string): Plugin {
         fileName: 'robots.txt',
         source: `User-agent: *\nAllow: /\n${site ? `\nSitemap: ${site}/sitemap.xml\n` : ''}`,
       });
-      // 화면 이동이 #주소(해시)라 검색엔진에는 주소가 하나예요 → 사이트맵도 첫 화면 하나
+      // 검색에 보일 화면은 홈 하나예요(다른 주소도 같은 index.html 이고 canonical 이 홈) → 사이트맵도 하나
       if (site)
         this.emitFile({
           type: 'asset',

@@ -70,6 +70,6 @@ export function describeVisit(v: Visit, ownHost: string, userAgent = ''): string
   return REFERRER.find(([m]) => m(host))?.[1] ?? host;
 }
 
-/* 처음 들어온 화면(#주소) → 이름 */
+/* 처음 들어온 화면(주소) → 이름 */
 const PAGES: Record<string, string> = { home: '홈', checkout: '진단 신청', login: '로그인', signup: '회원가입', mypage: '마이페이지', terms: '이용약관', privacy: '개인정보처리방침', refund: '환불 규정' };
-export const landingName = (hash?: string) => (hash ? PAGES[hash] ?? hash : '');
+export const landingName = (page?: string) => (page ? PAGES[page] ?? page : '');
