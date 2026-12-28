@@ -242,6 +242,8 @@ export const demo: Backend = {
     logTo(p, CANCEL_BY_USER);
     return later(done());
   },
+  // 체험판은 결제창이 없어 돌아오는 주소도 없음
+  async payCheck() { return { ok: true, paid: false, mine: false }; },
   async refundRequest(id, d) {
     const p = (S.projects[S.session!] || []).find(x => x.id === id);
     if (!p || p.status !== 'paid' || p.refund || p.refundReq) return fail('자료를 내기 전 신청만 환불을 요청할 수 있습니다.');

@@ -13,7 +13,7 @@ import { files } from '../files.ts';
 import { notifyStaff, alertError } from '../mail.ts';
 import { approve, cancel } from '../nicepay.ts';
 import { type Vars, needUser, allow, sha256 } from '../auth.ts';
-import { seal } from '../secret.ts';
+import { seal, payMark, checkPayMark } from '../secret.ts';
 import { adClue } from '../metaCapi.ts';
 import { today, stamp, dueDay } from '../days.ts';
 import { newOrderId, logTo, toCustomer, markPaid, sendBankInfo, oneAtATime, BANK_APPLY, SUBMIT } from '../orders.ts';
@@ -138,9 +138,22 @@ orders.post('/pay/return', async c => {
   // 누구나 부를 수 있는 주소라, 형식이 깨진 요청은 오류(운영자 메일) 없이 실패 화면으로만
   const f: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
   const orderId = String(f.orderId ?? ''), tid = String(f.tid ?? '');
-  const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}#${ok ? 'pay-done' : 'pay-fail'}`, 303);
+  const back = (ok: boolean) => c.redirect(`${config.publicUrl}/?order=${encodeURIComponent(orderId)}${ok ? `&paid=${payMark(orderId)}#pay-done` : '#pay-fail'}`, 303);
   if (!orderId) return back(false);
   return back(await oneAtATime(orderId, () => payReturn(orderId, tid, String(f.authResultCode), Number(f.amount))));
+});
+
+/* 결제를 마치고 새 탭·다른 브라우저 앱으로 돌아왔을 때 화면이 물어보는 곳 (site/src/store.ts startMe).
+   paid: 서버가 붙인 표시가 맞고 정말 결제된 주문인지 → 로그인 화면에 "결제가 완료되었습니다"
+   mine: 이 브라우저에 그 주문 주인의 로그인이 남아 있는지 → 새 탭이어도 로그아웃하지 않음 (표시 하나에 한 번만)
+   여기서 로그인을 시켜 주지는 않아요. 주문 내용도 돌려주지 않음 */
+orders.post('/pay/check', async c => {
+  const b = await body(c);
+  const id = String(b.order ?? ''), mark = String(b.paid ?? '');
+  const o = checkPayMark(mark, id) ? await db.get('orders', id) : null;
+  const paid = !!o && !o.refund && o.status !== 'pending' && o.status !== 'wait';
+  const mine = paid && !!c.var.user && o.email === c.var.user.email && allow('paymark:' + mark, 1, 11 * 60_000);
+  return c.json({ paid, mine });
 });
 
 /** 결제 결과 처리. 결제완료가 됐으면 true */

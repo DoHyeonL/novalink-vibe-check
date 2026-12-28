@@ -52,7 +52,7 @@ export interface Backend {
   /** 로그인한 회원 (안 했으면 user: null). 못 받아 오면 ok:false → 로그아웃으로 보지 않음 */
   me(): Promise<Res<{ user: Me | null }>>;
   login(email: string, password: string): Promise<Res>;
-  signup(d: { name: string; email: string; phone: string; password: string; marketing: boolean }): Promise<Res<{ eventId?: string }>>;
+  signup(d: { name: string; email: string; phone: string; password: string }): Promise<Res<{ eventId?: string }>>;
   logout(): Promise<void>;
   updateMe(name: string, phone: string): Promise<Res>;
   /** check: 바꾸지 않고 지금 비밀번호가 맞는지만 (새 비밀번호가 규칙에 안 맞을 때 오류를 같이 보여 주려고). 바꾸면 모든 로그인이 끊김 */
@@ -73,6 +73,8 @@ export interface Backend {
   /** 신청 → 결제. 성공하면 주문번호: 카드는 결제 완료(실서비스 결제창은 페이지를 떠났다가 #pay-done 으로 돌아옴),
    *  계좌이체는 입금 대기 (입금 안내 메일은 서버가 보냄) */
   order(d: OrderForm): Promise<Res<{ id: string }>>;
+  /** 결제창에서 돌아온 주소의 표시 확인 (paid: 결제된 주문, mine: 이 브라우저에 주인의 로그인이 남아 있음) */
+  payCheck(order: string, paid: string): Promise<Res<{ paid: boolean; mine: boolean }>>;
   /** 입금 전 신청 취소 (무통장입금, 본인) */
   cancel(id: string): Promise<Res>;
   /** 환불 요청 (결제 완료·자료 제출 전, 본인). 계좌이체는 돌려받을 계좌(은행·번호·예금주)도. 관리자가 확인 후 환불 */

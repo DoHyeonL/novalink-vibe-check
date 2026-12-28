@@ -19,7 +19,7 @@ import { stamp } from '../days.ts';
 export const account = new Hono<{ Variables: Vars }>();
 
 const bad = (field: string, error: string) => ({ field, error });
-const me = (u: NonNullable<Vars['user']>) => ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin, marketing: u.marketing });
+const me = (u: NonNullable<Vars['user']>) => ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin });
 
 /* 가입: 화면과 같은 규칙(validate.ts)으로 서버에서 다시 검사 → 통과한 정리된 값만 저장 */
 account.post('/signup', async c => {
@@ -40,7 +40,7 @@ account.post('/signup', async c => {
   // 없을 때만 만들기: 같은 이메일로 거의 동시에 가입해도 먼저 온 하나만 (뒤의 것이 앞 계정을 덮어쓰지 않게)
   const made = await db.create('users', re.value, {
     email: re.value, name: rn.value, phone: rp.value, pw: await hashPassword(rw.value),
-    marketing: b.marketing === true, createdAt: stamp(),
+    createdAt: stamp(),
   });
   if (!made) return c.json(bad('email', '이미 가입된 이메일입니다.'), 409);
   await startSession(c, re.value);
@@ -73,7 +73,7 @@ account.post('/logout', async c => {
 
 account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null }));
 
-/* 회원 정보 고치기 (이름·휴대폰·마케팅 수신). 이메일은 아이디라 못 바꿈 */
+/* 회원 정보 고치기 (이름·휴대폰). 이메일은 아이디라 못 바꿈 */
 account.put('/me', needUser, async c => {
   const b = await body(c);
   const rn = checkName(String(b.name ?? '')), rp = checkPhone(String(b.phone ?? ''));
@@ -82,7 +82,6 @@ account.put('/me', needUser, async c => {
   const u = (await db.get('users', c.var.user!.email))!;
   u.name = rn.value;
   u.phone = rp.value;
-  if (typeof b.marketing === 'boolean') u.marketing = b.marketing;
   await db.put('users', u.email, u);
   return c.json({ ok: true });
 });

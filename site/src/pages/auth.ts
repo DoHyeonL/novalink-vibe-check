@@ -1,5 +1,5 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
-import { be, me, loadMe } from '../store';
+import { S, be, me, loadMe } from '../store';
 import { view, ui, goReplace } from '../router';
 import { $, esc } from '../lib/util';
 import { pixelSignup } from '../lib/pixel';
@@ -30,7 +30,9 @@ const signedIn = (): boolean => {
 export function login(): void {
   if (signedIn()) return;
   // 로그인이 끝나 이리로 온 경우(main.ts EXPIRED)는 안내 문장만 바꿔 한 번 보여 줌
-  const intro = ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
+  // 결제하고 다른 탭·브라우저 앱으로 돌아온 경우는 결제가 됐다는 것부터 알려 줌 (다시 결제하지 않게)
+  const intro = S.paidBack && ui.after === 'pay-done' ? '결제가 완료되었습니다. 로그인하면 신청 내역을 볼 수 있습니다.'
+    : ui.expired ? '로그인 시간이 지났습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.' : '진단 신청과 진행 상황 확인을 위해 로그인해 주세요.';
   ui.expired = false;
   view.innerHTML = `<div class="auth"><h1>로그인</h1><p style="color:var(--mut);margin-top:8px">${intro}</p>
   <form id="f" novalidate><label for="em">이메일</label><input id="em" autocomplete="nl-em" type="email" autocapitalize="off" spellcheck="false" required>
@@ -73,9 +75,7 @@ export function signup(): void {
   <label class="cb"><input type="checkbox" class="ag" id="ag0" data-req> [필수] 만 14세 이상입니다</label>
   <label class="cb"><input type="checkbox" class="ag" id="ag1" data-req> [필수] 이용약관 동의 <a class="cb-v" href="#terms" target="_blank">보기</a></label>
   <label class="cb"><input type="checkbox" class="ag" id="ag2" data-req> [필수] 개인정보 수집·이용 동의 <button type="button" class="cb-v" data-pv="pv2" aria-expanded="false" aria-controls="pv2">보기</button></label>
-  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>이름, 이메일, 휴대폰 번호, 비밀번호</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="#privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div>
-  <label class="cb"><input type="checkbox" class="ag"> [선택] 진단 소식 및 혜택 알림 수신 <button type="button" class="cb-v" data-pv="pv3" aria-expanded="false" aria-controls="pv3">보기</button></label>
-  <div class="pv" id="pv3" hidden><table><tr><th>목적</th><td>진단 소식과 혜택 안내 (이메일·문자)</td></tr><tr><th>항목</th><td>이메일, 휴대폰 번호</td></tr><tr><th>보유 기간</th><td>동의를 철회하거나 탈퇴할 때까지</td></tr></table><p>동의하지 않아도 서비스는 그대로 이용할 수 있고, 언제든 철회할 수 있어요.</p></div></div><p class="err" id="e-ag0"></p>
+  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>이름, 이메일, 휴대폰 번호, 비밀번호</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="#privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div></div><p class="err" id="e-ag0"></p>
   <button class="btn full" style="margin-top:20px">가입하기</button></form>
   <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
   const nm = $<HTMLInputElement>('nm'), em = $<HTMLInputElement>('em'), ph = $<HTMLInputElement>('ph'),
@@ -147,7 +147,7 @@ export function signup(): void {
       return;
     }
     busy(form, true);
-    const r = await be.signup({ name: nm.value, email: em.value, phone: ph.value, password: pw.value, marketing: ags[3].checked });
+    const r = await be.signup({ name: nm.value, email: em.value, phone: ph.value, password: pw.value });
     busy(form, false);
     if (!r.ok) {
       // 서버가 알려 준 칸 아래에 (이미 가입된 이메일 등), 칸이 없으면 동의 칸 아래에

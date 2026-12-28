@@ -99,6 +99,7 @@ export const http: Backend = {
       // 성공하면 나이스페이가 페이지를 서버로 보내므로 여기서는 끝나지 않음
     });
   },
+  payCheck: (order, paid) => call('POST', '/orders/pay/check', { order, paid }),
   cancel: id => call('POST', `/orders/${encodeURIComponent(id)}/cancel`),
   refundRequest: (id, d) => call('POST', `/orders/${encodeURIComponent(id)}/refund-request`, d),
   // ZIP 은 고를 때 이미 올라가 있음 (서버가 저장소에서 실제 크기·형식을 다시 확인)
