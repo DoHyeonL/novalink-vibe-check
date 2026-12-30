@@ -536,7 +536,7 @@ function withdraw(u: Me, ps: Project[]): string {
     <li>신청 내역을 더 이상 볼 수 없고, 진단 보고서 파일도 함께 지워집니다. 필요한 보고서는 탈퇴 전에 저장해 주세요.</li>
     <li>결제·환불 기록은 전자상거래법에 따라 5년 동안 따로 보관한 뒤 지웁니다.</li></ul>
     <input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
-    <label for="wp">비밀번호 확인</label><input id="wp" type="password" autocomplete="current-password"><p class="err" id="e-wp"></p>
+    ${u.noPw ? '' : '<label for="wp">비밀번호 확인</label><input id="wp" type="password" autocomplete="current-password"><p class="err" id="e-wp"></p>'}
     <label class="cb" style="margin-top:16px"><input type="checkbox" id="wc"><span>위 내용을 확인했으며 탈퇴에 동의합니다.</span></label><p class="err" id="e-wc"></p>
     <button class="btn" style="margin-top:20px">탈퇴하기</button></form>`;
 }
@@ -544,24 +544,26 @@ function withdraw(u: Me, ps: Project[]): string {
 function bindWithdraw(): void {
   const f = document.getElementById('wf') as HTMLFormElement | null;
   if (!f) return;
-  limitTyping($<HTMLInputElement>('wp'), LIMITS.password);
+  // 카카오·네이버로만 가입한 회원은 비밀번호 칸이 없음
+  const wp = document.getElementById('wp') as HTMLInputElement | null;
+  if (wp) limitTyping(wp, LIMITS.password);
   f.onsubmit = async e => {
     e.preventDefault();
-    const wp = $<HTMLInputElement>('wp'), wc = $<HTMLInputElement>('wc');
-    const m1 = !wp.value ? '비밀번호를 입력해 주세요.' : '';
+    const wc = $<HTMLInputElement>('wc');
+    const m1 = wp && !wp.value ? '비밀번호를 입력해 주세요.' : '';
     const m2 = wc.checked ? '' : '안내를 확인하고 체크해 주세요.';
-    fieldErr(wp, m1);
+    if (wp) fieldErr(wp, m1);
     fieldErr(wc, m2);
-    if (m1 || m2) { goToError(m1 ? wp : wc); return; }
+    if (m1 || m2) { goToError(m1 && wp ? wp : wc); return; }
     // 회원 정보만 지우고, 결제 기록은 전자상거래법에 따라 따로 보관 (서버가 처리)
     busy(f, true);
-    const r = await be.withdraw(wp.value);
+    const r = await be.withdraw(wp?.value || '');
     busy(f, false);
     if (!r.ok) {
       // 그사이 새 진단이 생겼으면 화면을 다시 그려 목록을 보여 줌
       if ('open' in r && r.open?.length) { void render(); return; }
-      fieldErr(wp, r.error);
-      goToError(wp);
+      fieldErr(wp || wc, r.error);
+      goToError(wp || wc);
       return;
     }
     S.user = null;
@@ -582,11 +584,11 @@ export function mypage(): void {
   let body: string;
   if (ui.tab === 'inquiry') body = inquiry();
   else if (ui.tab === 'account') body = `<h1 style="font-size:28px">회원 정보</h1><form id="af" novalidate style="max-width:440px"><label for="an">이름</label><input id="an" autocomplete="nl-an" type="text" value="${esc(u.name)}"><p class="err" id="e-an"></p><label for="ae">이메일</label><input id="ae" autocomplete="nl-ae" type="email" value="${esc(u.email)}" disabled><label for="ap">휴대폰 번호</label><input id="ap" autocomplete="nl-ap" type="tel" inputmode="numeric" value="${esc(u.phone)}"><p class="err" id="e-ap"></p><button class="btn" style="margin-top:20px">저장</button><div id="am"></div></form>
-  <h2 style="font-size:20px;margin-top:56px">비밀번호 바꾸기</h2><form id="pf" novalidate style="max-width:440px"><input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
+  ${u.noPw ? '' : `<h2 style="font-size:20px;margin-top:56px">비밀번호 바꾸기</h2><form id="pf" novalidate style="max-width:440px"><input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
   <label for="pc">지금 비밀번호</label><input id="pc" type="password" autocomplete="current-password"><p class="err" id="e-pc"></p>
   <label for="pn1">새 비밀번호</label><input id="pn1" type="password" autocomplete="new-password" aria-describedby="h-pn1"><p class="hint" id="h-pn1">${PASSWORD_RULE}</p><p class="err" id="e-pn1"></p>
   <label for="pn2">새 비밀번호 확인</label><input id="pn2" type="password" autocomplete="new-password"><p class="err" id="e-pn2"></p>
-  <button class="btn" style="margin-top:20px">비밀번호 바꾸기</button><div id="pm"></div></form>
+  <button class="btn" style="margin-top:20px">비밀번호 바꾸기</button><div id="pm"></div></form>`}
   ${u.admin ? '' : '<p style="margin-top:56px"><button class="lnk" data-tab="withdraw" style="font-size:14px;color:var(--mut);padding:4px 0">회원 탈퇴</button></p>'}`;
   else if (S.loadFail) body = loadFailed();
   else if (ui.tab === 'withdraw') body = withdraw(u, ps);

@@ -119,6 +119,12 @@ footer{background:#0E0E0E;color:#9A9A96;font-size:13px;padding:56px 0 48px}
 /* forms & app views */
 .auth{max-width:440px;margin:0 auto;padding:clamp(48px,8vw,88px) 24px} /* 좌우 24px = 헤더 로고·다른 화면과 같은 선 */
 .auth h1{font-size:32px;line-height:1.25}
+/* 간편 로그인 두 칸 (카카오 | 네이버) */
+.soc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.soc button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 12px;border:0;border-radius:999px;font-family:inherit;font-size:16px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer}
+.soc svg{width:18px;height:18px;flex:none}.soc-kakao{background:#FEE500;color:rgba(0,0,0,.85)}.soc-kakao svg{fill:#000}.soc-kakao:hover{background:#F5DC00}
+.soc-naver{background:#03C75A;color:#fff}.soc-naver svg{width:14px;height:14px;fill:#fff}.soc-naver:hover{background:#02B350}
+.soc button:only-child{grid-column:1/-1} /* 하나만 켜져 있으면 전체 폭 */
 label{display:block;font-size:14px;font-weight:600;margin:18px 0 6px}
 input[type=text],input[type=email],input[type=password],input[type=tel],input[type=url],textarea,select{width:100%;min-height:50px;border:1px solid var(--ln);border-radius:12px;padding:12px 14px;font-family:inherit;font-size:16px;line-height:1.4;background:var(--card);color:var(--ink)}
 textarea{min-height:96px;resize:vertical}

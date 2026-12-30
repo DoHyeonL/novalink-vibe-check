@@ -1381,3 +1381,127 @@ test('오류 메일은 하루 30통까지, 결제·환불 오류는 상한과 �
   await alertError('시험', new Error('다음 날 오류'));
   assert.equal(outbox.length - start, ALERTS_PER_DAY + 2);
 });
+
+/* ───── 간편 로그인 (카카오·네이버 응답은 흉내) ───── */
+const social = async (t: any, who: Record<string, any>) => {
+  (await import('../src/auth.ts')).clearHits('signup:unknown'); // 앞 테스트들이 쓴 가입 횟수(1시간 10번) 비우기
+  for (const p of ['kakao', 'naver'] as const) Object.assign(config.social[p], { id: p + '-id', secret: p + '-secret' });
+  t.after(() => { for (const p of ['kakao', 'naver'] as const) Object.assign(config.social[p], { id: '', secret: '' }); });
+  const calls: { url: string; body: string }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, o: any = {}) => {
+    calls.push({ url: String(url), body: String(o.body ?? '') });
+    if (url.endsWith('/token')) return Response.json({ access_token: 'at', refresh_token: 'rt' });
+    if (url.endsWith('/unlink')) return Response.json({ id: 1 });
+    return Response.json(who.kakao && url.includes('kakao') ? who.kakao : { response: who.naver });
+  });
+  const jar = new Map<string, string>();
+  const req = async (method: string, url: string, body?: unknown) => {
+    const r = await app.request(url, { method, body: body ? JSON.stringify(body) : undefined, headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: [...jar].map(([k, v]) => k + '=' + v).join('; ') } });
+    for (const c of r.headers.getSetCookie()) { const [, k, v] = c.match(/^([^=]+)=([^;]*)/)!; if (v) jar.set(k, v); else jar.delete(k); }
+    return { status: r.status, to: r.headers.get('location') || '', json: r.headers.get('content-type')?.includes('json') ? ((await r.json()) as any) : null };
+  };
+  const login = async (p: string) => {
+    const state = new URL((await req('GET', '/api/auth/' + p)).to).searchParams.get('state');
+    return (await req('GET', `/api/auth/${p}/callback?code=c&state=${state}`)).to.replace(ORIGIN, '');
+  };
+  return { req, login, jar, calls };
+};
+const kakaoUser = (id: number, email: string, verified = true) => ({ kakao: { id, kakao_account: { email, is_email_valid: true, is_email_verified: verified } } });
+
+test('카카오: 처음이면 이름·휴대폰·동의로 가입, 다음부터 바로 로그인, 탈퇴하면 연결도 끊음', async t => {
+  const k = await social(t, kakaoUser(77, 'kko@example.com'));
+  assert.equal(await k.login('kakao'), '/signup?social=join');
+  assert.deepEqual((await k.req('GET', '/api/auth/social/pending')).json, { provider: 'kakao', email: 'kko@example.com', name: '', phone: '', exists: false });
+  assert.equal((await k.req('POST', '/api/auth/social/join', { name: '이도현', phone: '010-1234-5678', agree: { age: true } })).json.field, 'agree');
+  assert.equal((await k.req('POST', '/api/auth/social/join', { name: '이도현', phone: '01099990001', agree })).status, 201);
+  const u = (await db.get('users', 'kko@example.com'))!;
+  assert.equal(u.kakaoId, '77');
+  assert.ok(!JSON.stringify(u).includes('"rt"')); // 토큰은 암호문으로만
+  assert.equal((await k.req('GET', '/api/auth/me')).json.user.noPw, true);
+  // 비밀번호가 없는 계정은 빈 비밀번호로도 로그인 안 됨
+  assert.equal((await browser()('POST', '/api/auth/login', { email: 'kko@example.com', password: '' })).status, 401);
+  k.jar.clear();
+  assert.equal(await k.login('kakao'), '/login?social=ok');
+  assert.equal((await k.req('GET', '/api/auth/me')).json.user.email, 'kko@example.com');
+  assert.equal((await k.req('POST', '/api/auth/withdraw', { agree: true })).status, 200);
+  assert.ok(k.calls.some(c => c.url.endsWith('/v1/user/unlink')));
+  assert.equal(await db.get('users', 'kko@example.com'), null);
+});
+
+test('같은 이메일로 가입한 회원이 있으면 비밀번호를 확인해야 연결됨', async t => {
+  await signup(browser(), 'both@example.com');
+  const n = await social(t, { naver: { id: 'nv-1', email: 'both@example.com' } });
+  assert.equal(await n.login('naver'), '/signup?social=join');
+  assert.equal((await n.req('GET', '/api/auth/social/pending')).json.exists, true);
+  assert.equal((await n.req('GET', '/api/auth/me')).json.user, null); // 아직 로그인 아님
+  assert.equal((await n.req('POST', '/api/auth/social/join', { name: '이도현', phone: '01012345678', agree })).status, 409);
+  assert.equal((await n.req('POST', '/api/auth/social/link', { password: 'wrong' })).json.field, 'password');
+  assert.equal((await n.req('POST', '/api/auth/social/link', { password: 'abc12345!' })).status, 200);
+  n.jar.clear();
+  assert.equal(await n.login('naver'), '/login?social=ok');
+});
+
+test('간편 로그인: 다른 곳에서 시작한 요청·취소·확인 안 된 이메일·관리자·꾸민 쿠키는 받지 않음', async t => {
+  const k = await social(t, kakaoUser(88, 'no@example.com', false));
+  assert.match((await k.req('GET', '/api/auth/kakao/callback?code=c&state=x')).to, /social=fail/);
+  assert.equal(await k.login('kakao'), '/login?social=noemail');
+  const state = new URL((await k.req('GET', '/api/auth/kakao')).to).searchParams.get('state');
+  assert.match((await k.req('GET', `/api/auth/kakao/callback?error=access_denied&state=${state}`)).to, /social=cancel/);
+  k.jar.set('nv_social', Buffer.from(JSON.stringify({ p: 'kakao', id: '1', email: 'a@b.com', exp: 9e15 })).toString('base64'));
+  assert.equal((await k.req('GET', '/api/auth/social/pending')).status, 410);
+});
+
+test('간편 로그인: 받은 이름·번호를 쓰고, 같은 번호로 가입한 계정이 있으면 알려 줌', async t => {
+  await signup(browser(), 'first@example.com', { phone: '010-7777-0001' });
+  const k = await social(t, { kakao: { id: 501, kakao_account: { email: 'second@example.com', is_email_valid: true, is_email_verified: true, name: '김철수', phone_number: '+82 10-7777-0001' } } });
+  await k.login('kakao');
+  const p = (await k.req('GET', '/api/auth/social/pending')).json;
+  assert.deepEqual([p.name, p.phone], ['김철수', '010-7777-0001']);
+  // 화면에서 다른 값을 보내도 받은 값으로 확인 → 이름이 달라도 번호가 같으면 알려 줌
+  const r = await k.req('POST', '/api/auth/social/join', { name: '다른이름', phone: '01000000000', agree });
+  assert.equal(r.status, 409);
+  assert.deepEqual(r.json.dup[0].by, ['email']);
+  assert.ok(!JSON.stringify(r.json).includes('first@example.com')); // 이메일은 가려서
+  assert.equal((await k.req('POST', '/api/auth/social/join', { agree, force: true })).status, 201);
+  const u = (await db.get('users', 'second@example.com'))!;
+  assert.deepEqual([u.name, u.phone], ['김철수', '010-7777-0001']);
+});
+
+test('간편 로그인: 직접 적은 번호는 이름까지 같을 때만 알려 줌', async t => {
+  await signup(browser(), 'typed@example.com', { phone: '010-7777-0002' });
+  const k = await social(t, kakaoUser(502, 'typed2@example.com'));
+  await k.login('kakao');
+  assert.equal((await k.req('POST', '/api/auth/social/join', { name: '이도현', phone: '01077770002', agree })).json.dup.length, 1);
+  assert.equal((await k.req('POST', '/api/auth/social/join', { name: '박영희', phone: '01077770002', agree })).status, 201);
+});
+
+test('카카오에서 연결을 끊으면 우리 쪽 연결도 지움 (어드민 키가 맞는 요청만)', async t => {
+  const k = await social(t, kakaoUser(601, 'cut@example.com'));
+  await k.login('kakao');
+  assert.equal((await k.req('POST', '/api/auth/social/join', { name: '홍길동', phone: '01066660001', agree })).status, 201);
+  const hook = (auth: string, id = '601') => app.request('/api/auth/kakao/unlinked', { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `app_id=1&user_id=${id}&referrer_type=UNLINK_FROM_APPS` });
+  assert.equal((await hook('KakaoAK ')).status, 401); // 키를 안 넣은 서버는 받지 않음
+  config.social.kakao.adminKey = 'adm';
+  t.after(() => { config.social.kakao.adminKey = ''; });
+  assert.equal((await hook('KakaoAK wrong')).status, 401);
+  assert.equal((await db.get('users', 'cut@example.com'))!.kakaoId, '601');
+  assert.equal((await hook('KakaoAK adm', '999')).status, 200);
+  assert.equal((await hook('KakaoAK adm')).status, 200);
+  const u = (await db.get('users', 'cut@example.com'))!;
+  assert.deepEqual([u.kakaoId, u.kakaoRefresh], [undefined, undefined]);
+  assert.equal((await k.req('GET', '/api/auth/me')).json.user, null);
+  // 다시 들어오면 비밀번호 찾기로 이어지는 연결 화면
+  await k.login('kakao');
+  const p = (await k.req('GET', '/api/auth/social/pending')).json;
+  assert.deepEqual([p.exists, p.by], [true, undefined]);
+});
+
+test('간편 로그인으로 관리자 계정에 들어갈 수 없음', async t => {
+  const k = await social(t, kakaoUser(99, 'boss@novalink.kr'));
+  assert.equal(await k.login('kakao'), '/login?social=fail');
+});
+
+test('간편 로그인 키가 없으면 꺼져 있음', async () => {
+  assert.deepEqual((await browser()('GET', '/api/auth/me')).json.social, []);
+  assert.match((await app.request('/api/auth/kakao')).headers.get('location')!, /social=fail/);
+});

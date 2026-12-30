@@ -13,7 +13,16 @@ export interface Me {
   name: string;
   phone: string;
   admin?: boolean;
+  /** 카카오·네이버로만 가입해 비밀번호가 없음 */
+  noPw?: boolean;
 }
+
+/** 간편 로그인 */
+export type Provider = 'kakao' | 'naver';
+/** 간편 로그인으로 처음 온 사람. exists: 같은 이메일 회원이 있음, by: 그 회원이 비밀번호 없이 이 방법으로 가입함 */
+export interface Pending { provider: Provider; email: string; /** 카카오·네이버가 준 이름·휴대폰 (없으면 '') */ name: string; phone: string; exists: boolean; by?: Provider }
+/** 같은 번호로 이미 가입한 계정 (이메일은 일부 가림, by: 로그인 방법) */
+export type Dup = { email: string; by: ('email' | Provider)[] };
 
 /** 관리자 목록·상세에 오는 신청 (고객 이메일·회원 여부·파기 예정일이 더 붙음) */
 export interface AdminOrder extends Project {
@@ -50,7 +59,12 @@ export interface Backend {
   /** 데모면 true (체험 계정 안내·예시 PDF 등) */
   demo: boolean;
   /** 로그인한 회원 (안 했으면 user: null). 못 받아 오면 ok:false → 로그아웃으로 보지 않음 */
-  me(): Promise<Res<{ user: Me | null }>>;
+  me(): Promise<Res<{ user: Me | null; social?: Provider[] }>>;
+  /** 간편 로그인: 처음 온 사람 정보 → 가입(join) 또는 기존 계정에 연결(link) */
+  socialPending(): Promise<Res<Pending>>;
+  /** 같은 번호 계정이 있으면 실패(dup). force 면 그래도 새로 가입 */
+  socialJoin(name: string, phone: string, force?: boolean): Promise<Res<{ eventId?: string }> | (Fail & { dup?: Dup[] })>;
+  socialLink(password: string): Promise<Res>;
   login(email: string, password: string): Promise<Res>;
   signup(d: { name: string; email: string; phone: string; password: string }): Promise<Res<{ eventId?: string }>>;
   logout(): Promise<void>;

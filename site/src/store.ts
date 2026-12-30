@@ -1,6 +1,6 @@
 // 화면이 보는 데이터 (로그인한 회원, 내 신청, 관리자 목록). 화면을 그리기 전에 router.ts 가 필요한 것만 받아 둬요.
 // 데이터를 바꾸는 일은 전부 be(backend) 를 거쳐요: 실서비스는 서버 API(http.ts), 서버 없이 올릴 때는 체험판(demo.ts).
-import type { Backend, Me, AdminOrder } from './api/backend';
+import type { Backend, Me, Provider, AdminOrder } from './api/backend';
 import type { Project } from './shared/types';
 import { demo } from './api/demo';
 import { http } from './api/http';
@@ -10,6 +10,10 @@ export const be: Backend = import.meta.env.VITE_API === '1' ? http : demo;
 
 export const S = {
   user: null as Me | null,
+  /** 켜진 간편 로그인 (서버에 키가 있는 것만) */
+  social: [] as Provider[],
+  /** 카카오·네이버에서 돌아온 결과: ok · cancel · noemail · fail (로그인 화면이 읽고 비움) */
+  socialBack: '',
   projects: [] as Project[],
   admin: [] as AdminOrder[],
   /** 관리자가 연 신청 하나 (환불 계좌 전체·점검용 계정 포함) */
@@ -71,14 +75,26 @@ const takePayReturn = (): void => {
   history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : ''));
 };
 
+/* 카카오·네이버에서 돌아온 주소(/login?social=결과). 가입 화면(join)은 새로고침해도 이어지게 주소에 남겨 둠 */
+const takeSocial = (): void => {
+  const q = new URLSearchParams(location.search);
+  const v = q.get('social');
+  if (!v || v === 'join') return;
+  S.socialBack = v;
+  history.replaceState(history.state, '', location.pathname);
+};
+
 /** 사이트를 열 때: 회원 정보를 받고, 이 탭에서 로그인한 게 아니면(탭을 닫았다 다시 연 경우) 로그아웃 */
 export const startMe = async (): Promise<void> => {
   takePayReturn();
+  takeSocial();
   const r = await be.me();
   S.meFail = !r.ok;
   if (!r.ok) return;
   const u = r.user;
-  const closed = !!u && !sessionStorage.getItem(TAB) && !(await otherTab());
+  S.social = r.social || [];
+  // 방금 간편 로그인하고 돌아온 탭은 (휴대폰에서 새 탭으로 열려도) 로그아웃하지 않음
+  const closed = !!u && S.socialBack !== 'ok' && !sessionStorage.getItem(TAB) && !(await otherTab());
   if (!u || closed) {
     // 방금 결제하고 새 탭·다른 브라우저 앱으로 돌아온 경우: 주인의 로그인이 남아 있으면 그대로 두고, 없으면 로그인 화면이 결제 완료를 알려 줌
     const c = payMark && S.payOrder ? await be.payCheck(S.payOrder, payMark) : null;

@@ -6,8 +6,13 @@ export interface UserDoc {
   email: string;
   name: string;
   phone: string;
-  /** scrypt 해시 (원래 비밀번호는 어디에도 남지 않음) */
+  /** scrypt 해시 (원래 비밀번호는 어디에도 남지 않음). 카카오·네이버로 가입해 비밀번호가 없으면 '' */
   pw: string;
+  /** 간편 로그인 회원번호 / 탈퇴할 때 연결을 끊는 토큰(암호문) */
+  kakaoId?: string;
+  naverId?: string;
+  kakaoRefresh?: string;
+  naverRefresh?: string;
   createdAt: string;
 }
 

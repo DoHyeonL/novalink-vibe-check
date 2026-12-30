@@ -1,6 +1,6 @@
 // 진짜 서버(server/) API 를 부르는 backend 구현. 로그인은 서버가 준 쿠키(HttpOnly)로만 확인해요.
 // 화면은 어떤 값도 믿게 하지 않아요: 금액·관리자 여부·처리 기록은 전부 서버가 정해요.
-import { type Backend, type Fail, type Me, type AdminOrder, EXPIRED } from './backend';
+import { type Backend, type Fail, type Me, type Pending, type Provider, type AdminOrder, EXPIRED } from './backend';
 import type { Project } from '../shared/types';
 import { readVisit } from '../lib/visit';
 import { uploadTo, Refused } from '../lib/upload';
@@ -58,7 +58,10 @@ const loadNicepay = () =>
 export const http: Backend = {
   demo: false,
 
-  me: () => call<{ user: Me | null }>('GET', '/auth/me'),
+  me: () => call<{ user: Me | null; social: Provider[] }>('GET', '/auth/me'),
+  socialPending: () => call<Pending>('GET', '/auth/social/pending'),
+  socialJoin: (name, phone, force) => call('POST', '/auth/social/join', { name, phone, force: !!force, agree: { age: true, terms: true, privacy: true } }),
+  socialLink: password => call('POST', '/auth/social/link', { password }),
   login: (email, password) => call('POST', '/auth/login', { email, password }),
   signup: d => call('POST', '/auth/signup', { ...d, agree: { age: true, terms: true, privacy: true } }),
   async logout() {
