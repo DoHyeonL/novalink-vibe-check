@@ -51,7 +51,7 @@ export const config = {
   /** 간편 로그인 (routes/social.ts). 키가 비어 있으면 그 버튼은 화면에 안 나옴 */
   social: {
     kakao: { id: env.KAKAO_LOGIN_KEY || '', secret: env.KAKAO_LOGIN_SECRET || '', /** 카카오에 요청할 항목. 개발자센터에서 권한을 받지 않은 항목을 넣으면 로그인이 오류(KOE205) */ scope: env.KAKAO_LOGIN_SCOPE || 'account_email', /** 대표 어드민 키: 카카오가 보낸 연결 해제 알림이 진짜인지 확인하는 데만 씀 */ adminKey: env.KAKAO_LOGIN_ADMIN_KEY || '' },
-    naver: { id: env.NAVER_LOGIN_KEY || '', secret: env.NAVER_LOGIN_SECRET || '' },
+    naver: { id: env.NAVER_LOGIN_KEY || '', secret: env.NAVER_LOGIN_SECRET || '', /** 네이버 검수 전: 버튼은 보이되 누르면 개발 중 안내만 (주소로 직접 들어가면 등록된 아이디로 시험 가능) */ soon: env.NAVER_LOGIN_SOON === 'on' },
   },
   /** 카카오 알림톡 (NHN Cloud). 비어 있으면 보내지 않고 기록만(개발·테스트). 실서비스에서 비어 있으면 메일만 나가요 */
   kakao: {

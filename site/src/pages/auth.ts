@@ -1,7 +1,7 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
 import { S, be, me, loadMe } from '../store';
 import type { Provider } from '../api/backend';
-import { view, ui, goReplace } from '../router';
+import { view, ui, goReplace, ask } from '../router';
 import { $, esc } from '../lib/util';
 import { pixelSignup } from '../lib/pixel';
 import { fieldErr, goToError, isBulkInput, limitTyping, phoneOnly } from '../lib/form';
@@ -55,6 +55,8 @@ function bindSocial(): void {
   S.socialBack = '';
   document.querySelectorAll<HTMLButtonElement>('[data-soc]').forEach(b => (b.onclick = () => {
     if (be.demo) { er!.textContent = '체험판에서는 간편 로그인을 쓸 수 없습니다.'; return; }
+    const p = b.dataset.soc as Provider;
+    if (S.socialSoon.includes(p)) { void ask(`${SOCIAL[p].name} 로그인은 개발 중입니다`, '카카오나 이메일로 로그인해 주세요.', '확인', ''); return; }
     if (ui.after) sessionStorage.setItem(AFTER, ui.after);
     else sessionStorage.removeItem(AFTER);
     location.href = '/api/auth/' + b.dataset.soc;
@@ -223,13 +225,15 @@ async function socialSignup(): Promise<void> {
   const toLogin = '<button class="btn full" style="margin-top:24px" data-route="login">로그인 화면으로</button>';
   if (!d.ok) { page('다시 로그인해 주세요', esc(d.error), toLogin); return; }
   const name = SOCIAL[d.provider].name;
-  if (d.by) { page('이미 가입한 이메일입니다', `${esc(d.email)} 주소는 ${SOCIAL[d.by].name} 로그인으로 가입되어 있습니다. ${SOCIAL[d.by].name}로 로그인해 주세요.`, toLogin); return; }
+  // 브라우저에 로그인된 계정으로 바로 넘어오므로, 원하는 계정이 아닐 때 바꾸는 길 (서버가 계정을 다시 입력받게 함)
+  const other = `<a class="lnk" href="/api/auth/${d.provider}?other=1">다른 ${name} 계정 사용하기</a>`;
+  if (d.by) { page('이미 가입한 이메일입니다', `${esc(d.email)} 주소는 ${SOCIAL[d.by].name} 로그인으로 가입되어 있습니다. ${SOCIAL[d.by].name}로 로그인해 주세요.`, toLogin + `<p class="fnd">${other}</p>`); return; }
 
   if (d.exists) {
     page('이미 가입한 이메일입니다', `비밀번호를 한 번 확인하면 다음부터 ${name}로 바로 로그인할 수 있습니다.`,
       `<form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="username" value="${esc(d.email)}" disabled>
       <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password"><p class="err" id="e-pw"></p>
-      <button class="btn full" style="margin-top:20px">확인하고 로그인</button></form><p class="fnd"><button class="lnk" data-route="find">비밀번호 찾기</button></p>`);
+      <button class="btn full" style="margin-top:20px">확인하고 로그인</button></form><p class="fnd"><button class="lnk" data-route="find">비밀번호 찾기</button>${other}</p>`);
     const f = $<HTMLFormElement>('f'), pw = $<HTMLInputElement>('pw');
     limitTyping(pw, LIMITS.password);
     f.onsubmit = async e => {
@@ -247,6 +251,7 @@ async function socialSignup(): Promise<void> {
   const req = '<span class="req" aria-hidden="true">*</span>';
   page('회원가입', d.name && d.phone ? `${name}에서 받은 정보입니다. 약관에 동의하면 가입됩니다.` : `${name} 로그인은 처음 한 번만 아래 정보를 입력하면 됩니다.`,
     `<form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" value="${esc(d.email)}" disabled>
+    <p class="soc-other">${other}</p>
     <label for="nm">이름${d.name ? '' : req}</label><input id="nm" autocomplete="nl-nm" type="text" aria-required="true" value="${esc(d.name)}"${d.name ? ' disabled' : ''}><p class="err" id="e-nm"></p>
     <label for="ph">휴대폰 번호${d.phone ? '' : req}</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" aria-required="true" placeholder="010-0000-0000" value="${esc(d.phone)}"${d.phone ? ' disabled' : ''}><p class="err" id="e-ph"></p>
     ${agreeBox(`이름, 이메일, 휴대폰 번호, ${name} 회원번호`)}

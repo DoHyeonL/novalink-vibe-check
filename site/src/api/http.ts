@@ -58,7 +58,7 @@ const loadNicepay = () =>
 export const http: Backend = {
   demo: false,
 
-  me: () => call<{ user: Me | null; social: Provider[] }>('GET', '/auth/me'),
+  me: () => call<{ user: Me | null; social: Provider[]; socialSoon: Provider[] }>('GET', '/auth/me'),
   socialPending: () => call<Pending>('GET', '/auth/social/pending'),
   socialJoin: (name, phone, force) => call('POST', '/auth/social/join', { name, phone, force: !!force, agree: { age: true, terms: true, privacy: true } }),
   socialLink: password => call('POST', '/auth/social/link', { password }),

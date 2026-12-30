@@ -72,7 +72,7 @@ account.post('/logout', async c => {
   return c.json({ ok: true });
 });
 
-account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null, social: enabled() }));
+account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null, social: enabled(), socialSoon: enabled().filter(p => p === 'naver' && config.social.naver.soon) }));
 
 /* 회원 정보 고치기 (이름·휴대폰). 이메일은 아이디라 못 바꿈 */
 account.put('/me', needUser, async c => {

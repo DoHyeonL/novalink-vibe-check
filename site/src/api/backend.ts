@@ -59,7 +59,7 @@ export interface Backend {
   /** 데모면 true (체험 계정 안내·예시 PDF 등) */
   demo: boolean;
   /** 로그인한 회원 (안 했으면 user: null). 못 받아 오면 ok:false → 로그아웃으로 보지 않음 */
-  me(): Promise<Res<{ user: Me | null; social?: Provider[] }>>;
+  me(): Promise<Res<{ user: Me | null; social?: Provider[]; /** 버튼은 보이지만 아직 개발 중인 것 */ socialSoon?: Provider[] }>>;
   /** 간편 로그인: 처음 온 사람 정보 → 가입(join) 또는 기존 계정에 연결(link) */
   socialPending(): Promise<Res<Pending>>;
   /** 같은 번호 계정이 있으면 실패(dup). force 면 그래도 새로 가입 */
