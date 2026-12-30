@@ -64,8 +64,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const site = (env.SITE_URL || '').replace(/\/+$/, '');
   if (site && !/^https:\/\//.test(site)) throw new Error('SITE_URL 은 https:// 로 시작해야 해요 (카톡·페이스북 미리보기)');
+  // proxy: VITE_API=1 npm run dev 로 진단 서버(8787)와 함께 볼 때
   // 화면·서버 공통 파일(../shared)을 개발 서버가 내보낼 수 있게
   // 실서비스 빌드는 체험판(demo.ts)을 빈 자리로 바꿔 JS 에서 빼요 (샘플 계정·가짜 데이터가 배포본에 안 들어가게)
   const alias = env.VITE_API === '1' ? [{ find: /^\.\/api\/demo$/, replacement: fileURLToPath(new URL('./src/api/demo-off.ts', import.meta.url)) }] : [];
-  return { plugins: [prerender(site)], resolve: { alias }, server: { fs: { allow: ['.', '../shared'] } } };
+  return { plugins: [prerender(site)], resolve: { alias }, server: { fs: { allow: ['.', '../shared'] }, proxy: { '/api': 'http://127.0.0.1:8787' } } };
 });

@@ -11,6 +11,7 @@ import { ZIP_MAX_MB, ZIP_MAX_TEXT } from '../../shared/data.ts';
 import { type Vars, loadUser, allow, clientIp } from './auth.ts';
 import { signal } from './metaCapi.ts';
 import { account } from './routes/account.ts';
+import { social } from './routes/social.ts';
 import { orders } from './routes/orders.ts';
 import { admin } from './routes/admin.ts';
 
@@ -30,9 +31,10 @@ app.use('/api/*', secureHeaders({ contentSecurityPolicy: API_CSP }));
 app.use('*', secureHeaders()); // 개발용 화면(SITE_DIST)에도 기본 보안 헤더는
 
 /* 다른 사이트가 우리 고객의 로그인 쿠키로 몰래 요청을 보내지 못하게(CSRF):
-   값을 바꾸는 요청은 우리 화면 주소에서 온 것만 받음. 나이스페이 결제 결과는 서버가 승인 API 로 따로 확인하니 예외 */
+   값을 바꾸는 요청은 우리 화면 주소에서 온 것만 받음. 나이스페이 결제 결과는 서버가 승인 API 로, 카카오 연결 해제 알림은 어드민 키로 따로 확인하니 예외 */
+const FROM_OUTSIDE = ['/api/orders/pay/return', '/api/auth/kakao/unlinked'];
 app.use('/api/*', async (c, next) => {
-  if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.path !== '/api/orders/pay/return') {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !FROM_OUTSIDE.includes(c.req.path)) {
     const origin = c.req.header('origin');
     if (!origin || !config.siteOrigins.includes(origin)) return c.json({ error: '허용되지 않은 요청입니다.' }, 403);
   }
@@ -65,6 +67,7 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.route('/api/auth', account);
+app.route('/api/auth', social);
 app.route('/api/orders', orders);
 app.route('/api/admin', admin);
 

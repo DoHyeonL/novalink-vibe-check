@@ -5,6 +5,8 @@ import { BIZ, B, T, coRef } from '../shared/biz';
 
 /* 약관 문구 안의 [ ]도 확정되면 채워요. 시행일(EFF)은 실제 공개일로. 사업자 정보는 ../biz.ts */
 const EFF='2026.12.28';
+/* 개인정보처리방침만 따로 바뀐 날 (카카오·네이버 로그인 추가) */
+const EFF_PRIVACY='2026.12.30';
 export const POLICY: Record<string, { t: string; b: () => string }> = {
 terms:{t:'이용약관',b:()=>`
 <h2>제1조 (목적)</h2>
@@ -83,6 +85,7 @@ privacy:{t:'개인정보처리방침',b:()=>`
 <h2>1. 수집하는 개인정보와 이용 목적</h2>
 <table><thead><tr><th>구분</th><th>항목</th><th>목적</th></tr></thead><tbody>
 <tr><td>회원 가입 (필수)</td><td>이름, 이메일, 휴대폰 번호, 비밀번호</td><td>본인 확인, 로그인, 진단 진행·결과 안내</td></tr>
+<tr><td>카카오·네이버 로그인 (선택)</td><td>카카오 또는 네이버에서 받는 이메일, 회원번호, 연결 해제용 토큰, 이름과 휴대폰 번호(제공에 동의한 경우)</td><td>본인 확인, 로그인, 중복 가입 확인, 탈퇴 시 연결 해제</td></tr>
 <tr><td>진단 신청</td><td>필수: 프로젝트 이름, 현재 상태, 사용한 AI 도구, 걱정되는 점<br>선택: 서비스 주소와 설명, 따로 알려 준 내용, 증빙 발급 정보(현금영수증 번호 또는 사업자 정보)</td><td>진단 계약 이행과 보고서 작성, 세금 증빙 발급</td></tr>
 <tr><td>진단 자료</td><td>필수: 코드(압축 파일, 저장소 주소, 서비스 주소 중 하나 이상), DB 구조와 보안 설정(쓰지 않거나 모르면 그렇다는 선택)<br>선택: 점검용 계정(아이디·비밀번호)</td><td>진단 수행과 보고서 작성, 진단 후 문의와 회원이 요청한 추가 작업(수정·관리) 대응</td></tr>
 <tr><td>문의</td><td>문의 내용</td><td>문의 답변</td></tr>
@@ -146,10 +149,10 @@ privacy:{t:'개인정보처리방침',b:()=>`
 <p>개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(국번 없이 118), 개인정보분쟁조정위원회(1833-6972), 대검찰청(국번 없이 1301), 경찰청(국번 없이 182)에도 할 수 있습니다.</p>
 <h2>9. 방침의 변경</h2>
 <p>이 방침을 바꾸면 시행 7일 전부터 서비스 화면에 공지합니다. 수집 항목이나 이용 목적이 늘어나는 등 회원 권리에 중요한 변경은 30일 전부터 공지하고 이메일로도 알립니다.</p>
-<p class="meta">시행일 ${EFF}</p>`}
+<p class="meta">시행일 ${EFF_PRIVACY}</p>`}
 };
 export function policy(k: string): void {
   const p=POLICY[k];
-  view.innerHTML=`<div class="wrap doc"><h1>${p.t}</h1><p class="meta">${esc(BIZ.name)} · 시행일 ${EFF}</p>
+  view.innerHTML=`<div class="wrap doc"><h1>${p.t}</h1><p class="meta">${esc(BIZ.name)} · 시행일 ${k==='privacy'?EFF_PRIVACY:EFF}</p>
 <nav class="tabs" aria-label="약관">${Object.entries(POLICY).map(([key,v])=>`<button data-route="${key}" ${key===k?'aria-current="page"':''}>${v.t}</button>`).join('')}</nav>${p.b()}</div>`;
 }

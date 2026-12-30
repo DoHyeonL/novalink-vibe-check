@@ -15,11 +15,12 @@ import { oneAtATime, logTo } from '../orders.ts';
 import { files } from '../files.ts';
 import { sendSignup } from '../metaCapi.ts';
 import { stamp } from '../days.ts';
+import { enabled, unlinkAll } from './social.ts';
 
 export const account = new Hono<{ Variables: Vars }>();
 
 const bad = (field: string, error: string) => ({ field, error });
-const me = (u: NonNullable<Vars['user']>) => ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin });
+const me = (u: NonNullable<Vars['user']>) => ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin, noPw: !u.pw });
 
 /* 가입: 화면과 같은 규칙(validate.ts)으로 서버에서 다시 검사 → 통과한 정리된 값만 저장 */
 account.post('/signup', async c => {
@@ -59,7 +60,7 @@ account.post('/login', async c => {
   if (!allow(mine, 5, 900_000) || !allow('loginip:' + ip, 30, 900_000) || !allow('loginall:' + email, 50, 900_000))
     return c.json({ error: '로그인 시도가 많습니다. 15분 뒤에 다시 시도해 주세요.' }, 429);
   const u = email ? await db.get('users', email) : null;
-  const ok = u ? await checkPassword(pw, u.pw) : (await burnTime(pw), false);
+  const ok = u?.pw ? await checkPassword(pw, u.pw) : (await burnTime(pw), false);
   if (!ok) return c.json({ error: '이메일 또는 비밀번호가 맞지 않습니다.' }, 401);
   clearHits(mine);
   await startSession(c, u!.email);
@@ -71,7 +72,7 @@ account.post('/logout', async c => {
   return c.json({ ok: true });
 });
 
-account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null }));
+account.get('/me', c => c.json({ user: c.var.user ? me(c.var.user) : null, social: enabled() }));
 
 /* 회원 정보 고치기 (이름·휴대폰). 이메일은 아이디라 못 바꿈 */
 account.put('/me', needUser, async c => {
@@ -218,7 +219,8 @@ account.post('/withdraw', needUser, async c => {
   if (u.admin) return c.json({ error: '관리자 계정은 탈퇴할 수 없습니다.' }, 403);
   if (b.agree !== true) return c.json(bad('agree', '안내를 확인하고 체크해 주세요.'), 400);
   if (!allow('withdraw:' + u.email, 5, 900_000)) return c.json({ error: '잠시 후 다시 시도해 주세요.' }, 429);
-  if (!(await checkPassword(String(b.password ?? '').slice(0, 64), u.pw))) return c.json(bad('password', '비밀번호가 맞지 않습니다.'), 400);
+  // 카카오·네이버로만 가입한 회원은 비밀번호가 없어 로그인·동의만 확인
+  if (u.pw && !(await checkPassword(String(b.password ?? '').slice(0, 64), u.pw))) return c.json(bad('password', '비밀번호가 맞지 않습니다.'), 400);
   const owned = await db.where('orders', 'email', u.email);
   const open = owned.filter(o => !o.refund && !o.cancel && (o.status === 'wait' || o.status === 'paid' || o.status === 'prep'));
   if (open.length) return c.json({ error: '진행 중인 진단이 있어 탈퇴할 수 없습니다.', open: open.map(o => ({ id: o.id, name: o.name })) }, 409);
@@ -243,6 +245,7 @@ account.post('/withdraw', needUser, async c => {
       await db.put('orders', o.id, o);
     });
   }
+  await unlinkAll(u);
   await db.del('users', u.email);
   await db.del('codes', u.email);
   await endAllSessions(u.email);

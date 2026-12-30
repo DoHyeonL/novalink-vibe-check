@@ -131,8 +131,12 @@ export const demo: Backend = {
 
   async me() {
     const u = user();
-    return { ok: true, user: u ? ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin } satisfies Me) : null };
+    return { ok: true, user: u ? ({ email: u.email, name: u.name, phone: u.phone, admin: u.admin } satisfies Me) : null, social: ['kakao', 'naver'] };
   },
+  // 체험판은 카카오·네이버와 연결되지 않음 (버튼은 안내만, pages/auth.ts)
+  socialPending: async () => fail('체험판에서는 쓸 수 없습니다.'),
+  socialJoin: async () => fail('체험판에서는 쓸 수 없습니다.'),
+  socialLink: async () => fail('체험판에서는 쓸 수 없습니다.'),
   async login(email, password) {
     const u = S.users.find(x => x.email === email.trim().toLowerCase() && x.pw === password);
     if (!u) return later(fail('이메일 또는 비밀번호가 맞지 않습니다.'));

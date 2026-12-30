@@ -1,5 +1,6 @@
 // 로그인(#login) · 회원가입(#signup) · 비밀번호 찾기(#find)
 import { S, be, me, loadMe } from '../store';
+import type { Provider } from '../api/backend';
 import { view, ui, goReplace } from '../router';
 import { $, esc } from '../lib/util';
 import { pixelSignup } from '../lib/pixel';
@@ -23,8 +24,48 @@ const back = async () => {
 /** 이미 로그인했는데 로그인·가입·찾기 화면에 오면(뒤로 가기 등) 내 화면으로 */
 const signedIn = (): boolean => {
   const u = me();
-  if (u) goReplace(u.admin ? 'admin' : 'mypage');
+  recallAfter();
+  if (u) {
+    const r = S.socialBack === 'ok' && ui.after;
+    S.socialBack = '';
+    if (r) ui.after = null;
+    goReplace(r || (u.admin ? 'admin' : 'mypage'));
+  }
   return !!u;
+};
+
+/* ───── 간편 로그인 ─────
+   버튼은 서버에 키가 있는 것만 보임. 노란색·초록색과 그림은 카카오·네이버 버튼 모양이라 사이트 색으로 바꾸지 않기 */
+const SOCIAL: Record<Provider, { name: string; icon: string }> = {
+  kakao: { name: '카카오', icon: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1C4.58 1 1 3.79 1 7.24c0 2.22 1.48 4.17 3.71 5.27l-.94 3.43c-.08.3.26.55.53.37l4.1-2.71c.2.01.4.02.6.02 4.42 0 8-2.79 8-6.38S13.42 1 9 1z"/></svg>' },
+  naver: { name: '네이버', icon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.56 10.7 6.15 0H0v20h6.44V9.3L13.85 20H20V0h-6.44z"/></svg>' },
+};
+const socialHtml = () => S.social.length
+  ? `<div class="soc">${S.social.map(p => `<button type="button" class="soc-${p}" data-soc="${p}">${SOCIAL[p].icon}${SOCIAL[p].name} 로그인</button>`).join('')}</div><p class="err" id="e-soc" role="alert"></p>` : '';
+const BACK: Record<string, string> = {
+  cancel: '로그인을 취소했습니다.',
+  noemail: '확인된 이메일이 없어 로그인할 수 없습니다. 이메일로 가입해 주세요.',
+  fail: '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+};
+/** 사이트를 떠났다 돌아오므로 로그인 뒤 갈 화면(진단 신청 등)을 이 탭에 적어 둠 */
+const AFTER = 'nv-after';
+function bindSocial(): void {
+  const er = document.getElementById('e-soc');
+  if (er) er.textContent = BACK[S.socialBack] || '';
+  S.socialBack = '';
+  document.querySelectorAll<HTMLButtonElement>('[data-soc]').forEach(b => (b.onclick = () => {
+    if (be.demo) { er!.textContent = '체험판에서는 간편 로그인을 쓸 수 없습니다.'; return; }
+    if (ui.after) sessionStorage.setItem(AFTER, ui.after);
+    else sessionStorage.removeItem(AFTER);
+    location.href = '/api/auth/' + b.dataset.soc;
+  }));
+}
+const joining = () => new URLSearchParams(location.search).get('social') === 'join';
+/** 카카오·네이버에서 돌아왔으면 적어 둔 화면을 되살림 */
+const recallAfter = () => {
+  if (!S.socialBack && !joining()) return;
+  ui.after ||= sessionStorage.getItem(AFTER);
+  sessionStorage.removeItem(AFTER);
 };
 
 export function login(): void {
@@ -38,12 +79,14 @@ export function login(): void {
   <form id="f" novalidate><label for="em">이메일</label><input id="em" autocomplete="nl-em" type="email" autocapitalize="off" spellcheck="false" required>
   <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="off" required>
   <p class="err" id="er" role="alert"></p><button class="btn full" style="margin-top:20px">로그인</button></form>
+  ${socialHtml()}
   <p class="fnd"><button class="lnk" data-route="find-email">이메일 찾기</button><button class="lnk" data-route="find">비밀번호 찾기</button></p>
   <p style="text-align:center;margin-top:8px;font-size:15px;color:var(--mut)">아직 회원이 아니신가요? <button class="lnk" data-route="signup">회원가입</button></p>
   ${be.demo ? '<p class="demo">체험 계정: demo@novalink.kr / demo1234 (진행 상태별 샘플 프로젝트 3건)</p>' : ''}</div>`;
   const em = $<HTMLInputElement>('em'), pw = $<HTMLInputElement>('pw');
   limitTyping(em, LIMITS.email);
   limitTyping(pw, LIMITS.password);
+  bindSocial();
   const f = $<HTMLFormElement>('f');
   f.onsubmit = async e => {
     e.preventDefault();
@@ -59,27 +102,15 @@ export function login(): void {
   };
 }
 
-/* 회원가입: 필수 칸은 빨간 *, 오류는 칸 바로 아래. 가입하기를 누르면 첫 번째 오류 칸으로 스크롤·커서 이동
-   이름·이메일·휴대폰은 검사를 통과한 "정리된 값"만 저장해요 (규칙은 validate.ts) */
-export function signup(): void {
-  if (signedIn()) return;
-  const req = '<span class="req" aria-hidden="true">*</span>';
-  view.innerHTML = `<div class="auth"><h1>회원가입</h1><p style="color:var(--mut);margin-top:8px">가입하면 진단 신청 내역과 진행 상황을 마이페이지에서 볼 수 있습니다.</p>
-  <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" autocomplete="nl-nm" type="text" aria-required="true"><p class="err" id="e-nm"></p>
-  <label for="em">이메일${req}</label><input id="em" autocomplete="nl-em" type="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-required="true" placeholder="name@example.com"><p class="err" id="e-em"></p>
-  <label for="ph">휴대폰 번호${req}</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" aria-required="true" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
-  <label for="pw">비밀번호${req}</label><input id="pw" type="password" autocomplete="new-password" aria-required="true" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
-  <label for="pw2">비밀번호 확인${req}</label><input id="pw2" type="password" autocomplete="new-password" aria-required="true"><p class="err" id="e-pw2"></p>
-  <div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
+/** 필수 동의 3개 (회원가입·간편 가입 공통). items: 받는 개인정보 항목 */
+const agreeBox = (items: string) => `<div style="margin-top:20px;border:1px solid var(--ln);border-radius:12px;padding:8px 16px">
   <label class="cb"><input type="checkbox" id="all"> <b>전체 동의</b></label>
   <label class="cb"><input type="checkbox" class="ag" id="ag0" data-req> [필수] 만 14세 이상입니다</label>
   <label class="cb"><input type="checkbox" class="ag" id="ag1" data-req> [필수] 이용약관 동의 <a class="cb-v" href="/terms" target="_blank">보기</a></label>
   <label class="cb"><input type="checkbox" class="ag" id="ag2" data-req> [필수] 개인정보 수집·이용 동의 <button type="button" class="cb-v" data-pv="pv2" aria-expanded="false" aria-controls="pv2">보기</button></label>
-  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>이름, 이메일, 휴대폰 번호, 비밀번호</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div></div><p class="err" id="e-ag0"></p>
-  <button class="btn full" style="margin-top:20px">가입하기</button></form>
-  <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
-  const nm = $<HTMLInputElement>('nm'), em = $<HTMLInputElement>('em'), ph = $<HTMLInputElement>('ph'),
-    pw = $<HTMLInputElement>('pw'), pw2 = $<HTMLInputElement>('pw2'), all = $<HTMLInputElement>('all');
+  <div class="pv" id="pv2" hidden><table><tr><th>목적</th><td>회원 확인과 로그인, 진단 진행과 결과 안내</td></tr><tr><th>항목</th><td>${items}</td></tr><tr><th>보유 기간</th><td>탈퇴할 때까지 (결제 기록은 전자상거래법에 따라 5년)</td></tr></table><p>동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a>에 있어요.</p></div></div><p class="err" id="e-ag0"></p>`;
+function bindAgree(submitted: () => boolean) {
+  const all = $<HTMLInputElement>('all');
   // 동의 내용 보기: 체크는 건드리지 않고 그 아래에 펼침
   document.querySelectorAll<HTMLButtonElement>('[data-pv]').forEach(b => (b.onclick = e => {
     e.preventDefault();
@@ -91,6 +122,29 @@ export function signup(): void {
   // 전체 동의 ↔ 개별 동의 연동
   const ags = [...document.querySelectorAll<HTMLInputElement>('.ag')];
   const reqAgs = ags.filter(a => a.dataset.req !== undefined);
+  const agErr = () => fieldErr(reqAgs[0], submitted() && reqAgs.some(a => !a.checked) ? '필수 항목에 모두 동의해 주세요.' : '');
+  all.onchange = () => { ags.forEach(a => (a.checked = all.checked)); agErr(); };
+  ags.forEach(a => (a.onchange = () => { all.checked = ags.every(x => x.checked); agErr(); }));
+  return { reqAgs, agErr };
+}
+
+/* 회원가입: 필수 칸은 빨간 *, 오류는 칸 바로 아래. 가입하기를 누르면 첫 번째 오류 칸으로 스크롤·커서 이동
+   이름·이메일·휴대폰은 검사를 통과한 "정리된 값"만 저장해요 (규칙은 validate.ts) */
+export function signup(): void {
+  if (signedIn()) return;
+  if (joining()) { void socialSignup(); return; }
+  const req = '<span class="req" aria-hidden="true">*</span>';
+  view.innerHTML = `<div class="auth"><h1>회원가입</h1><p style="color:var(--mut);margin-top:8px">가입하면 진단 신청 내역과 진행 상황을 마이페이지에서 볼 수 있습니다.</p>
+  <form id="f" novalidate><label for="nm">이름${req}</label><input id="nm" autocomplete="nl-nm" type="text" aria-required="true"><p class="err" id="e-nm"></p>
+  <label for="em">이메일${req}</label><input id="em" autocomplete="nl-em" type="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-required="true" placeholder="name@example.com"><p class="err" id="e-em"></p>
+  <label for="ph">휴대폰 번호${req}</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" aria-required="true" placeholder="010-0000-0000"><p class="err" id="e-ph"></p>
+  <label for="pw">비밀번호${req}</label><input id="pw" type="password" autocomplete="new-password" aria-required="true" aria-describedby="h-pw"><p class="hint" id="h-pw">${PASSWORD_RULE}</p><p class="err" id="e-pw"></p>
+  <label for="pw2">비밀번호 확인${req}</label><input id="pw2" type="password" autocomplete="new-password" aria-required="true"><p class="err" id="e-pw2"></p>
+  ${agreeBox('이름, 이메일, 휴대폰 번호, 비밀번호')}
+  <button class="btn full" style="margin-top:20px">가입하기</button></form>
+  <p style="text-align:center;margin-top:20px;font-size:15px;color:var(--mut)">이미 회원이신가요? <button class="lnk" data-route="login">로그인</button></p></div>`;
+  const nm = $<HTMLInputElement>('nm'), em = $<HTMLInputElement>('em'), ph = $<HTMLInputElement>('ph'),
+    pw = $<HTMLInputElement>('pw'), pw2 = $<HTMLInputElement>('pw2');
   let submitted = false; // 가입하기를 한 번 누른 뒤에는 빈 칸도 오류 표시
   // 칸별 최대 글자 수 (직접 칠 때는 더 안 써짐, 붙여넣기로 넘치면 검사에서 안내)
   limitTyping(nm, LIMITS.name);
@@ -98,9 +152,7 @@ export function signup(): void {
   phoneOnly(ph); // 휴대폰: 숫자만, 11자리까지
   limitTyping(pw, LIMITS.password);
   limitTyping(pw2, LIMITS.password);
-  const agErr = () => fieldErr(reqAgs[0], submitted && reqAgs.some(a => !a.checked) ? '필수 항목에 모두 동의해 주세요.' : '');
-  all.onchange = () => { ags.forEach(a => (a.checked = all.checked)); agErr(); };
-  ags.forEach(a => (a.onchange = () => { all.checked = ags.every(x => x.checked); agErr(); }));
+  const { reqAgs, agErr } = bindAgree(() => submitted);
 
   // 칸별 검사: 오류 문구(통과면 '')를 돌려주고, 통과한 값은 정리된 모양으로 칸에 다시 넣음
   const tidy = (el: HTMLInputElement, r: Check) => {
@@ -152,6 +204,96 @@ export function signup(): void {
     if (!r.ok) {
       // 서버가 알려 준 칸 아래에 (이미 가입된 이메일 등), 칸이 없으면 동의 칸 아래에
       const el = ({ name: nm, email: em, phone: ph, password: pw } as Record<string, HTMLInputElement>)[r.field || ''] || reqAgs[0];
+      fieldErr(el, r.error);
+      goToError(el);
+      return;
+    }
+    pixelSignup(r.eventId);
+    await back();
+  };
+}
+
+/* 간편 로그인으로 처음 온 사람: 카카오·네이버가 준 이름·휴대폰은 채워 두고(못 받은 칸만 입력) 동의를 받아 가입.
+   같은 이메일로 가입한 회원이면 비밀번호를 한 번 확인하고 그 계정에 연결 (이유는 server/src/routes/social.ts 맨 위) */
+async function socialSignup(): Promise<void> {
+  view.innerHTML = '';
+  const d = await be.socialPending();
+  if (!joining()) return; // 받는 동안 다른 화면으로 감
+  const page = (h: string, p: string, rest: string) => { view.innerHTML = `<div class="auth"><h1>${h}</h1><p style="color:var(--mut);margin-top:8px">${p}</p>${rest}</div>`; };
+  const toLogin = '<button class="btn full" style="margin-top:24px" data-route="login">로그인 화면으로</button>';
+  if (!d.ok) { page('다시 로그인해 주세요', esc(d.error), toLogin); return; }
+  const name = SOCIAL[d.provider].name;
+  if (d.by) { page('이미 가입한 이메일입니다', `${esc(d.email)} 주소는 ${SOCIAL[d.by].name} 로그인으로 가입되어 있습니다. ${SOCIAL[d.by].name}로 로그인해 주세요.`, toLogin); return; }
+
+  if (d.exists) {
+    page('이미 가입한 이메일입니다', `비밀번호를 한 번 확인하면 다음부터 ${name}로 바로 로그인할 수 있습니다.`,
+      `<form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" autocomplete="username" value="${esc(d.email)}" disabled>
+      <label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password"><p class="err" id="e-pw"></p>
+      <button class="btn full" style="margin-top:20px">확인하고 로그인</button></form><p class="fnd"><button class="lnk" data-route="find">비밀번호 찾기</button></p>`);
+    const f = $<HTMLFormElement>('f'), pw = $<HTMLInputElement>('pw');
+    limitTyping(pw, LIMITS.password);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (!pw.value) { fieldErr(pw, '비밀번호를 입력해 주세요.'); goToError(pw); return; }
+      busy(f, true);
+      const r = await be.socialLink(pw.value);
+      busy(f, false);
+      if (!r.ok) { fieldErr(pw, r.error); goToError(pw); return; }
+      await back();
+    };
+    return;
+  }
+
+  const req = '<span class="req" aria-hidden="true">*</span>';
+  page('회원가입', d.name && d.phone ? `${name}에서 받은 정보입니다. 약관에 동의하면 가입됩니다.` : `${name} 로그인은 처음 한 번만 아래 정보를 입력하면 됩니다.`,
+    `<form id="f" novalidate><label for="em">이메일</label><input id="em" type="email" value="${esc(d.email)}" disabled>
+    <label for="nm">이름${d.name ? '' : req}</label><input id="nm" autocomplete="nl-nm" type="text" aria-required="true" value="${esc(d.name)}"${d.name ? ' disabled' : ''}><p class="err" id="e-nm"></p>
+    <label for="ph">휴대폰 번호${d.phone ? '' : req}</label><input id="ph" autocomplete="nl-ph" type="tel" inputmode="numeric" aria-required="true" placeholder="010-0000-0000" value="${esc(d.phone)}"${d.phone ? ' disabled' : ''}><p class="err" id="e-ph"></p>
+    ${agreeBox(`이름, 이메일, 휴대폰 번호, ${name} 회원번호`)}
+    <button class="btn full" style="margin-top:20px">가입하기</button></form>`);
+  const f = $<HTMLFormElement>('f'), nm = $<HTMLInputElement>('nm'), ph = $<HTMLInputElement>('ph');
+  let submitted = false;
+  limitTyping(nm, LIMITS.name);
+  phoneOnly(ph);
+  const { reqAgs, agErr } = bindAgree(() => submitted);
+  const check = (el: HTMLInputElement) => {
+    const r = el === nm ? checkName(nm.value) : checkPhone(ph.value);
+    if (r.ok) el.value = r.value;
+    fieldErr(el, r.ok ? '' : r.msg);
+    return r.ok;
+  };
+  for (const el of [nm, ph]) {
+    el.addEventListener('blur', () => { if (el.value || submitted) check(el); });
+    el.addEventListener('input', e => { if (el === ph && isBulkInput(e)) { const r = checkPhone(ph.value); if (r.ok) ph.value = r.value; } });
+  }
+  f.onsubmit = async e => {
+    e.preventDefault();
+    submitted = true;
+    const bad = [nm, ph].filter(el => !check(el));
+    agErr();
+    const agBad = reqAgs.find(a => !a.checked);
+    if (agBad) bad.push(agBad);
+    if (bad.length) { goToError(bad[0]); return; }
+    await join();
+  };
+  const join = async (force = false): Promise<void> => {
+    busy(f, true);
+    const r = await be.socialJoin(nm.value, ph.value, force);
+    busy(f, false);
+    if (!r.ok && 'dup' in r && r.dup?.length) {
+      // 같은 번호로 이미 가입함 → 그 계정으로 로그인하도록 안내 (원하면 새로 가입)
+      const way = { email: '이메일', kakao: '카카오', naver: '네이버' };
+      page('이미 가입한 계정이 있습니다', '아래 계정으로 로그인하면 진단 신청 내역을 이어서 볼 수 있습니다.',
+        `<div class="fnd-r"><ul>${r.dup.map(x => `<li>${esc(x.email)} · ${x.by.map(b => way[b]).join(', ')} 로그인</li>`).join('')}</ul><button class="btn full" data-route="login">로그인 화면으로</button></div>
+        <p class="err" id="e-dup" role="alert"></p><p class="fnd"><button type="button" class="lnk" id="force">새 계정으로 가입</button></p>`);
+      const b = $<HTMLButtonElement>('force');
+      b.onclick = async () => { b.disabled = true; await join(true); b.disabled = false; };
+      return;
+    }
+    if (!r.ok) {
+      const dupEr = document.getElementById('e-dup');
+      if (dupEr) { dupEr.textContent = r.error; return; }
+      const el = r.field === 'name' ? nm : r.field === 'phone' ? ph : reqAgs[0];
       fieldErr(el, r.error);
       goToError(el);
       return;
