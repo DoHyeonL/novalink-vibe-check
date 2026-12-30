@@ -1496,6 +1496,24 @@ test('카카오에서 연결을 끊으면 우리 쪽 연결도 지움 (어드민
   assert.deepEqual([p.exists, p.by], [true, undefined]);
 });
 
+test('간편 로그인: 다른 계정 사용하기를 누르면 계정을 다시 입력받음', async t => {
+  await social(t, {});
+  const go = async (path: string, ua = 'Chrome') => new URL((await app.request('/api/auth/' + path, { headers: { 'User-Agent': ua } })).headers.get('location')!).searchParams;
+  assert.equal((await go('kakao')).get('prompt'), null);
+  assert.equal((await go('kakao?other=1')).get('prompt'), 'login');
+  assert.equal((await go('kakao?other=1', 'KAKAOTALK 11')).get('prompt'), 'select_account');
+  assert.equal((await go('naver?other=1')).get('auth_type'), 'reauthenticate');
+});
+
+test('네이버 검수 전 설정을 켜면 화면에 개발 중으로 알려 줌', async t => {
+  const k = await social(t, {});
+  assert.deepEqual((await k.req('GET', '/api/auth/me')).json.socialSoon, []);
+  config.social.naver.soon = true;
+  t.after(() => { config.social.naver.soon = false; });
+  const r = (await k.req('GET', '/api/auth/me')).json;
+  assert.deepEqual([r.social, r.socialSoon], [['kakao', 'naver'], ['naver']]);
+});
+
 test('간편 로그인으로 관리자 계정에 들어갈 수 없음', async t => {
   const k = await social(t, kakaoUser(99, 'boss@novalink.kr'));
   assert.equal(await k.login('kakao'), '/login?social=fail');

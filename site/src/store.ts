@@ -12,6 +12,7 @@ export const S = {
   user: null as Me | null,
   /** 켜진 간편 로그인 (서버에 키가 있는 것만) */
   social: [] as Provider[],
+  socialSoon: [] as Provider[],
   /** 카카오·네이버에서 돌아온 결과: ok · cancel · noemail · fail (로그인 화면이 읽고 비움) */
   socialBack: '',
   projects: [] as Project[],
@@ -93,6 +94,7 @@ export const startMe = async (): Promise<void> => {
   if (!r.ok) return;
   const u = r.user;
   S.social = r.social || [];
+  S.socialSoon = r.socialSoon || [];
   // 방금 간편 로그인하고 돌아온 탭은 (휴대폰에서 새 탭으로 열려도) 로그아웃하지 않음
   const closed = !!u && S.socialBack !== 'ok' && !sessionStorage.getItem(TAB) && !(await otherTab());
   if (!u || closed) {

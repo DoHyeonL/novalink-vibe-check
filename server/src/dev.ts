@@ -5,6 +5,6 @@ import { readFile } from 'node:fs/promises';
 process.env.NODE_ENV ||= 'development';
 // .env 에서 간편 로그인 키만 읽음 (전부 읽으면 개발 중에 실제 DB·메일·결제 키가 쓰여요)
 const env = await readFile(new URL('../.env', import.meta.url), 'utf8').catch(() => '');
-for (const [, k, v] of env.matchAll(/^((?:KAKAO|NAVER)_LOGIN_(?:KEY|SECRET|SCOPE))=(.*)$/gm)) process.env[k] ??= v.trim();
+for (const [, k, v] of env.matchAll(/^((?:KAKAO|NAVER)_LOGIN_(?:KEY|SECRET|SCOPE|SOON))=(.*)$/gm)) process.env[k] ??= v.trim();
 await import(process.argv[2] === 'seed' ? './seed.ts' : './index.ts');
 export {};

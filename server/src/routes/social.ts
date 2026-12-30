@@ -184,6 +184,12 @@ social.get('/:p{kakao|naver}', c => {
   cookie(c, STATE, `${p}.${state}`, 600);
   const q = new URLSearchParams({ response_type: 'code', client_id: config.social[p].id, redirect_uri: callbackUrl(p), state });
   if (p === 'kakao') q.set('scope', config.social.kakao.scope);
+  /* 가입 화면의 「다른 계정 사용하기」: 브라우저에 로그인돼 있어도 계정을 다시 입력받음.
+     카카오톡 안의 브라우저는 login 을 지원하지 않아 계정 선택으로 */
+  if (c.req.query('other')) {
+    if (p === 'kakao') q.set('prompt', /KAKAOTALK/i.test(c.req.header('user-agent') || '') ? 'select_account' : 'login');
+    else q.set('auth_type', 'reauthenticate');
+  }
   return c.redirect(`${URLS[p].login}?${q}`);
 });
 
